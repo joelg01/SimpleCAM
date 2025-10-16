@@ -1,15 +1,17 @@
 import sys
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
 
-from aboutPage import AboutPage
-from fileManagerPage import FileManagerPage
-from mainPage import MainPage
+from Frontend.aboutPage import AboutPage
+from Frontend.colors import Colors
+from Frontend.fileManagerPage import FileManagerPage
+from Frontend.mainPage import MainPage
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("SimpleCAM")
-        self.resize(800, 600)
+        self.setMinimumSize(800, 600)
+        self.setStyleSheet(f"background-color: {Colors.background_page};")
 
         # Create a stacked widget
         self.stack = QStackedWidget()
@@ -39,7 +41,52 @@ class MainWindow(QMainWindow):
 
 
 if __name__ == "__main__":
-    app = QApplication(sys.argv)
+    app = QApplication([])
+    # Global style settings
+    app.setStyleSheet("""
+        QWidget {
+            padding: 0px;
+            margin: 0px;
+        }
+        
+        QVBoxLayout {
+            border-radius: 0px;
+            padding: 0px;
+            margin: 0px;
+        }
+        
+        QHBoxLayout {
+            border-radius: 0px;
+            padding: 30px;
+            margin: 0px;
+        }
+
+        QPushButton {
+            border: 1px solid #0b68a5;
+            background-color: #f0f0f0;
+            padding: 6px 10px;
+            border-radius: 0px;
+        }
+        
+        QLabel {
+            border: 1px solid #0b68a5;
+            background-color: #f0f0f0;
+            padding: 6px 10px;
+            border-radius: 0px;
+        }
+
+        QComboBox {
+            border: 1px solid #0b68a5;
+            border-radius: 0px;
+            padding: 0px;
+            margin: 0px;
+        }
+        QPushButton:hover {
+            background-color: #e0e0e0;
+        }
+    """)
+
+    # ... load your windows or widgets
     window = MainWindow()
     window.show()
     app.exec()

@@ -1,0 +1,7 @@
+class Colors:
+    background_light = "#a7e4e6" # Lighter Blue
+    background_medium = "#92ddeb" # Light Blue
+    background_dark = "#2399c4" # Blue
+    background_top_bar = "#62c7dd" # Blue
+    background_button = "#62c7dd" # Blue
+    background_page = "#0b68a5" # Blue
