@@ -12,8 +12,3 @@ class PushButton(QPushButton):
         self.setObjectName(name)
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)  # Make button grow
 
-        # --- Set a larger, bold font ---
-        font = QFont()
-        font.setPointSize(10)
-        font.setBold(True)
-        self.setFont(font)

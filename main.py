@@ -63,16 +63,24 @@ if __name__ == "__main__":
 
         QPushButton {
             border: 1px solid #0b68a5;
-            background-color: #f0f0f0;
             padding: 6px 10px;
             border-radius: 0px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        QLineEdit {
+            border: 1px solid #0b68a5;
+            border-radius: 0px;
+            font-weight: bold;
         }
         
         QLabel {
-            border: 1px solid #0b68a5;
-            background-color: #f0f0f0;
-            padding: 6px 10px;
+            border: 0px solid #0b68a5;
+            padding: 2px;
             border-radius: 0px;
+            font-weight: bold;
+            margin: 2px;
+
         }
 
         QComboBox {
@@ -80,9 +88,6 @@ if __name__ == "__main__":
             border-radius: 0px;
             padding: 0px;
             margin: 0px;
-        }
-        QPushButton:hover {
-            background-color: #e0e0e0;
         }
     """)
 

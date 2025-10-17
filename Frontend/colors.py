@@ -3,5 +3,6 @@ class Colors:
     background_medium = "#92ddeb" # Light Blue
     background_dark = "#2399c4" # Blue
     background_top_bar = "#62c7dd" # Blue
+    background_label = "#2399c4" # Blue
     background_button = "#62c7dd" # Blue
     background_page = "#0b68a5" # Blue
