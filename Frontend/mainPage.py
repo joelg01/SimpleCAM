@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QComboBox, QLis
 from Backend.cycle import Cycle
 from Backend.Cycles.cycleMillLine import CycleMillLine
 from Backend.Cycles.cycleMillOpenRectPocket import CycleMillOpenRectPocket
-from Backend.Cycles.cycleMillCircularHole import CycleMillCircularHole
+from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget
 from Frontend.CustomElements.pushButton import PushButton
@@ -119,7 +119,8 @@ class MainPage(QWidget):
         def cycle_selected_clicked():
             row = cycles_list.currentRow()
             print(row)
-            active_cycle = handler.active_program.cycle_array[row]
+            handler.set_active_cycle(row)
+            active_cycle = handler.active_cycle
             update_params_list(active_cycle)
 
 
@@ -134,11 +135,13 @@ class MainPage(QWidget):
             para = cycle.params
             for key in para.keys():
                 item = QListWidgetItem(param_list)
-                widget = ParameterItemWidget(para[key][0])
+                widget = ParameterItemWidget(para[key][0], para[key][1])
                 item.setSizeHint(widget.sizeHint())  # make sure the row fits
                 param_list.addItem(item)
                 param_list.setItemWidget(item, widget)
-
+                widget.input.textChanged.connect(
+                    lambda value, k=key: handler.update_parameter(k, value)
+                )
         ################################################################################################################
         ############################### Add functionality to Buttons etc.
         ################################################################################################################

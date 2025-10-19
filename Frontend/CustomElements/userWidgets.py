@@ -20,19 +20,20 @@ class UserNoInteractWidget(QWidget):
 
 
 class UserLineEdit(QLineEdit):
-    def __init__(self):
+    def __init__(self, value):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_button};")
         self.setAutoFillBackground(True)
+        self.setText(str(value))
 
 
 class ParameterItemWidget(QWidget):
-    def __init__(self, label_text, parent=None):
+    def __init__(self, label_text, value, parent=None):
         super().__init__(parent)
 
         # Create label and text input
         self.label = UserSmallLabel(label_text)
-        self.input = UserLineEdit()
+        self.input = UserLineEdit(value)
         self.input.setFixedSize(60, 20)
         # Layout for the item
         layout = QHBoxLayout(self)
