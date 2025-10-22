@@ -12,5 +12,5 @@ class Cycle:
     def create_gcode(self):
         return "# Default_Cycle"
 
-    def update_parameter (self, key, value):
+    def update_parameter(self, key, value):
         self.params[key][1] = value

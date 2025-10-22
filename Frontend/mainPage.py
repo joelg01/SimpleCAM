@@ -10,6 +10,7 @@ from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget
 from Frontend.CustomElements.pushButton import PushButton
+from Frontend.CustomElements.visualizationView import VisualizationView
 from Frontend.colors import Colors
 from Frontend.CustomElements.layout_colorwidget import Color
 from Frontend.mainPageHandler import MainPageHandler
@@ -58,6 +59,8 @@ class MainPage(QWidget):
         visu_box = QVBoxLayout(visu_widget)
         visu_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         visu_box.addWidget(UserBigLabel("Visualization"))
+        visualization = VisualizationView()
+        visu_box.addWidget(visualization)
 
         # Main middle Box
         middle_widget = QWidget()
@@ -122,6 +125,7 @@ class MainPage(QWidget):
             handler.set_active_cycle(row)
             active_cycle = handler.active_cycle
             update_params_list(active_cycle)
+            visualization.update_visu(handler)
 
 
         def update_cycle_list():
@@ -140,8 +144,13 @@ class MainPage(QWidget):
                 param_list.addItem(item)
                 param_list.setItemWidget(item, widget)
                 widget.input.textChanged.connect(
-                    lambda value, k=key: handler.update_parameter(k, value)
+                    lambda value, k=key: parameter_changed(k, value)
                 )
+
+        def parameter_changed(key, value):
+            handler.update_parameter(key, value)
+            visualization.update_visu(handler)
+
         ################################################################################################################
         ############################### Add functionality to Buttons etc.
         ################################################################################################################

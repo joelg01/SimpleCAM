@@ -4,16 +4,14 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="added Program and Parameters tab and added logic to show the right fields">
-      <change afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" afterDir="false" />
+    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="Cycle values are displayed  and can be changed">
+      <change afterPath="$PROJECT_DIR$/Backend/helper.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Frontend/CustomElements/visualizationScene.py" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularHole.py" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Backend/cycle.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/cycle.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/userWidgets.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/userWidgets.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Frontend/mainPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPage.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/mainPageHandler.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPageHandler.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -126,7 +124,15 @@
       <option name="project" value="LOCAL" />
       <updated>1760735390588</updated>
     </task>
-    <option name="localTasksCounter" value="3" />
+    <task id="LOCAL-00003" summary="Cycle values are displayed  and can be changed">
+      <option name="closed" value="true" />
+      <created>1760900374221</created>
+      <option name="number" value="00003" />
+      <option name="presentableId" value="LOCAL-00003" />
+      <option name="project" value="LOCAL" />
+      <updated>1760900374221</updated>
+    </task>
+    <option name="localTasksCounter" value="4" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -143,20 +149,16 @@
   <component name="VcsManagerConfiguration">
     <MESSAGE value="Colored the main Page&#10;Created basic folder structure&#10;Added subclasses of Cycle to add Combobox" />
     <MESSAGE value="added Program and Parameters tab and added logic to show the right fields" />
-    <option name="LAST_COMMIT_MESSAGE" value="added Program and Parameters tab and added logic to show the right fields" />
+    <MESSAGE value="Cycle values are displayed  and can be changed" />
+    <option name="LAST_COMMIT_MESSAGE" value="Cycle values are displayed  and can be changed" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
       <breakpoints>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
-          <url>file://$PROJECT_DIR$/Backend/cycle.py</url>
-          <line>14</line>
-          <option name="timeStamp" value="4" />
-        </line-breakpoint>
-        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
-          <url>file://$PROJECT_DIR$/Frontend/mainPageHandler.py</url>
-          <line>26</line>
-          <option name="timeStamp" value="5" />
+          <url>file://$PROJECT_DIR$/Backend/helper.py</url>
+          <line>11</line>
+          <option name="timeStamp" value="16" />
         </line-breakpoint>
       </breakpoints>
       <default-breakpoints>

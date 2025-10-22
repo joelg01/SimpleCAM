@@ -5,13 +5,13 @@ class CycleMillLine(Cycle):
     name = "Mill Line"
     code = "Mill_Line"
     _default_params  = {
-        "X_START": ["X Start Position", 0],
-        "Y_START": ["Y Start Position", 0],
-        "X_END": ["X End Position", 0],
-        "Y_END": ["Y End Position", 0],
-        "Z": ["Z Position", 5],
-        "STOCK_XY": ["Stock in XY", 10],
-        "STOCK_Z": ["Stock in Z", 5]
+        "X_START": ["X Start Position", "0"],
+        "Y_START": ["Y Start Position", "0"],
+        "X_END": ["X End Position", "0"],
+        "Y_END": ["Y End Position", "0"],
+        "Z": ["Z Position", "5"],
+        "STOCK_XY": ["Stock in XY", "10"],
+        "STOCK_Z": ["Stock in Z", "5"]
     }
     def __init__(self):
         super().__init__()
@@ -26,3 +26,4 @@ class CycleMillLine(Cycle):
 
     def update_parameter (self, key, value):
         self.params[key][1] = value
+
