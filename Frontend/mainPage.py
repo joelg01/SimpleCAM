@@ -10,6 +10,7 @@ from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget
 from Frontend.CustomElements.pushButton import PushButton
+from Frontend.CustomElements.visualizationScene import VisualizationScene
 from Frontend.CustomElements.visualizationView import VisualizationView
 from Frontend.colors import Colors
 from Frontend.CustomElements.layout_colorwidget import Color
@@ -59,7 +60,7 @@ class MainPage(QWidget):
         visu_box = QVBoxLayout(visu_widget)
         visu_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         visu_box.addWidget(UserBigLabel("Visualization"))
-        visualization = VisualizationView()
+        visualization = VisualizationView(scene_class=VisualizationScene)
         visu_box.addWidget(visualization)
 
         # Main middle Box

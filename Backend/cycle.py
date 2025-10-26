@@ -14,3 +14,6 @@ class Cycle:
 
     def update_parameter(self, key, value):
         self.params[key][1] = value
+
+    def paint(self, scene):
+        return None

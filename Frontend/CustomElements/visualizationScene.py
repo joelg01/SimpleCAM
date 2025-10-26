@@ -1,37 +1,37 @@
-from PySide6.QtGui import QPen, Qt
+import numpy as np
+from PySide6.QtGui import QPen, Qt, QColor, QBrush
 from PySide6.QtWidgets import QGraphicsScene
 
 
 class VisualizationScene(QGraphicsScene):
-    def __init__(self, grid_step=50, parent=None):
-        super().__init__(parent)
+    def __init__(self, grid_step=20):
+        super().__init__()
         self.grid_step = grid_step
+        self.setSceneRect(-200 , -200, 400, 400)
 
-    def drawBackground(self, painter, rect):
-        # rect is the exposed area in scene coordinates
-        pen_light = QPen(Qt.lightGray)
-        pen_light.setWidth(0)
-        pen_axis = QPen(Qt.black)
-        pen_axis.setWidth(0)
+    def draw_background(self):
+        pen = QPen(QColor(200, 200, 200))
+        pen.setWidth(0.5)  # thicker line
 
-        left = int(rect.left()) - (int(rect.left()) % self.grid_step) - self.grid_step
-        right = int(rect.right()) + self.grid_step
-        top = int(rect.top()) - (int(rect.top()) % self.grid_step) - self.grid_step
-        bottom = int(rect.bottom()) + self.grid_step
+        for x in range(int(self.sceneRect().left()), int(self.sceneRect().right()), self.grid_step):
+            self.addLine(x, self.sceneRect().top(), x, self.sceneRect().bottom(), pen)
+        for y in range(int(self.sceneRect().top()), int(self.sceneRect().bottom()), self.grid_step):
+            self.addLine(self.sceneRect().left(), y, self.sceneRect().right(), y, pen)
+        # X-axis (horizontal)
+        axis_pen = QPen(Qt.black)
+        axis_pen.setWidth(0.5)
+        self.addLine(self.sceneRect().left(), 0, self.sceneRect().right(), 0, axis_pen)
 
-        # draw grid
-        painter.setPen(pen_light)
-        x = left
-        while x <= right:
-            painter.drawLine(x, top, x, bottom)
-            x += self.grid_step
+        # Y-axis (vertical)
+        self.addLine(0, self.sceneRect().top(), 0, self.sceneRect().bottom(), axis_pen)
 
-        y = top
-        while y <= bottom:
-            painter.drawLine(left, y, right, y)
-            y += self.grid_step
-
-        # draw axes (thicker)
-        painter.setPen(pen_axis)
-        painter.drawLine(left, 0, right, 0)   # X axis
-        painter.drawLine(0, top, 0, bottom)   # Y axis
+    def paint_rectangle(self, x, y, x2, y2, stock_xy):
+        lx = x2-x
+        ly = y2-y
+        l = np.sqrt(lx**2 + ly**2)
+        aa = np.rad2deg(np.atan2(ly, lx))
+        rect = self.addRect(0, 0, l, stock_xy)
+        brush = QBrush(QColor(0, 0, 255, 128))
+        rect.setBrush(brush)
+        rect.setPos(x, y)
+        rect.setRotation(aa)
