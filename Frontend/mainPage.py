@@ -1,4 +1,5 @@
 from operator import index
+from pprint import pprint
 
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QComboBox, QListWidget, QPushButton, QLabel, \
     QListWidgetItem
@@ -7,6 +8,7 @@ from Backend.cycle import Cycle
 from Backend.Cycles.cycleMillLine import CycleMillLine
 from Backend.Cycles.cycleMillOpenRectPocket import CycleMillOpenRectPocket
 from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
+from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget
 from Frontend.CustomElements.pushButton import PushButton
@@ -22,6 +24,7 @@ class MainPage(QWidget):
     def __init__(self, switch_page):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
+        self.handler = MainPageHandler()
 
 
         ################################################################################################################
@@ -41,27 +44,28 @@ class MainPage(QWidget):
         # Cycles Box
         cycles_widget = UserInteractWidget()
         cycles_widget.setFixedWidth(150)
-        cycles_list = QListWidget()
+        self.cycles_list = CyclesListWidget(handler=self.handler)
         cycles_box = QVBoxLayout(cycles_widget)
         cycles_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         cycles_box.addWidget(UserBigLabel("Program"))
-        cycles_box.addWidget(cycles_list)
+        cycles_box.addWidget(self.cycles_list)
+
         # Parameters Box
         param_widget = UserNoInteractWidget()
         param_widget.setFixedWidth(200)
         param_box = QVBoxLayout(param_widget)
         param_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         param_box.addWidget(UserBigLabel("Parameters"))
-        param_list = QListWidget()
-        param_box.addWidget(param_list)
+        self.param_list = QListWidget()
+        param_box.addWidget(self.param_list)
 
         # Visualization Box
         visu_widget = UserNoInteractWidget()
         visu_box = QVBoxLayout(visu_widget)
         visu_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         visu_box.addWidget(UserBigLabel("Visualization"))
-        visualization = VisualizationView(scene_class=VisualizationScene)
-        visu_box.addWidget(visualization)
+        self.visualization = VisualizationView(scene_class=VisualizationScene)
+        visu_box.addWidget(self.visualization)
 
         # Main middle Box
         middle_widget = QWidget()
@@ -80,12 +84,12 @@ class MainPage(QWidget):
         add_cycle_widget = UserInteractWidget()
         add_cycle_box = QVBoxLayout(add_cycle_widget)
         add_cycle_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        add_cycle_button = QPushButton("Add Cycle")
-        add_cycle_box.addWidget(add_cycle_button)
-        add_cycles_combobox = QComboBox()
+        self.add_cycle_button = QPushButton("Add Cycle")
+        add_cycle_box.addWidget(self.add_cycle_button)
+        self.add_cycles_combobox = QComboBox()
         for subclass in Cycle.__subclasses__():
-            add_cycles_combobox.addItem(subclass.name)
-        add_cycle_box.addWidget(add_cycles_combobox)
+            self.add_cycles_combobox.addItem(subclass.name)
+        add_cycle_box.addWidget(self.add_cycles_combobox)
 
         bottom_bar = QHBoxLayout(bottom_bar_widget)
         bottom_bar.addWidget(add_cycle_widget)
@@ -110,51 +114,59 @@ class MainPage(QWidget):
         # Apply layout to the widget
         self.setLayout(main_layout)
 
-        ################################################################################################################
-        ############################### Actions
-        ################################################################################################################
-        handler = MainPageHandler()
+        # Connect Buttons
+        self.add_cycle_button.clicked.connect(self.add_button_clicked)
+        self.cycles_list.itemClicked.connect(self.cycle_selected_clicked)
 
-        def add_button_clicked():
-            index = add_cycles_combobox.currentIndex()
-            handler.add_cycle(index)
-            update_cycle_list()
+        # Connect Signals
+        self.cycles_list.cycle_deleted.connect(self.cycle_deleted)
 
-        def cycle_selected_clicked():
-            row = cycles_list.currentRow()
-            print(row)
-            handler.set_active_cycle(row)
-            active_cycle = handler.active_cycle
-            update_params_list(active_cycle)
-            visualization.update_visu(handler)
+    ################################################################################################################
+    ############################### Actions
+    ################################################################################################################
+
+    def add_button_clicked(self):
+        index = self.add_cycles_combobox.currentIndex()
+        self.handler.add_cycle(index)
+        self.cycles_list.update()
+
+    def cycle_selected_clicked(self):
+        row = self.cycles_list.currentRow()
+        pprint("clicked on cycle " + str(row))
+        self.handler.set_active_cycle(row)
+        active_cycle = self.handler.active_cycle
+        self.update_params_list(active_cycle)
+        self.visualization.update_visu(self.handler)
+
+    def update_params_list(self, cycle):
+        self.param_list.clear()
+        para = cycle.params
+        for key in para.keys():
+            item = QListWidgetItem(self.param_list)
+            widget = ParameterItemWidget(para[key][0], para[key][1])
+            item.setSizeHint(widget.sizeHint())  # make sure the row fits
+            self.param_list.addItem(item)
+            self.param_list.setItemWidget(item, widget)
+            widget.input.textChanged.connect(
+                lambda value, k=key: self.parameter_changed(k, value)
+            )
+        pprint("updated Parameters List")
+
+    def parameter_changed(self, key, value):
+        self.handler.update_parameter(key, value)
+        self.visualization.update_visu(self.handler)
+
+    def cycle_deleted(self):
+        self.visualization.update_visu(self.handler)
+        if len(self.handler.active_program.cycle_array) == 0:
+            self.param_list.clear()
+            return
+        self.handler.set_active_cycle(0)
+        self.update_params_list(self.handler.active_cycle)
 
 
-        def update_cycle_list():
-            cycles_list.clear()
-            active_program = handler.get_active_program()
-            for cycle in active_program.cycle_array:
-                cycles_list.addItem(cycle.name)
+    ################################################################################################################
+    ############################### Add functionality to Buttons etc.
+    ################################################################################################################
 
-        def update_params_list(cycle):
-            param_list.clear()
-            para = cycle.params
-            for key in para.keys():
-                item = QListWidgetItem(param_list)
-                widget = ParameterItemWidget(para[key][0], para[key][1])
-                item.setSizeHint(widget.sizeHint())  # make sure the row fits
-                param_list.addItem(item)
-                param_list.setItemWidget(item, widget)
-                widget.input.textChanged.connect(
-                    lambda value, k=key: parameter_changed(k, value)
-                )
 
-        def parameter_changed(key, value):
-            handler.update_parameter(key, value)
-            visualization.update_visu(handler)
-
-        ################################################################################################################
-        ############################### Add functionality to Buttons etc.
-        ################################################################################################################
-
-        add_cycle_button.clicked.connect(add_button_clicked)
-        cycles_list.itemClicked.connect(cycle_selected_clicked)

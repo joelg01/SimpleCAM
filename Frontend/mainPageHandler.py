@@ -23,7 +23,24 @@ class MainPageHandler:
 
     def set_active_cycle (self, index):
         self.active_cycle = self.active_program.cycle_array[index]
-        pprint(self.active_cycle.params)
+        pprint("set active cycle to Nr: "  +str(index) + " Type: " + self.active_cycle.name)
+        #pprint(self.active_cycle.params)
 
     def update_parameter(self, key, value):
         self.active_cycle.update_parameter(key, value)
+
+    def move_cycle_up(self, index):
+        if index > 0:
+            cycle = self.active_program.cycle_array.pop(index)
+            self.active_program.cycle_array.insert(index - 1, cycle)
+        return
+
+    def move_cycle_down(self, index):
+        cycle_array = self.active_program.cycle_array
+        if index < len(cycle_array):
+            cycle = cycle_array.pop(index)
+            cycle_array.insert(index + 1, cycle)
+
+    def delete_cycle(self, index):
+        self.active_program.cycle_array.pop(index)
+        pprint("deleted cycle " + str(index))

@@ -1,0 +1,42 @@
+from PySide6.QtCore import Qt, QPoint, Signal
+from PySide6.QtWidgets import QMenu, QMessageBox, QListWidget
+
+class CyclesListWidget(QListWidget):
+    cycle_deleted = Signal()
+
+    def __init__(self, handler):
+        super().__init__()
+        # Enable custom context menu
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self.show_context_menu)
+        self.handler = handler
+
+    def show_context_menu(self, pos: QPoint):
+        # Get the item at the click position
+        item = self.itemAt(pos)
+        row = self.row(item)
+        if item is not None:
+            menu = QMenu()
+            action_move_up = menu.addAction("Move up")
+            action_move_down = menu.addAction("Move down")
+            action_delete = menu.addAction("Delete")
+            action = menu.exec_(self.mapToGlobal(pos))
+            if action == action_move_up:
+                self.handler.move_cycle_up(row)
+                self.update()
+            if action == action_move_down:
+                self.handler.move_cycle_down(row)
+                self.update()
+
+            if action == action_delete:
+                self.handler.delete_cycle(row)
+                self.update()
+                self.cycle_deleted.emit()
+
+
+    def update(self):
+        self.clear()
+        active_program = self.handler.get_active_program()
+        for cycle in active_program.cycle_array:
+            self.addItem(cycle.name)
+

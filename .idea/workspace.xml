@@ -4,15 +4,9 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="Make Visualization fancier and make the millLine display correctly">
-      <change afterPath="$PROJECT_DIR$/temp.py" afterDir="false" />
+    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="Improve Visualization&#10;add zoom and pan functionality&#10;move shape creation to cycles&#10;add shape for circular pocket">
+      <change afterPath="$PROJECT_DIR$/Frontend/CustomElements/cyclesListWidget.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/cycle.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/cycle.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/visualizationScene.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/visualizationScene.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Frontend/mainPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPage.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Frontend/mainPageHandler.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPageHandler.py" afterDir="false" />
     </list>
@@ -45,7 +39,7 @@
   <component name="PropertiesComponent"><![CDATA[{
   "keyToString": {
     "ASKED_SHARE_PROJECT_CONFIGURATION_FILES": "true",
-    "Python.Run Main.executor": "Run",
+    "Python.Run Main.executor": "Debug",
     "Python.aboutPage.executor": "Run",
     "Python.main.executor": "Run",
     "Python.mainPage.executor": "Run",
@@ -100,7 +94,7 @@
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
-        <option value="bundled-python-sdk-4f4e415b4190-aa17d162503b-com.jetbrains.pycharm.community.sharedIndexes.bundled-PC-243.26053.29" />
+        <option value="bundled-python-sdk-f78a9d071105-aa17d162503b-com.jetbrains.pycharm.community.sharedIndexes.bundled-PC-243.26574.90" />
       </set>
     </attachedChunks>
   </component>
@@ -145,7 +139,15 @@
       <option name="project" value="LOCAL" />
       <updated>1761159851121</updated>
     </task>
-    <option name="localTasksCounter" value="5" />
+    <task id="LOCAL-00005" summary="Improve Visualization&#10;add zoom and pan functionality&#10;move shape creation to cycles&#10;add shape for circular pocket">
+      <option name="closed" value="true" />
+      <created>1761510417707</created>
+      <option name="number" value="00005" />
+      <option name="presentableId" value="LOCAL-00005" />
+      <option name="project" value="LOCAL" />
+      <updated>1761510417707</updated>
+    </task>
+    <option name="localTasksCounter" value="6" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -164,7 +166,8 @@
     <MESSAGE value="added Program and Parameters tab and added logic to show the right fields" />
     <MESSAGE value="Cycle values are displayed  and can be changed" />
     <MESSAGE value="Make Visualization fancier and make the millLine display correctly" />
-    <option name="LAST_COMMIT_MESSAGE" value="Make Visualization fancier and make the millLine display correctly" />
+    <MESSAGE value="Improve Visualization&#10;add zoom and pan functionality&#10;move shape creation to cycles&#10;add shape for circular pocket" />
+    <option name="LAST_COMMIT_MESSAGE" value="Improve Visualization&#10;add zoom and pan functionality&#10;move shape creation to cycles&#10;add shape for circular pocket" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
@@ -178,7 +181,7 @@
     </breakpoint-manager>
     <watches-manager>
       <configuration name="PythonConfigurationType">
-        <watch expression="new_zoom" />
+        <watch expression="row" />
       </configuration>
     </watches-manager>
   </component>
