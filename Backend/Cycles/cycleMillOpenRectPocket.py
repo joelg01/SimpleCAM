@@ -32,9 +32,9 @@ class CycleMillOpenRectPocket(Cycle):
         x2 = helper.str_to_float(self.params["X_END"][1])
         y2 = -helper.str_to_float(self.params["Y_END"][1])
         stock_xy = -helper.str_to_float(self.params["STOCK_XY"][1])
+
         scene.paint_rectangle(x, y, x2, y2, stock_xy)
         pen = QPen(QColor(255, 0, 0))  # red line
-        pen.setWidth(0.5)
         scene.addLine(x, y, x2, y2, pen)
         aa = np.atan2(y2 - y, x2 - x)  + np.deg2rad(90)
         dx = np.cos(aa) * stock_xy

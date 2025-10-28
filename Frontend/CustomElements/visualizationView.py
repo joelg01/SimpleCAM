@@ -20,7 +20,7 @@ class VisualizationView(QGraphicsView):
         self.setScene(self.scene)
 
         # --- View setup ---
-        self._zoom = 1.0
+        self._zoom = 2.0
         self.setRenderHint(QPainter.Antialiasing)
 
         # Enable panning
@@ -53,20 +53,6 @@ class VisualizationView(QGraphicsView):
         for cycle in cycles:
             cycle.paint(self.scene)
         self.viewport().update()
-
-    def paint_rectangle(self, x, y, x2, y2, stock_xy):
-        lx = x2-x
-        ly = y2-y
-        l = math.sqrt(lx**2 + ly**2)
-        aa = np.rad2deg(math.atan2(ly, lx))
-        rect = self.scene.addRect(0, 0, l, stock_xy)
-        brush = QBrush(QColor(0, 0, 255, 128))
-        rect.setBrush(brush)
-        rect.setPos(x, y)
-        rect.setRotation(aa)
-
-
-
 
 
 

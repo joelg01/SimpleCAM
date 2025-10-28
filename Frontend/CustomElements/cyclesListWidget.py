@@ -3,6 +3,7 @@ from PySide6.QtWidgets import QMenu, QMessageBox, QListWidget
 
 class CyclesListWidget(QListWidget):
     cycle_deleted = Signal()
+    cycle_moved = Signal()
 
     def __init__(self, handler):
         super().__init__()
@@ -24,9 +25,12 @@ class CyclesListWidget(QListWidget):
             if action == action_move_up:
                 self.handler.move_cycle_up(row)
                 self.update()
+                self.cycle_moved.emit()
+
             if action == action_move_down:
                 self.handler.move_cycle_down(row)
                 self.update()
+                self.cycle_moved.emit()
 
             if action == action_delete:
                 self.handler.delete_cycle(row)
@@ -37,6 +41,8 @@ class CyclesListWidget(QListWidget):
     def update(self):
         self.clear()
         active_program = self.handler.get_active_program()
-        for cycle in active_program.cycle_array:
-            self.addItem(cycle.name)
+        for i in range(len(active_program.cycle_array)):
+            name = active_program.cycle_array[i].name
+            text = str(i + 1) + ": " + name
+            self.addItem(text)
 

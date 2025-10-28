@@ -4,11 +4,20 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="Improve Visualization&#10;add zoom and pan functionality&#10;move shape creation to cycles&#10;add shape for circular pocket">
-      <change afterPath="$PROJECT_DIR$/Frontend/CustomElements/cyclesListWidget.py" afterDir="false" />
+    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="Added right-click menu to cycles list with move up, move down and delete buttons">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/cyclesListWidget.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/cyclesListWidget.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/visualizationScene.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/visualizationScene.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Frontend/aboutPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/helpPage.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Frontend/colors.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/colors.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Frontend/fileManagerPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/fileManagerPage.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Frontend/mainPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPage.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Frontend/mainPageHandler.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPageHandler.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -39,7 +48,7 @@
   <component name="PropertiesComponent"><![CDATA[{
   "keyToString": {
     "ASKED_SHARE_PROJECT_CONFIGURATION_FILES": "true",
-    "Python.Run Main.executor": "Debug",
+    "Python.Run Main.executor": "Run",
     "Python.aboutPage.executor": "Run",
     "Python.main.executor": "Run",
     "Python.mainPage.executor": "Run",
@@ -147,7 +156,15 @@
       <option name="project" value="LOCAL" />
       <updated>1761510417707</updated>
     </task>
-    <option name="localTasksCounter" value="6" />
+    <task id="LOCAL-00006" summary="Added right-click menu to cycles list with move up, move down and delete buttons">
+      <option name="closed" value="true" />
+      <created>1761679316233</created>
+      <option name="number" value="00006" />
+      <option name="presentableId" value="LOCAL-00006" />
+      <option name="project" value="LOCAL" />
+      <updated>1761679316233</updated>
+    </task>
+    <option name="localTasksCounter" value="7" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -167,7 +184,8 @@
     <MESSAGE value="Cycle values are displayed  and can be changed" />
     <MESSAGE value="Make Visualization fancier and make the millLine display correctly" />
     <MESSAGE value="Improve Visualization&#10;add zoom and pan functionality&#10;move shape creation to cycles&#10;add shape for circular pocket" />
-    <option name="LAST_COMMIT_MESSAGE" value="Improve Visualization&#10;add zoom and pan functionality&#10;move shape creation to cycles&#10;add shape for circular pocket" />
+    <MESSAGE value="Added right-click menu to cycles list with move up, move down and delete buttons" />
+    <option name="LAST_COMMIT_MESSAGE" value="Added right-click menu to cycles list with move up, move down and delete buttons" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>

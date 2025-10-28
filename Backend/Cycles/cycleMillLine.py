@@ -42,16 +42,8 @@ class CycleMillLine(Cycle):
         x2 = helper.str_to_float(self.params["X_END"][1])
         y2 = -helper.str_to_float(self.params["Y_END"][1])
         stock_xy = -helper.str_to_float(self.params["STOCK_XY"][1])
-        lx = x2-x
-        ly = y2-y
-        l = np.sqrt(lx**2 + ly**2)
-        aa = np.rad2deg(math.atan2(ly, lx))
-        rect = scene.addRect(0, 0, l, stock_xy)
-        brush = QBrush(QColor(0, 0, 255, 128))
-        rect.setBrush(brush)
-        rect.setPos(x, y)
-        rect.setRotation(aa)
-        scene.paint_rectangle(x, y, x2, y2, stock_xy)
+        brush = QBrush(QColor(0, 255, 0, 50))
+        scene.paint_rectangle(x, y, x2, y2, stock_xy, brush)
         pen = QPen(QColor(255, 0, 0))  # red line
         pen.setWidth(1)
         scene.addLine(x, y, x2, y2, pen)

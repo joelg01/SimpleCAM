@@ -27,7 +27,7 @@ class CycleMillCircularPocket(Cycle):
         y = -helper.str_to_float(self.params["Y_START"][1])
         d = helper.str_to_float(self.params["DIAMETER"][1])
         circle = scene.addEllipse(-0.5 * d,-0.5 * d, d, d)
-        brush = QBrush(QColor(0, 0, 255, 128))
+        brush = QBrush(QColor(0, 0, 255, 50))
         circle.setBrush(brush)
         circle.setPos(x, y)
 

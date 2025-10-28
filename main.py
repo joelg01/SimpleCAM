@@ -1,7 +1,7 @@
 import sys
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
 
-from Frontend.aboutPage import AboutPage
+from Frontend.helpPage import HelpPage
 from Frontend.colors import Colors
 from Frontend.fileManagerPage import FileManagerPage
 from Frontend.mainPage import MainPage
@@ -20,7 +20,7 @@ class MainWindow(QMainWindow):
         # Create pages
         self.main_page = MainPage(self.switch_page)
         self.file_manager_page = FileManagerPage(self.switch_page)
-        self.about_page = AboutPage(self.switch_page)
+        self.about_page = HelpPage(self.switch_page)
 
         # Add them to the stack
         self.stack.addWidget(self.main_page)     # index 0
@@ -48,7 +48,6 @@ if __name__ == "__main__":
             padding: 0px;
             margin: 0px;
         }
-        
         QVBoxLayout {
             border-radius: 0px;
             padding: 0px;

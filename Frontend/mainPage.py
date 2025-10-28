@@ -55,7 +55,8 @@ class MainPage(QWidget):
         param_widget.setFixedWidth(200)
         param_box = QVBoxLayout(param_widget)
         param_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        param_box.addWidget(UserBigLabel("Parameters"))
+        self.param_label = UserBigLabel("Parameters")
+        param_box.addWidget(self.param_label)
         self.param_list = QListWidget()
         param_box.addWidget(self.param_list)
 
@@ -93,15 +94,16 @@ class MainPage(QWidget):
 
         bottom_bar = QHBoxLayout(bottom_bar_widget)
         bottom_bar.addWidget(add_cycle_widget)
-        about_button = PushButton("About Page")
-        about_button.clicked.connect(lambda: switch_page(10))
+        bottom_bar.addWidget(QPushButton("Placeholder"))
+        bottom_bar.addWidget(QPushButton("Placeholder"))
+        bottom_bar.addWidget(QPushButton("Placeholder"))
+        bottom_bar.addWidget(QPushButton("Placeholder"))
         file_manager_button = PushButton("File Manager")
         file_manager_button.clicked.connect(lambda: switch_page(1))
-        bottom_bar.addWidget(about_button)
-        bottom_bar.addWidget(QPushButton("Placeholder"))
-        bottom_bar.addWidget(QPushButton("Placeholder"))
-        bottom_bar.addWidget(QPushButton("Placeholder"))
-        bottom_bar.addWidget(QPushButton("Placeholder"))
+        bottom_bar.addWidget(file_manager_button)
+        help_button = PushButton("Help")
+        help_button.clicked.connect(lambda: switch_page(10))
+        bottom_bar.addWidget(help_button)
 
         ################################################################################################################
         ############################### Combine into a main vertical layout
@@ -120,6 +122,7 @@ class MainPage(QWidget):
 
         # Connect Signals
         self.cycles_list.cycle_deleted.connect(self.cycle_deleted)
+        self.cycles_list.cycle_moved.connect(self.cycle_moved)
 
     ################################################################################################################
     ############################### Actions
@@ -140,6 +143,8 @@ class MainPage(QWidget):
 
     def update_params_list(self, cycle):
         self.param_list.clear()
+        number = self.handler.active_cycle_index + 1
+        self.param_label.setText(str(number) + ": " + cycle.name)
         para = cycle.params
         for key in para.keys():
             item = QListWidgetItem(self.param_list)
@@ -160,10 +165,15 @@ class MainPage(QWidget):
         self.visualization.update_visu(self.handler)
         if len(self.handler.active_program.cycle_array) == 0:
             self.param_list.clear()
+            self.param_label.setText("Parameters")
             return
         self.handler.set_active_cycle(0)
         self.update_params_list(self.handler.active_cycle)
 
+    def cycle_moved(self):
+        self.handler.update_active_cycle_index()
+        number = self.handler.active_cycle_index + 1
+        self.param_label.setText(str(number) + ": " + self.handler.active_cycle.name)
 
     ################################################################################################################
     ############################### Add functionality to Buttons etc.

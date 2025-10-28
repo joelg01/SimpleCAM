@@ -12,6 +12,7 @@ class MainPageHandler:
         super().__init__()
         self.active_program = Program()
         self.active_cycle = Cycle()
+        self.active_cycle_index = 0
 
     def add_cycle(self, index):
         cycle_class = Cycle.__subclasses__()[index]
@@ -23,8 +24,11 @@ class MainPageHandler:
 
     def set_active_cycle (self, index):
         self.active_cycle = self.active_program.cycle_array[index]
-        pprint("set active cycle to Nr: "  +str(index) + " Type: " + self.active_cycle.name)
+        self.active_cycle_index = index
+        pprint("set active cycle to Index: "  +str(index) + " Type: " + self.active_cycle.name)
         #pprint(self.active_cycle.params)
+    def update_active_cycle_index(self):
+        self.active_cycle_index = self.active_program.cycle_array.index(self.active_cycle)
 
     def update_parameter(self, key, value):
         self.active_cycle.update_parameter(key, value)
