@@ -1,3 +1,4 @@
+from itertools import cycle
 from operator import index
 from pprint import pprint
 
@@ -91,10 +92,11 @@ class MainPage(QWidget):
         for subclass in Cycle.__subclasses__():
             self.add_cycles_combobox.addItem(subclass.name)
         add_cycle_box.addWidget(self.add_cycles_combobox)
+        self.save_button = PushButton("Save")
 
         bottom_bar = QHBoxLayout(bottom_bar_widget)
         bottom_bar.addWidget(add_cycle_widget)
-        bottom_bar.addWidget(QPushButton("Placeholder"))
+        bottom_bar.addWidget(self.save_button)
         bottom_bar.addWidget(QPushButton("Placeholder"))
         bottom_bar.addWidget(QPushButton("Placeholder"))
         bottom_bar.addWidget(QPushButton("Placeholder"))
@@ -119,14 +121,21 @@ class MainPage(QWidget):
         # Connect Buttons
         self.add_cycle_button.clicked.connect(self.add_button_clicked)
         self.cycles_list.itemClicked.connect(self.cycle_selected_clicked)
+        self.save_button.clicked.connect(self.save_clicked)
 
         # Connect Signals
         self.cycles_list.cycle_deleted.connect(self.cycle_deleted)
         self.cycles_list.cycle_moved.connect(self.cycle_moved)
 
+        self.load_all()
+
     ################################################################################################################
     ############################### Actions
     ################################################################################################################
+
+    def load_all(self):
+        self.cycles_list.update()
+        self.cycle_selected(0)
 
     def add_button_clicked(self):
         index = self.add_cycles_combobox.currentIndex()
@@ -136,10 +145,16 @@ class MainPage(QWidget):
     def cycle_selected_clicked(self):
         row = self.cycles_list.currentRow()
         pprint("clicked on cycle " + str(row))
-        self.handler.set_active_cycle(row)
+        self.cycle_selected(row)
+
+    def cycle_selected(self, index):
+        self.handler.set_active_cycle(index)
         active_cycle = self.handler.active_cycle
         self.update_params_list(active_cycle)
         self.visualization.update_visu(self.handler)
+
+    def save_clicked(self):
+        self.handler.active_program.save()
 
     def update_params_list(self, cycle):
         self.param_list.clear()

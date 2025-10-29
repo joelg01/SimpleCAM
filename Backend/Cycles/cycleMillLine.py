@@ -1,5 +1,6 @@
 import copy
 import math
+from pprint import pprint
 
 import numpy as np
 from PySide6.QtGui import QPen, QColor, QBrush
@@ -21,16 +22,6 @@ class CycleMillLine(Cycle):
         "STOCK_XY": ["Stock in XY", "10"],
         "STOCK_Z": ["Stock in Z", "5"]
     }
-    def __init__(self):
-        super().__init__()
-        self.params = copy.deepcopy(self._default_params)
-
-    def create_gcode(self):
-        gcode  = self.code
-        for key in self.params.keys():
-            gcode += " " + key + self.params[key][1]
-        print(gcode)
-        return  gcode
 
     def update_parameter (self, key, value):
         self.params[key][1] = value

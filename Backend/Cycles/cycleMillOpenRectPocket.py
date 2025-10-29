@@ -20,11 +20,6 @@ class CycleMillOpenRectPocket(Cycle):
         "STOCK_XY": ["Stock in XY", "10"],
         "STOCK_Z": ["Stock in Z", "5"]
     }
-    def __init__(self):
-        super().__init__()
-        self.params = copy.deepcopy(self._default_params)
-
-
     def paint(self, scene):
         helper  = Helper()
         x = helper.str_to_float(self.params["X_START"][1])

@@ -1,5 +1,34 @@
+from pprint import pprint
+
+from Backend.cycle import Cycle
+
+
 class Program:
-    cycle_array = []
-    def __init__(self):
+    def __init__(self, filename = "default.gcode"):
         super().__init__()
-        cycle_list = []
+        self.cycle_array = []
+        self.file_name = filename
+        self.load()
+
+    def save(self):
+        with open(self.file_name, "w") as f:
+            f.write("# " + self.file_name)
+        for cycle in self.cycle_array:
+            gcode = cycle.create_gcode()
+            with open(self.file_name, "a") as f:
+                f.write("\n")
+                f.write(gcode)
+
+    def load(self):
+        with open(self.file_name) as f:
+            text = f.read()
+            lines = text.splitlines()
+            for line in lines:
+                if line[0] == "#":
+                    continue
+                parts = line.split()
+                pprint(parts)
+                for subclass in Cycle.__subclasses__():
+                    if subclass.code == parts[0]:
+                        self.cycle_array.append(subclass(line))
+

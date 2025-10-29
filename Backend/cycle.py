@@ -1,16 +1,31 @@
 import copy
+from pprint import pprint
 
 
 class Cycle:
     name = "Default Cycle"
     code = "Default_Cycle"
     _default_params = {}
-    def __init__(self):
+    def __init__(self, gcode = ""):
         super().__init__()
         self.params = copy.deepcopy(self._default_params)
+        if gcode != "":
+            self.read_gcode(gcode)
 
     def create_gcode(self):
-        return "# Default_Cycle"
+        gcode = self.code
+        for key in self.params.keys():
+            gcode += " " + key + "=" + self.params[key][1]
+        print(gcode)
+        return gcode
+
+    def read_gcode(self, gcode):
+        parts = gcode.split()
+        parts.pop(0)
+        for para in parts:
+            segments = para.split("=")
+            self.params[segments[0]][1] = segments[1]
+            pprint(self.params)
 
     def update_parameter(self, key, value):
         self.params[key][1] = value

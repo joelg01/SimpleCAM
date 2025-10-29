@@ -23,9 +23,9 @@ class MainWindow(QMainWindow):
         self.about_page = HelpPage(self.switch_page)
 
         # Add them to the stack
-        self.stack.addWidget(self.main_page)     # index 0
-        self.stack.addWidget(self.file_manager_page) # index 1
-        self.stack.addWidget(self.about_page) # index 1
+        self.stack.addWidget(self.main_page)
+        self.stack.addWidget(self.file_manager_page)
+        self.stack.addWidget(self.about_page)
 
         # Start with main page
         self.stack.setCurrentWidget(self.main_page)
