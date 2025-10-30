@@ -1,5 +1,7 @@
 from pprint import pprint
 
+from PySide6.QtWidgets import QFileDialog, QMessageBox
+
 from Backend.cycle import Cycle
 from Backend.Cycles.cycleMillLine import CycleMillLine
 from Backend.Cycles.cycleMillOpenRectPocket import CycleMillOpenRectPocket
@@ -48,3 +50,9 @@ class MainPageHandler:
     def delete_cycle(self, index):
         self.active_program.cycle_array.pop(index)
         pprint("deleted cycle " + str(index))
+
+    def load_program(self, file_name):
+        try:
+            self.active_program = Program(file_name)
+        except Exception as e:
+                QMessageBox.critical(self, "Error", f"Failed to open file:\n{e}")

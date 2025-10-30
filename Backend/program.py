@@ -1,3 +1,4 @@
+import os
 from pprint import pprint
 
 from Backend.cycle import Cycle
@@ -12,7 +13,7 @@ class Program:
 
     def save(self):
         with open(self.file_name, "w") as f:
-            f.write("# " + self.file_name)
+            f.write("# " + os.path.basename(self.file_name))
         for cycle in self.cycle_array:
             gcode = cycle.create_gcode()
             with open(self.file_name, "a") as f:

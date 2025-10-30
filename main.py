@@ -62,7 +62,7 @@ if __name__ == "__main__":
 
         QPushButton {
             border: 1px solid #0b68a5;
-            padding: 6px 10px;
+            padding: 3px;
             border-radius: 0px;
             font-size: 14px;
             font-weight: bold;

@@ -1,14 +1,16 @@
+import os
 from itertools import cycle
 from operator import index
 from pprint import pprint
 
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QComboBox, QListWidget, QPushButton, QLabel, \
-    QListWidgetItem
+    QListWidgetItem, QFileDialog
 
 from Backend.cycle import Cycle
 from Backend.Cycles.cycleMillLine import CycleMillLine
 from Backend.Cycles.cycleMillOpenRectPocket import CycleMillOpenRectPocket
 from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
+from Backend.program import Program
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget
@@ -82,7 +84,8 @@ class MainPage(QWidget):
         ################################################################################################################
         bottom_bar_widget = QWidget()
         bottom_bar_widget.setStyleSheet(f"background-color: {Colors.background_dark};")
-        bottom_bar_widget.setFixedHeight(100)
+        bottom_bar_widget.setFixedHeight(110)
+
         add_cycle_widget = UserInteractWidget()
         add_cycle_box = QVBoxLayout(add_cycle_widget)
         add_cycle_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
@@ -92,11 +95,21 @@ class MainPage(QWidget):
         for subclass in Cycle.__subclasses__():
             self.add_cycles_combobox.addItem(subclass.name)
         add_cycle_box.addWidget(self.add_cycles_combobox)
-        self.save_button = PushButton("Save")
 
+
+        save_program_widget = UserInteractWidget()
+        save_program_box = QVBoxLayout(save_program_widget)
+        save_program_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
+        self.save_program_button = QPushButton("Save Program")
+        save_program_box.addWidget(self.save_program_button)
+        self.load_program_button = QPushButton("Load Program")
+        save_program_box.addWidget(self.load_program_button)
+        self.create_program_button = QPushButton("Create new Program")
+        save_program_box.addWidget(self.create_program_button)
         bottom_bar = QHBoxLayout(bottom_bar_widget)
         bottom_bar.addWidget(add_cycle_widget)
-        bottom_bar.addWidget(self.save_button)
+        bottom_bar.addWidget(save_program_widget)
+
         bottom_bar.addWidget(QPushButton("Placeholder"))
         bottom_bar.addWidget(QPushButton("Placeholder"))
         bottom_bar.addWidget(QPushButton("Placeholder"))
@@ -121,7 +134,9 @@ class MainPage(QWidget):
         # Connect Buttons
         self.add_cycle_button.clicked.connect(self.add_button_clicked)
         self.cycles_list.itemClicked.connect(self.cycle_selected_clicked)
-        self.save_button.clicked.connect(self.save_clicked)
+        self.save_program_button.clicked.connect(self.save_program_clicked)
+        self.load_program_button.clicked.connect(self.load_program_clicked)
+        self.create_program_button.clicked.connect(self.create_program_clicked)
 
         # Connect Signals
         self.cycles_list.cycle_deleted.connect(self.cycle_deleted)
@@ -135,12 +150,17 @@ class MainPage(QWidget):
 
     def load_all(self):
         self.cycles_list.update()
-        self.cycle_selected(0)
+        self.visualization.update_visu(self.handler)
+        if self.cycles_list.count() > 0:
+            self.cycle_selected(0)
+        else:
+            self.param_list.clear()
+
 
     def add_button_clicked(self):
         index = self.add_cycles_combobox.currentIndex()
         self.handler.add_cycle(index)
-        self.cycles_list.update()
+        self.load_all()
 
     def cycle_selected_clicked(self):
         row = self.cycles_list.currentRow()
@@ -153,8 +173,39 @@ class MainPage(QWidget):
         self.update_params_list(active_cycle)
         self.visualization.update_visu(self.handler)
 
-    def save_clicked(self):
+    def save_program_clicked(self):
+        pprint("save program clicked")
         self.handler.active_program.save()
+
+    def load_program_clicked(self):
+        pprint("load program clicked")
+        gcodes_dir = os.path.join(os.path.dirname(__file__), "../Gcodes")
+        gcodes_dir = os.path.abspath(gcodes_dir)
+        file_name, _ = QFileDialog.getOpenFileName(
+            self,
+            "Open G-Code File",
+            gcodes_dir,  # 👈 default directory
+            "G-Code Files (*.gcode);;All Files (*)"
+        )
+        self.handler.load_program(file_name)
+        self.load_all()
+
+    def create_program_clicked(self):
+        pprint("create program clicked")
+        gcodes_dir = os.path.join(os.path.dirname(__file__), "../Gcodes")
+        gcodes_dir = os.path.abspath(gcodes_dir)
+        file_name, _ = QFileDialog.getSaveFileName(
+            self,
+            "Open Text File",
+            gcodes_dir,
+            "Text Files (*.gcode);;All Files (*)"
+        )
+        with open(file_name, "w", encoding="utf-8") as f:
+            f.write("# " + os.path.basename(file_name) + "\n")
+
+        self.handler.active_program = Program(file_name)
+        self.load_all()
+
 
     def update_params_list(self, cycle):
         self.param_list.clear()
