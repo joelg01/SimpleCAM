@@ -3,8 +3,9 @@ from itertools import cycle
 from operator import index
 from pprint import pprint
 
+from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QComboBox, QListWidget, QPushButton, QLabel, \
-    QListWidgetItem, QFileDialog
+    QListWidgetItem, QFileDialog, QMenu
 
 from Backend.cycle import Cycle
 from Backend.Cycles.cycleMillLine import CycleMillLine
@@ -89,13 +90,6 @@ class MainPage(QWidget):
         add_cycle_widget = UserInteractWidget()
         add_cycle_box = QVBoxLayout(add_cycle_widget)
         add_cycle_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        self.add_cycle_button = QPushButton("Add Cycle")
-        add_cycle_box.addWidget(self.add_cycle_button)
-        self.add_cycles_combobox = QComboBox()
-        for subclass in Cycle.__subclasses__():
-            self.add_cycles_combobox.addItem(subclass.name)
-        add_cycle_box.addWidget(self.add_cycles_combobox)
-
 
         save_program_widget = UserInteractWidget()
         save_program_box = QVBoxLayout(save_program_widget)
@@ -107,7 +101,10 @@ class MainPage(QWidget):
         self.create_program_button = QPushButton("Create new Program")
         save_program_box.addWidget(self.create_program_button)
         bottom_bar = QHBoxLayout(bottom_bar_widget)
-        bottom_bar.addWidget(add_cycle_widget)
+
+        self.add_cycle_button = PushButton("Add Cycle")
+        add_cycle_box.addWidget(self.add_cycle_button)
+        bottom_bar.addWidget(self.add_cycle_button)
         bottom_bar.addWidget(save_program_widget)
 
         bottom_bar.addWidget(QPushButton("Placeholder"))
@@ -158,9 +155,20 @@ class MainPage(QWidget):
         self.visualization.update_visu(self.handler)
 
     def add_button_clicked(self):
-        index = self.add_cycles_combobox.currentIndex()
-        self.handler.add_cycle(index)
-        self.load_all()
+        menu = QMenu()
+        action_map = {}
+        for subclass in Cycle.__subclasses__():
+            action = menu.addAction(subclass.name)
+            action_map[action] = subclass
+        selected_action = menu.exec(QCursor.pos())
+        if selected_action:
+            subclass = action_map[selected_action]
+            print("Selected subclass:", subclass)
+            self.handler.add_cycle(subclass)
+            self.load_all(self.handler.active_cycle_index)
+        else:
+            print("Menu cancelled")
+
 
     def cycle_selected_clicked(self):
         row = self.cycles_list.currentRow()

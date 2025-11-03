@@ -16,10 +16,11 @@ class MainPageHandler:
         self.active_cycle = Cycle()
         self.active_cycle_index = 0
 
-    def add_cycle(self, index):
-        cycle_class = Cycle.__subclasses__()[index]
-        self.active_program.cycle_array.append(cycle_class())
-        pprint(self.active_program.cycle_array)
+    def add_cycle(self, cycle_class):
+        index = self.active_cycle_index + 1
+        self.active_program.cycle_array.insert(self.active_cycle_index + 1 , cycle_class())
+        self.set_active_cycle(index)
+        pprint("added cycle to Index: "  +str(index) + " Type: " + self.active_cycle.name)
 
     def get_active_program(self):
         return self.active_program
@@ -29,6 +30,7 @@ class MainPageHandler:
         self.active_cycle_index = index
         pprint("set active cycle to Index: "  +str(index) + " Type: " + self.active_cycle.name)
         #pprint(self.active_cycle.params)
+
     def update_active_cycle_index(self):
         self.active_cycle_index = self.active_program.cycle_array.index(self.active_cycle)
 

@@ -4,12 +4,10 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="Make visu oly show up to selected cycle and hightlight selected Cycle">
+    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="Make highlighting of cycles central in cyclehelper.py">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/helper.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/helper.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Frontend/mainPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPage.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Frontend/mainPageHandler.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPageHandler.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -62,6 +60,8 @@
       <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy" />
     </key>
     <key name="MoveFile.RECENT_KEYS">
+      <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy" />
+      <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy\Gcodes" />
       <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy\Frontend\CustomElements" />
       <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy\Backend\Cycles" />
       <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy\Frontend" />
@@ -196,7 +196,15 @@
       <option name="project" value="LOCAL" />
       <updated>1762155847671</updated>
     </task>
-    <option name="localTasksCounter" value="12" />
+    <task id="LOCAL-00012" summary="Make highlighting of cycles central in cyclehelper.py">
+      <option name="closed" value="true" />
+      <created>1762159604780</created>
+      <option name="number" value="00012" />
+      <option name="presentableId" value="LOCAL-00012" />
+      <option name="project" value="LOCAL" />
+      <updated>1762159604780</updated>
+    </task>
+    <option name="localTasksCounter" value="13" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -222,14 +230,15 @@
     <MESSAGE value="add buttons to save, load and create Programs" />
     <MESSAGE value="bugfix, so selected cycle gets shown" />
     <MESSAGE value="Make visu oly show up to selected cycle and hightlight selected Cycle" />
-    <option name="LAST_COMMIT_MESSAGE" value="Make visu oly show up to selected cycle and hightlight selected Cycle" />
+    <MESSAGE value="Make highlighting of cycles central in cyclehelper.py" />
+    <option name="LAST_COMMIT_MESSAGE" value="Make highlighting of cycles central in cyclehelper.py" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
       <breakpoints>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
           <url>file://$PROJECT_DIR$/Frontend/mainPage.py</url>
-          <line>183</line>
+          <line>188</line>
           <option name="timeStamp" value="2" />
         </line-breakpoint>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
