@@ -59,8 +59,7 @@ class MainPageHandler:
         self.active_program.cycle_array.pop(index)
         pprint("deleted cycle " + str(index))
 
-    def shift_cycle(self, index):
-        cycle = self.active_program.cycle_array[index]
+    def show_shift_menu(self):
         menu = QMenu()
         action_x = QWidgetAction(menu)
         widget_x = ParameterItemWidget("Shift in X", 0)
@@ -82,11 +81,18 @@ class MainPageHandler:
             y = float(widget_y.input.text())
             z = float(widget_z.input.text())
             print(x, y, z)
-            cycle.shift(x,y, z)
+            return [x, y, z]
         else:
             print("Menu cancelled")
+            return [0, 0, 0]
 
+    def shift_cycle(self, index, val):
+        cycle = self.active_program.cycle_array[index]
+        cycle.shift(val[0], val[1], val[2])
 
+    def shift_all_cycles(self, val):
+        for cycle in self.active_program.cycle_array:
+            cycle.shift(val[0], val[1], val[2])
 
     def load_program(self, file_name):
         try:

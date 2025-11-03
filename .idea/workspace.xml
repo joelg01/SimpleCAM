@@ -4,10 +4,9 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="change default selected cycle to lase">
+    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="add logic to duplicate cycle">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/cyclesListWidget.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/cyclesListWidget.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Frontend/mainPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPage.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Frontend/mainPageHandler.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPageHandler.py" afterDir="false" />
     </list>
@@ -231,7 +230,15 @@
       <option name="project" value="LOCAL" />
       <updated>1762174056452</updated>
     </task>
-    <option name="localTasksCounter" value="16" />
+    <task id="LOCAL-00016" summary="add logic to duplicate cycle">
+      <option name="closed" value="true" />
+      <created>1762198791490</created>
+      <option name="number" value="00016" />
+      <option name="presentableId" value="LOCAL-00016" />
+      <option name="project" value="LOCAL" />
+      <updated>1762198791490</updated>
+    </task>
+    <option name="localTasksCounter" value="17" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -261,14 +268,15 @@
     <MESSAGE value="changed add button from dropdown selection to popup menu" />
     <MESSAGE value="add logic to shift individual cycles through right-click menu" />
     <MESSAGE value="change default selected cycle to lase" />
-    <option name="LAST_COMMIT_MESSAGE" value="change default selected cycle to lase" />
+    <MESSAGE value="add logic to duplicate cycle" />
+    <option name="LAST_COMMIT_MESSAGE" value="add logic to duplicate cycle" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
       <breakpoints>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
           <url>file://$PROJECT_DIR$/Frontend/mainPage.py</url>
-          <line>198</line>
+          <line>210</line>
           <option name="timeStamp" value="2" />
         </line-breakpoint>
       </breakpoints>

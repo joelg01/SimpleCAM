@@ -1,10 +1,8 @@
 import os
-from itertools import cycle
-from operator import index
 from pprint import pprint
 
 from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QComboBox, QListWidget, QPushButton, QLabel, \
+from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, \
     QListWidgetItem, QFileDialog, QMenu
 
 from Backend.cycle import Cycle
@@ -107,11 +105,13 @@ class MainPage(QWidget):
         bottom_bar.addWidget(self.add_cycle_button)
         bottom_bar.addWidget(save_program_widget)
 
+        self.modify_program_button = PushButton("Modify Program")
+        bottom_bar.addWidget(self.modify_program_button)
+
         stock_material_button = PushButton("Stock Material")
         stock_material_button.clicked.connect(lambda: switch_page(2))
         bottom_bar.addWidget(stock_material_button)
         bottom_bar.addWidget(PushButton("Tools"))
-        bottom_bar.addWidget(QPushButton("Placeholder"))
         help_button = PushButton("Help")
         help_button.clicked.connect(lambda: switch_page(10))
         bottom_bar.addWidget(help_button)
@@ -128,8 +128,10 @@ class MainPage(QWidget):
         self.setLayout(main_layout)
 
         # Connect Buttons
-        self.add_cycle_button.clicked.connect(self.add_button_clicked)
         self.cycles_list.itemClicked.connect(self.cycle_selected_clicked)
+
+        self.add_cycle_button.clicked.connect(self.add_button_clicked)
+        self.modify_program_button.clicked.connect(self.modify_program_clicked)
         self.save_program_button.clicked.connect(self.save_program_clicked)
         self.load_program_button.clicked.connect(self.load_program_clicked)
         self.create_program_button.clicked.connect(self.create_program_clicked)
@@ -173,6 +175,14 @@ class MainPage(QWidget):
         else:
             print("Menu cancelled")
 
+    def modify_program_clicked(self):
+        menu = QMenu()
+        action_shift = menu.addAction("Shift all Cycles")
+        action = menu.exec(QCursor.pos())
+        if action == action_shift:
+            shift_values = self.handler.show_shift_menu()
+            self.handler.shift_all_cycles(shift_values)
+            self.load_all()
 
     def cycle_selected_clicked(self):
         row = self.cycles_list.currentRow()

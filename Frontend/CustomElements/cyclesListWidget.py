@@ -38,7 +38,8 @@ class CyclesListWidget(QListWidget):
                 self.update()
                 self.cycle_moved.emit()
             if action == action_shift_position:
-                self.handler.shift_cycle(row)
+                shift_values = self.handler.show_shift_menu()
+                self.handler.shift_cycle(row, shift_values)
                 self.cycle_shifted.emit()
             if action == action_delete:
                 self.handler.delete_cycle(row)
