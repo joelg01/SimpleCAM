@@ -26,14 +26,18 @@ class CycleMillLine(Cycle):
     def update_parameter (self, key, value):
         self.params[key][1] = value
 
-    def paint(self, scene):
+    def paint(self, scene, highlight = False):
         helper  = Helper()
         x = helper.str_to_float(self.params["X_START"][1])
         y = -helper.str_to_float(self.params["Y_START"][1])
         x2 = helper.str_to_float(self.params["X_END"][1])
         y2 = -helper.str_to_float(self.params["Y_END"][1])
         stock_xy = -helper.str_to_float(self.params["STOCK_XY"][1])
-        brush = QBrush(QColor(0, 255, 0, 50))
+        if highlight:
+            transparency = 255
+        else:
+            transparency = 50
+        brush = QBrush(QColor(0, 255, 0, transparency))
         scene.paint_rectangle(x, y, x2, y2, stock_xy, brush)
         pen = QPen(QColor(255, 0, 0))  # red line
         pen.setWidth(1)

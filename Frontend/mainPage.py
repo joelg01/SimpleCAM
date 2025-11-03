@@ -150,14 +150,12 @@ class MainPage(QWidget):
 
     def load_all(self, cycle_index = 0):
         self.cycles_list.update()
-        self.visualization.update_visu(self.handler)
         if self.cycles_list.count() > cycle_index:
             self.handler.set_active_cycle(cycle_index)
             self.update_params_list(self.handler.active_cycle)
-
         else:
             self.param_list.clear()
-
+        self.visualization.update_visu(self.handler)
 
     def add_button_clicked(self):
         index = self.add_cycles_combobox.currentIndex()
@@ -167,8 +165,6 @@ class MainPage(QWidget):
     def cycle_selected_clicked(self):
         row = self.cycles_list.currentRow()
         pprint("clicked on cycle " + str(row))
-        self.handler.set_active_cycle(row)
-        active_cycle = self.handler.active_cycle
         self.load_all(row)
 
     def save_program_clicked(self):
