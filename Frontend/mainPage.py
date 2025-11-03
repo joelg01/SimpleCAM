@@ -147,8 +147,10 @@ class MainPage(QWidget):
     ############################### Actions
     ################################################################################################################
 
-    def load_all(self, cycle_index = 0):
+    def load_all(self, cycle_index = 9999):
         self.cycles_list.update()
+        if cycle_index == 9999:
+            cycle_index = self.cycles_list.count() - 1
         if self.cycles_list.count() > cycle_index:
             self.handler.set_active_cycle(cycle_index)
             self.update_params_list(self.handler.active_cycle)

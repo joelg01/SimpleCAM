@@ -4,16 +4,10 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="changed add button from dropdown selection to popup menu">
+    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="add logic to shift individual cycles through right-click menu">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/cycle.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/cycle.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/cyclesListWidget.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/cyclesListWidget.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/cyclehelper.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/cyclehelper.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Frontend/mainPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPage.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/mainPageHandler.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPageHandler.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -218,7 +212,15 @@
       <option name="project" value="LOCAL" />
       <updated>1762162689438</updated>
     </task>
-    <option name="localTasksCounter" value="14" />
+    <task id="LOCAL-00014" summary="add logic to shift individual cycles through right-click menu">
+      <option name="closed" value="true" />
+      <created>1762168211885</created>
+      <option name="number" value="00014" />
+      <option name="presentableId" value="LOCAL-00014" />
+      <option name="project" value="LOCAL" />
+      <updated>1762168211885</updated>
+    </task>
+    <option name="localTasksCounter" value="15" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -246,14 +248,15 @@
     <MESSAGE value="Make visu oly show up to selected cycle and hightlight selected Cycle" />
     <MESSAGE value="Make highlighting of cycles central in cyclehelper.py" />
     <MESSAGE value="changed add button from dropdown selection to popup menu" />
-    <option name="LAST_COMMIT_MESSAGE" value="changed add button from dropdown selection to popup menu" />
+    <MESSAGE value="add logic to shift individual cycles through right-click menu" />
+    <option name="LAST_COMMIT_MESSAGE" value="add logic to shift individual cycles through right-click menu" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
       <breakpoints>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
           <url>file://$PROJECT_DIR$/Frontend/mainPage.py</url>
-          <line>193</line>
+          <line>195</line>
           <option name="timeStamp" value="2" />
         </line-breakpoint>
       </breakpoints>
