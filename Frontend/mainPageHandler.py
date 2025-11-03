@@ -17,10 +17,10 @@ class MainPageHandler:
         super().__init__()
         self.active_program = Program()
         self.active_cycle = Cycle()
-        self.active_cycle_index = 0
+        self.active_cycle_index = -1
 
     def add_cycle(self, cycle_class):
-        index = self.active_cycle_index + 1
+        index = min(self.active_cycle_index + 1, len(self.active_program.cycle_array))
         self.active_program.cycle_array.insert(self.active_cycle_index + 1 , cycle_class())
         self.set_active_cycle(index)
         pprint("added cycle to Index: "  +str(index) + " Type: " + self.active_cycle.name)
@@ -97,5 +97,6 @@ class MainPageHandler:
     def load_program(self, file_name):
         try:
             self.active_program = Program(file_name)
+            self.active_cycle_index = len(self.active_program.cycle_array) - 1
         except Exception as e:
                 QMessageBox.critical(self, "Error", f"Failed to open file:\n{e}")

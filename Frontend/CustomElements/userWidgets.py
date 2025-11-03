@@ -1,3 +1,4 @@
+from PySide6.QtGui import QDoubleValidator
 from PySide6.QtWidgets import QWidget, QLineEdit, QHBoxLayout
 
 from Frontend.CustomElements.userLabels import UserSmallLabel
@@ -25,6 +26,12 @@ class UserLineEdit(QLineEdit):
         self.setStyleSheet(f"background-color: {Colors.background_button};")
         self.setAutoFillBackground(True)
         self.setText(str(value))
+        validator = QDoubleValidator(self)
+        validator.setNotation(QDoubleValidator.StandardNotation)
+        validator.setDecimals(3)          # limit decimal places
+        validator.setRange(-9999.99, 9999.99)  # optional: restrict range
+        self.setValidator(validator)
+
 
 
 class ParameterItemWidget(QWidget):

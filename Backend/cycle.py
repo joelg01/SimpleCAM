@@ -18,7 +18,7 @@ class Cycle:
     def create_gcode(self):
         gcode = self.code
         for key in self.params.keys():
-            gcode += " " + key + "=" + self.params[key][1]
+            gcode += " " + key + "=" + str(self.params[key][1])
         print(gcode)
         return gcode
 
@@ -27,7 +27,7 @@ class Cycle:
         parts.pop(0)
         for para in parts:
             segments = para.split("=")
-            self.params[segments[0]][1] = segments[1]
+            self.params[segments[0]][1] = float(segments[1])
             pprint(self.params)
 
     def update_parameter(self, key, value):

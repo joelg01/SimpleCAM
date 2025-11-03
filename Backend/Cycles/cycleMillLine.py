@@ -14,24 +14,24 @@ class CycleMillLine(Cycle):
     name = "Mill Line"
     code = "Mill_Line"
     _default_params  = {
-        "X_START": ["X Start Position", "0"],
-        "Y_START": ["Y Start Position", "0"],
-        "X_END": ["X End Position", "0"],
-        "Y_END": ["Y End Position", "0"],
-        "Z": ["Z Position", "5"],
-        "STOCK_XY": ["Stock in XY", "10"],
-        "STOCK_Z": ["Stock in Z", "5"]
+        "X_START": ["X Start Position", 0],
+        "Y_START": ["Y Start Position", 0],
+        "X_END": ["X End Position", 0],
+        "Y_END": ["Y End Position", 0],
+        "Z": ["Z Position", 5],
+        "STOCK_XY": ["Stock in XY", 10],
+        "STOCK_Z": ["Stock in Z", 5]
     }
 
     def update_parameter (self, key, value):
         self.params[key][1] = value
 
     def paint(self, scene, highlight = False):
-        x = self.helper.str_to_float(self.params["X_START"][1])
-        y = -self.helper.str_to_float(self.params["Y_START"][1])
-        x2 = self.helper.str_to_float(self.params["X_END"][1])
-        y2 = -self.helper.str_to_float(self.params["Y_END"][1])
-        stock_xy = -self.helper.str_to_float(self.params["STOCK_XY"][1])
+        x = self.params["X_START"][1]
+        y = -self.params["Y_START"][1]
+        x2 = self.params["X_END"][1]
+        y2 = -self.params["Y_END"][1]
+        stock_xy = -self.params["STOCK_XY"][1]
         transparency = self.helper.set_transparency(highlight)
         brush = QBrush(QColor(39, 191, 36, transparency)) # light Green
         scene.paint_rectangle(x, y, x2, y2, stock_xy, brush)

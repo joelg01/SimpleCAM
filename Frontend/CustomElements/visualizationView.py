@@ -50,6 +50,8 @@ class VisualizationView(QGraphicsView):
         self.scene.clear()
         self.scene.draw_background()
         cycles = handler.get_active_program().cycle_array
+        if len(cycles) == 0:
+            return
         for i in range(handler.active_cycle_index + 1):
             if i == handler.active_cycle_index:
                 cycles[i].paint(self.scene, True)

@@ -152,7 +152,7 @@ class MainPage(QWidget):
         self.cycles_list.update()
         if cycle_index == 9999:
             cycle_index = self.cycles_list.count() - 1
-        if self.cycles_list.count() > cycle_index:
+        if self.cycles_list.count() > cycle_index and cycle_index >= 0:
             self.handler.set_active_cycle(cycle_index)
             self.update_params_list(self.handler.active_cycle)
         else:
@@ -240,7 +240,7 @@ class MainPage(QWidget):
         pprint("updated Parameters List")
 
     def parameter_changed(self, key, value):
-        self.handler.update_parameter(key, value)
+        self.handler.update_parameter(key, float(value))
         self.visualization.update_visu(self.handler)
 
     def cycle_moved(self):

@@ -11,22 +11,22 @@ class CycleMillOpenRectPocket(Cycle):
     name = "Open Rect Pocket"
     code = "Mill_Open_Rect_Pocket"
     _default_params = {
-        "X_START": ["X Start Position", "0"],
-        "Y_START": ["Y Start Position", "0"],
-        "X_END": ["X End Position", "0"],
-        "Y_END": ["Y End Position", "0"],
-        "Z": ["Z Position", "5"],
-        "CORNER_RADIUS": ["Corner Radius", "5"],
-        "STOCK_XY": ["Stock in XY", "10"],
-        "STOCK_Z": ["Stock in Z", "5"]
+        "X_START": ["X Start Position", 0],
+        "Y_START": ["Y Start Position", 0],
+        "X_END": ["X End Position", 0],
+        "Y_END": ["Y End Position", 0],
+        "Z": ["Z Position", 5],
+        "CORNER_RADIUS": ["Corner Radius", 5],
+        "STOCK_XY": ["Stock in XY", 10],
+        "STOCK_Z": ["Stock in Z", 10]
     }
     def paint(self, scene, highlight = False):
         helper  = CycleHelper()
-        x = helper.str_to_float(self.params["X_START"][1])
-        y = -helper.str_to_float(self.params["Y_START"][1])
-        x2 = helper.str_to_float(self.params["X_END"][1])
-        y2 = -helper.str_to_float(self.params["Y_END"][1])
-        stock_xy = -helper.str_to_float(self.params["STOCK_XY"][1])
+        x = self.params["X_START"][1]
+        y = -self.params["Y_START"][1]
+        x2 = self.params["X_END"][1]
+        y2 = -self.params["Y_END"][1]
+        stock_xy = -self.params["STOCK_XY"][1]
         transparency = helper.set_transparency(highlight)
         brush = QBrush(QColor(255, 241, 38, transparency)) #yellow
         scene.paint_rectangle(x, y, x2, y2, stock_xy, brush)
@@ -39,11 +39,11 @@ class CycleMillOpenRectPocket(Cycle):
         scene.addLine(x2, y2, x2 + dx, y2 + dy, pen)
 
     def shift(self, shift_x, shift_y, shift_z):
-        x = self.helper.str_to_float(self.params["X_START"][1])
-        y = self.helper.str_to_float(self.params["Y_START"][1])
-        x2 = self.helper.str_to_float(self.params["X_END"][1])
-        y2 = self.helper.str_to_float(self.params["Y_END"][1])
-        z = self.helper.str_to_float((self.params["Z"][1]))
+        x = self.params["X_START"][1]
+        y = self.params["Y_START"][1]
+        x2 = self.params["X_END"][1]
+        y2 = self.params["Y_END"][1]
+        z = self.params["Z"][1]
         x += shift_x
         y += shift_y
         x2 += shift_x
