@@ -4,14 +4,12 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="bugfix, so selected cycle gets shown">
+    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="Make visu oly show up to selected cycle and hightlight selected Cycle">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/cycle.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/cycle.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/mainPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPage.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/helper.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/helper.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -190,7 +188,15 @@
       <option name="project" value="LOCAL" />
       <updated>1762153198246</updated>
     </task>
-    <option name="localTasksCounter" value="11" />
+    <task id="LOCAL-00011" summary="Make visu oly show up to selected cycle and hightlight selected Cycle">
+      <option name="closed" value="true" />
+      <created>1762155847671</created>
+      <option name="number" value="00011" />
+      <option name="presentableId" value="LOCAL-00011" />
+      <option name="project" value="LOCAL" />
+      <updated>1762155847671</updated>
+    </task>
+    <option name="localTasksCounter" value="12" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -215,7 +221,8 @@
     <MESSAGE value="add button to save Program&#10;load default program at start" />
     <MESSAGE value="add buttons to save, load and create Programs" />
     <MESSAGE value="bugfix, so selected cycle gets shown" />
-    <option name="LAST_COMMIT_MESSAGE" value="bugfix, so selected cycle gets shown" />
+    <MESSAGE value="Make visu oly show up to selected cycle and hightlight selected Cycle" />
+    <option name="LAST_COMMIT_MESSAGE" value="Make visu oly show up to selected cycle and hightlight selected Cycle" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>

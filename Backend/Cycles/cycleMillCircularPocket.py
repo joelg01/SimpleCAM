@@ -3,7 +3,7 @@ import copy
 from PySide6.QtGui import QBrush, QColor
 
 from Backend.cycle import Cycle
-from Backend.helper import Helper
+from Backend.cyclehelper import CycleHelper
 
 
 class CycleMillCircularPocket(Cycle):
@@ -18,16 +18,13 @@ class CycleMillCircularPocket(Cycle):
         "HELIX_RATIO": ["Helix Ratio", "0.6"]
     }
     def paint(self, scene, highlight = False):
-        helper  = Helper()
+        helper  = CycleHelper()
         x = helper.str_to_float(self.params["X_START"][1])
         y = -helper.str_to_float(self.params["Y_START"][1])
         d = helper.str_to_float(self.params["DIAMETER"][1])
-        if highlight:
-            transparency = 255
-        else:
-            transparency = 50
+        transparency = helper.set_transparency(highlight)
         circle = scene.addEllipse(-0.5 * d,-0.5 * d, d, d)
-        brush = QBrush(QColor(0, 0, 255, transparency))
+        brush = QBrush(QColor(38, 255, 202, transparency)) #Bright Turquoise
         circle.setBrush(brush)
         circle.setPos(x, y)
 

@@ -4,7 +4,7 @@ import numpy as np
 from PySide6.QtGui import QBrush, QColor, QPen, QPainter
 from PySide6.QtWidgets import QGraphicsView, QGraphicsScene
 from PySide6.QtCore import Qt
-from Backend.helper import Helper
+from Backend.cyclehelper import CycleHelper
 from Frontend.CustomElements.visualizationScene import VisualizationScene
 
 

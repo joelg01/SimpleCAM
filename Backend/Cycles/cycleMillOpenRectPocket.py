@@ -4,7 +4,7 @@ import numpy as np
 from PySide6.QtGui import QPen, QColor, QBrush
 
 from Backend.cycle import Cycle
-from Backend.helper import Helper
+from Backend.cyclehelper import CycleHelper
 
 
 class CycleMillOpenRectPocket(Cycle):
@@ -21,17 +21,14 @@ class CycleMillOpenRectPocket(Cycle):
         "STOCK_Z": ["Stock in Z", "5"]
     }
     def paint(self, scene, highlight = False):
-        helper  = Helper()
+        helper  = CycleHelper()
         x = helper.str_to_float(self.params["X_START"][1])
         y = -helper.str_to_float(self.params["Y_START"][1])
         x2 = helper.str_to_float(self.params["X_END"][1])
         y2 = -helper.str_to_float(self.params["Y_END"][1])
         stock_xy = -helper.str_to_float(self.params["STOCK_XY"][1])
-        if highlight:
-            transparency = 255
-        else:
-            transparency = 50
-        brush = QBrush(QColor(0, 255, 0, transparency))
+        transparency = helper.set_transparency(highlight)
+        brush = QBrush(QColor(255, 241, 38, transparency)) #yellow
         scene.paint_rectangle(x, y, x2, y2, stock_xy, brush)
         pen = QPen(QColor(255, 0, 0))  # red line
         scene.addLine(x, y, x2, y2, pen)

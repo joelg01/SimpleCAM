@@ -1,4 +1,4 @@
-class Helper:
+class CycleHelper:
     def str_to_float(self, s):
         sign = 1
         if s == "":
@@ -11,3 +11,8 @@ class Helper:
         f = float(s) * sign
         return f
 
+    def set_transparency(self, highlight):
+        if highlight:
+            return 255
+        else:
+            return 100
