@@ -88,6 +88,13 @@ if __name__ == "__main__":
             padding: 0px;
             margin: 0px;
         }
+        
+        QMenu {
+            background-color: #0b68a5;     /* menu background */
+            color: white;                  /* text color */
+            border: 1px solid #555;
+            padding: 2px;
+        }
     """)
 
     # ... load your windows or widgets

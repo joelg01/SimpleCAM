@@ -4,6 +4,7 @@ from PySide6.QtWidgets import QMenu, QMessageBox, QListWidget
 class CyclesListWidget(QListWidget):
     cycle_deleted = Signal()
     cycle_moved = Signal()
+    cycle_shifted = Signal()
 
     def __init__(self, handler):
         super().__init__()
@@ -21,21 +22,23 @@ class CyclesListWidget(QListWidget):
             action_move_up = menu.addAction("Move up")
             action_move_down = menu.addAction("Move down")
             action_delete = menu.addAction("Delete")
+            action_shift_position = menu.addAction("Shift Position")
             action = menu.exec_(self.mapToGlobal(pos))
             if action == action_move_up:
                 self.handler.move_cycle_up(row)
                 self.update()
                 self.cycle_moved.emit()
-
             if action == action_move_down:
                 self.handler.move_cycle_down(row)
                 self.update()
                 self.cycle_moved.emit()
-
             if action == action_delete:
                 self.handler.delete_cycle(row)
                 self.update()
                 self.cycle_deleted.emit()
+            if action == action_shift_position:
+                self.handler.shift_cycle(row)
+                self.cycle_shifted.emit()
 
 
     def update(self):

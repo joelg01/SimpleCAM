@@ -27,15 +27,31 @@ class CycleMillLine(Cycle):
         self.params[key][1] = value
 
     def paint(self, scene, highlight = False):
-        helper  = CycleHelper()
-        x = helper.str_to_float(self.params["X_START"][1])
-        y = -helper.str_to_float(self.params["Y_START"][1])
-        x2 = helper.str_to_float(self.params["X_END"][1])
-        y2 = -helper.str_to_float(self.params["Y_END"][1])
-        stock_xy = -helper.str_to_float(self.params["STOCK_XY"][1])
-        transparency = helper.set_transparency(highlight)
+        x = self.helper.str_to_float(self.params["X_START"][1])
+        y = -self.helper.str_to_float(self.params["Y_START"][1])
+        x2 = self.helper.str_to_float(self.params["X_END"][1])
+        y2 = -self.helper.str_to_float(self.params["Y_END"][1])
+        stock_xy = -self.helper.str_to_float(self.params["STOCK_XY"][1])
+        transparency = self.helper.set_transparency(highlight)
         brush = QBrush(QColor(39, 191, 36, transparency)) # light Green
         scene.paint_rectangle(x, y, x2, y2, stock_xy, brush)
         pen = QPen(QColor(255, 0, 0))  # red line
         pen.setWidth(1)
         scene.addLine(x, y, x2, y2, pen)
+
+    def shift(self, shift_x, shift_y, shift_z):
+        x = self.helper.str_to_float(self.params["X_START"][1])
+        y = self.helper.str_to_float(self.params["Y_START"][1])
+        x2 = self.helper.str_to_float(self.params["X_END"][1])
+        y2 = self.helper.str_to_float(self.params["Y_END"][1])
+        z = self.helper.str_to_float((self.params["Z"][1]))
+        x += shift_x
+        y += shift_y
+        x2 += shift_x
+        y2 += shift_y
+        z += shift_z
+        self.params["X_START"][1] = str(x)
+        self.params["Y_START"][1] = str(y)
+        self.params["X_END"][1] = str(x2)
+        self.params["Y_END"][1] = str(y2)
+        self.params["Z"][1] = str(z)

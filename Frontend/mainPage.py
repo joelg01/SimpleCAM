@@ -137,8 +137,10 @@ class MainPage(QWidget):
 
         # Connect Signals
         self.cycles_list.cycle_deleted.connect(self.cycle_deleted)
+        self.cycles_list.cycle_shifted.connect(self.load_all)
         self.cycles_list.cycle_moved.connect(self.cycle_moved)
 
+        # Load Page
         self.load_all()
 
     ################################################################################################################

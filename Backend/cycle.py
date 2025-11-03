@@ -1,6 +1,8 @@
 import copy
 from pprint import pprint
 
+from Backend.cyclehelper import CycleHelper
+
 
 class Cycle:
     name = "Default Cycle"
@@ -11,6 +13,7 @@ class Cycle:
         self.params = copy.deepcopy(self._default_params)
         if gcode != "":
             self.read_gcode(gcode)
+        self.helper = CycleHelper()
 
     def create_gcode(self):
         gcode = self.code
@@ -31,4 +34,7 @@ class Cycle:
         self.params[key][1] = value
 
     def paint(self, scene, highlight = False):
-        return None
+        return
+
+    def shift(self, shift_x, shift_y, shift_z):
+        return

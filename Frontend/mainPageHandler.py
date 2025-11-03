@@ -1,12 +1,14 @@
 from pprint import pprint
 
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtGui import QCursor
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QMenu, QWidgetAction
 
 from Backend.cycle import Cycle
 from Backend.Cycles.cycleMillLine import CycleMillLine
 from Backend.Cycles.cycleMillOpenRectPocket import CycleMillOpenRectPocket
 from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
 from Backend.program import Program
+from Frontend.CustomElements.userWidgets import ParameterItemWidget
 
 
 class MainPageHandler:
@@ -52,6 +54,35 @@ class MainPageHandler:
     def delete_cycle(self, index):
         self.active_program.cycle_array.pop(index)
         pprint("deleted cycle " + str(index))
+
+    def shift_cycle(self, index):
+        cycle = self.active_program.cycle_array[index]
+        menu = QMenu()
+        action_x = QWidgetAction(menu)
+        widget_x = ParameterItemWidget("Shift in X", 0)
+        action_x.setDefaultWidget(widget_x)
+        menu.addAction(action_x)
+        action_y = QWidgetAction(menu)
+        widget_y = ParameterItemWidget("Shift in Y", 0)
+        action_y.setDefaultWidget(widget_y)
+        menu.addAction(action_y)
+        action_z = QWidgetAction(menu)
+        widget_z = ParameterItemWidget("Shift in Z", 0)
+        action_z.setDefaultWidget(widget_z)
+        menu.addAction(action_z)
+        ok_action = menu.addAction("OK")
+
+        selected_action = menu.exec(QCursor.pos())
+        if selected_action is ok_action:
+            x = float(widget_x.input.text())
+            y = float(widget_y.input.text())
+            z = float(widget_z.input.text())
+            print(x, y, z)
+            cycle.shift(x,y, z)
+        else:
+            print("Menu cancelled")
+
+
 
     def load_program(self, file_name):
         try:

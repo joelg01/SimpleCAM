@@ -38,3 +38,19 @@ class CycleMillOpenRectPocket(Cycle):
         scene.addLine(x, y, x + dx, y + dy, pen)
         scene.addLine(x2, y2, x2 + dx, y2 + dy, pen)
 
+    def shift(self, shift_x, shift_y, shift_z):
+        x = self.helper.str_to_float(self.params["X_START"][1])
+        y = self.helper.str_to_float(self.params["Y_START"][1])
+        x2 = self.helper.str_to_float(self.params["X_END"][1])
+        y2 = self.helper.str_to_float(self.params["Y_END"][1])
+        z = self.helper.str_to_float((self.params["Z"][1]))
+        x += shift_x
+        y += shift_y
+        x2 += shift_x
+        y2 += shift_y
+        z += shift_z
+        self.params["X_START"][1] = str(x)
+        self.params["Y_START"][1] = str(y)
+        self.params["X_END"][1] = str(x2)
+        self.params["Y_END"][1] = str(y2)
+        self.params["Z"][1] = str(z)
