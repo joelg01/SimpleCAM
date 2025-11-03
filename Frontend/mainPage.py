@@ -135,7 +135,7 @@ class MainPage(QWidget):
         self.create_program_button.clicked.connect(self.create_program_clicked)
 
         # Connect Signals
-        self.cycles_list.cycle_deleted.connect(self.cycle_deleted)
+        self.cycles_list.cycle_deleted.connect(self.load_all)
         self.cycles_list.cycle_shifted.connect(self.load_all)
         self.cycles_list.cycle_moved.connect(self.cycle_moved)
 
@@ -155,6 +155,7 @@ class MainPage(QWidget):
             self.update_params_list(self.handler.active_cycle)
         else:
             self.param_list.clear()
+            self.param_label.setText("Parameters")
         self.visualization.update_visu(self.handler)
 
     def add_button_clicked(self):
@@ -231,15 +232,6 @@ class MainPage(QWidget):
     def parameter_changed(self, key, value):
         self.handler.update_parameter(key, value)
         self.visualization.update_visu(self.handler)
-
-    def cycle_deleted(self):
-        self.visualization.update_visu(self.handler)
-        if len(self.handler.active_program.cycle_array) == 0:
-            self.param_list.clear()
-            self.param_label.setText("Parameters")
-            return
-        self.handler.set_active_cycle(0)
-        self.update_params_list(self.handler.active_cycle)
 
     def cycle_moved(self):
         self.handler.update_active_cycle_index()

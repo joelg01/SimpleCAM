@@ -1,3 +1,4 @@
+import copy
 from pprint import pprint
 
 from PySide6.QtGui import QCursor
@@ -50,6 +51,9 @@ class MainPageHandler:
         if index < len(cycle_array):
             cycle = cycle_array.pop(index)
             cycle_array.insert(index + 1, cycle)
+
+    def duplicate_cycle(self, index):
+        self.active_program.cycle_array.insert(index + 1, copy.deepcopy(self.active_program.cycle_array[index]))
 
     def delete_cycle(self, index):
         self.active_program.cycle_array.pop(index)
