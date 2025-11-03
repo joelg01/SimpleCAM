@@ -148,11 +148,13 @@ class MainPage(QWidget):
     ############################### Actions
     ################################################################################################################
 
-    def load_all(self):
+    def load_all(self, cycle_index = 0):
         self.cycles_list.update()
         self.visualization.update_visu(self.handler)
-        if self.cycles_list.count() > 0:
-            self.cycle_selected(0)
+        if self.cycles_list.count() > cycle_index:
+            self.handler.set_active_cycle(cycle_index)
+            self.update_params_list(self.handler.active_cycle)
+
         else:
             self.param_list.clear()
 
@@ -165,13 +167,9 @@ class MainPage(QWidget):
     def cycle_selected_clicked(self):
         row = self.cycles_list.currentRow()
         pprint("clicked on cycle " + str(row))
-        self.cycle_selected(row)
-
-    def cycle_selected(self, index):
-        self.handler.set_active_cycle(index)
+        self.handler.set_active_cycle(row)
         active_cycle = self.handler.active_cycle
-        self.update_params_list(active_cycle)
-        self.visualization.update_visu(self.handler)
+        self.load_all(row)
 
     def save_program_clicked(self):
         pprint("save program clicked")

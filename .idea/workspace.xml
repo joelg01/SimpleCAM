@@ -4,12 +4,9 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="add button to save Program&#10;load default program at start">
+    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="add buttons to save, load and create Programs">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/program.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/program.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Frontend/mainPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPage.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/mainPageHandler.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPageHandler.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -172,7 +169,15 @@
       <option name="project" value="LOCAL" />
       <updated>1761775497037</updated>
     </task>
-    <option name="localTasksCounter" value="9" />
+    <task id="LOCAL-00009" summary="add buttons to save, load and create Programs">
+      <option name="closed" value="true" />
+      <created>1761863011089</created>
+      <option name="number" value="00009" />
+      <option name="presentableId" value="LOCAL-00009" />
+      <option name="project" value="LOCAL" />
+      <updated>1761863011089</updated>
+    </task>
+    <option name="localTasksCounter" value="10" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -195,14 +200,15 @@
     <MESSAGE value="Added right-click menu to cycles list with move up, move down and delete buttons" />
     <MESSAGE value="change cycle colors&#10;add numbers to cycles" />
     <MESSAGE value="add button to save Program&#10;load default program at start" />
-    <option name="LAST_COMMIT_MESSAGE" value="add button to save Program&#10;load default program at start" />
+    <MESSAGE value="add buttons to save, load and create Programs" />
+    <option name="LAST_COMMIT_MESSAGE" value="add buttons to save, load and create Programs" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
       <breakpoints>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
           <url>file://$PROJECT_DIR$/Frontend/mainPage.py</url>
-          <line>189</line>
+          <line>187</line>
           <option name="timeStamp" value="2" />
         </line-breakpoint>
       </breakpoints>
