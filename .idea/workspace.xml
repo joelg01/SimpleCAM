@@ -4,10 +4,13 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="add logic to shift individual cycles through right-click menu">
+    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="change default selected cycle to lase">
+      <change afterPath="$PROJECT_DIR$/Frontend/stockMaterialPage.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/cyclehelper.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/cyclehelper.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Frontend/helpPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/helpPage.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Frontend/mainPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPage.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/main.py" beforeDir="false" afterPath="$PROJECT_DIR$/main.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -49,12 +52,13 @@
     "SHARE_PROJECT_CONFIGURATION_FILES": "true",
     "git-widget-placeholder": "master",
     "ignore.virus.scanning.warn.message": "true",
-    "last_opened_file_path": "C:/Users/joelg/OneDrive/Dokumente/Projekte Coding/CAM_QtPy/Frontend/CustomElements",
+    "last_opened_file_path": "C:/Users/joelg/OneDrive/Dokumente/Projekte Coding/CAM_QtPy/Frontend",
     "settings.editor.selected.configurable": "preferences.lookFeel"
   }
 }]]></component>
   <component name="RecentsManager">
     <key name="CopyFile.RECENT_KEYS">
+      <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy\Frontend" />
       <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy\Frontend\CustomElements" />
       <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy\Backend\Cycles" />
       <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy" />
@@ -220,7 +224,15 @@
       <option name="project" value="LOCAL" />
       <updated>1762168211885</updated>
     </task>
-    <option name="localTasksCounter" value="15" />
+    <task id="LOCAL-00015" summary="change default selected cycle to lase">
+      <option name="closed" value="true" />
+      <created>1762174056452</created>
+      <option name="number" value="00015" />
+      <option name="presentableId" value="LOCAL-00015" />
+      <option name="project" value="LOCAL" />
+      <updated>1762174056452</updated>
+    </task>
+    <option name="localTasksCounter" value="16" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -249,14 +261,15 @@
     <MESSAGE value="Make highlighting of cycles central in cyclehelper.py" />
     <MESSAGE value="changed add button from dropdown selection to popup menu" />
     <MESSAGE value="add logic to shift individual cycles through right-click menu" />
-    <option name="LAST_COMMIT_MESSAGE" value="add logic to shift individual cycles through right-click menu" />
+    <MESSAGE value="change default selected cycle to lase" />
+    <option name="LAST_COMMIT_MESSAGE" value="change default selected cycle to lase" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
       <breakpoints>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
           <url>file://$PROJECT_DIR$/Frontend/mainPage.py</url>
-          <line>195</line>
+          <line>197</line>
           <option name="timeStamp" value="2" />
         </line-breakpoint>
       </breakpoints>

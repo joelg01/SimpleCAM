@@ -32,7 +32,7 @@ class VisualizationView(QGraphicsView):
         factor = 1.25 if event.angleDelta().y() > 0 else 0.8
         new_zoom = self._zoom * factor
 
-        if 0.1 <= new_zoom <= 10:
+        if 0.1 <= new_zoom <= 50:
             self._zoom = new_zoom
             self.scale(factor, factor)
 

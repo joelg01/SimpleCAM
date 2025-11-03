@@ -3,8 +3,9 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
 
 from Frontend.helpPage import HelpPage
 from Frontend.colors import Colors
-from Frontend.fileManagerPage import FileManagerPage
 from Frontend.mainPage import MainPage
+from Frontend.stockMaterialPage import StockMaterialPage
+
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -19,12 +20,12 @@ class MainWindow(QMainWindow):
 
         # Create pages
         self.main_page = MainPage(self.switch_page)
-        self.file_manager_page = FileManagerPage(self.switch_page)
+        self.stock_material_page = StockMaterialPage(self.switch_page)
         self.about_page = HelpPage(self.switch_page)
 
         # Add them to the stack
         self.stack.addWidget(self.main_page)
-        self.stack.addWidget(self.file_manager_page)
+        self.stack.addWidget(self.stock_material_page)
         self.stack.addWidget(self.about_page)
 
         # Start with main page
@@ -34,8 +35,8 @@ class MainWindow(QMainWindow):
         match index:
             case 0:
                 self.stack.setCurrentWidget(self.main_page)
-            case 1:
-                self.stack.setCurrentWidget(self.file_manager_page)
+            case 2:
+                self.stack.setCurrentWidget(self.stock_material_page)
             case 10:
                 self.stack.setCurrentWidget(self.about_page)
 
