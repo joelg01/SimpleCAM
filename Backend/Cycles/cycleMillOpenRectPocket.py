@@ -44,3 +44,20 @@ class CycleMillOpenRectPocket(Cycle):
         self.params["X_END"][1] += shift_x
         self.params["Y_END"][1] += shift_y
         self.params["Z"][1] += shift_y
+
+    def rotate(self, angle_deg, rotate_start):
+        decimals = 4
+        r = self.helper.create_rot_matrix(angle_deg)
+        v_start = np.array([self.params["X_START"][1], self.params["Y_START"][1]])
+        v_end = np.array([self.params["X_END"][1], self.params["Y_END"][1]])
+        if rotate_start:
+            v_start_end = v_end - v_start
+            v_start_end_rot = r.dot(v_start_end)
+            v_end = v_start + v_start_end_rot
+        else:
+            v_start = r.dot(v_start)
+            v_end = r.dot(v_end)
+        self.params["X_START"][1] = np.round(v_start[0],decimals)
+        self.params["Y_START"][1] = np.round(v_start[1], decimals)
+        self.params["X_END"][1] = np.round(v_end[0], decimals)
+        self.params["Y_END"][1] = np.round(v_end[1], decimals)

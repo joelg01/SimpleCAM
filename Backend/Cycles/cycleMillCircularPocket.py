@@ -1,5 +1,6 @@
 import copy
 
+import numpy as np
 from PySide6.QtGui import QBrush, QColor
 
 from Backend.cycle import Cycle
@@ -32,3 +33,12 @@ class CycleMillCircularPocket(Cycle):
         self.params["X_START"][1] += shift_x
         self.params["Y_START"][1] += shift_y
         self.params["Z"][1] += shift_y
+
+    def rotate(self, angle_deg, rotate_start):
+        decimals = 4
+        if not rotate_start:
+            r = self.helper.create_rot_matrix(angle_deg)
+            v_start = np.array([self.params["X_START"][1], self.params["Y_START"][1]])
+            v_start = r.dot(v_start)
+            self.params["X_START"][1] = np.round(v_start[0],decimals)
+            self.params["Y_START"][1] = np.round(v_start[1], decimals)

@@ -23,6 +23,7 @@ class CyclesListWidget(QListWidget):
             action_move_down = menu.addAction("Move down")
             action_duplicate = menu.addAction("Duplicate")
             action_shift_position = menu.addAction("Shift Position")
+            action_rotate = menu.addAction("Rotate")
             action_delete = menu.addAction("Delete")
             action = menu.exec_(self.mapToGlobal(pos))
             if action == action_move_up:
@@ -40,6 +41,10 @@ class CyclesListWidget(QListWidget):
             if action == action_shift_position:
                 shift_values = self.handler.show_shift_menu()
                 self.handler.shift_cycle(row, shift_values)
+                self.cycle_shifted.emit()
+            if action == action_rotate:
+                rotate_values = self.handler.show_rotate_menu()
+                self.handler.rotate_cycle(row, rotate_values)
                 self.cycle_shifted.emit()
             if action == action_delete:
                 self.handler.delete_cycle(row)

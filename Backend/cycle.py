@@ -38,3 +38,6 @@ class Cycle:
 
     def shift(self, shift_x, shift_y, shift_z):
         return
+
+    def rotate(self, angle_deg, rotate_start):
+        return

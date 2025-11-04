@@ -178,10 +178,15 @@ class MainPage(QWidget):
     def modify_program_clicked(self):
         menu = QMenu()
         action_shift = menu.addAction("Shift all Cycles")
+        action_rotate = menu.addAction("Rotate all Cycles")
         action = menu.exec(QCursor.pos())
         if action == action_shift:
             shift_values = self.handler.show_shift_menu()
             self.handler.shift_all_cycles(shift_values)
+            self.load_all()
+        if action == action_rotate:
+            rotate_values = self.handler.show_rotate_menu()
+            self.handler.rotate_all_cycles(rotate_values)
             self.load_all()
 
     def cycle_selected_clicked(self):

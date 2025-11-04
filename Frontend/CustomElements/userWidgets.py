@@ -1,5 +1,5 @@
 from PySide6.QtGui import QDoubleValidator
-from PySide6.QtWidgets import QWidget, QLineEdit, QHBoxLayout
+from PySide6.QtWidgets import QWidget, QLineEdit, QHBoxLayout, QCheckBox
 
 from Frontend.CustomElements.userLabels import UserSmallLabel
 from Frontend.colors import Colors
@@ -41,6 +41,21 @@ class ParameterItemWidget(QWidget):
         # Create label and text input
         self.label = UserSmallLabel(label_text)
         self.input = UserLineEdit(value)
+        self.input.setFixedSize(60, 20)
+        # Layout for the item
+        layout = QHBoxLayout(self)
+        layout.addWidget(self.label)
+        layout.addWidget(self.input)
+        layout.setContentsMargins(0, 0, 0, 0)
+        #layout.setSpacing(0)
+
+class ParameterCheckboxWidget(QWidget):
+    def __init__(self, label_text, parent=None):
+        super().__init__(parent)
+
+        # Create label and text input
+        self.label = UserSmallLabel(label_text)
+        self.input = QCheckBox()
         self.input.setFixedSize(60, 20)
         # Layout for the item
         layout = QHBoxLayout(self)

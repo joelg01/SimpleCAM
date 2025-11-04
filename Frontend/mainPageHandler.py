@@ -9,7 +9,7 @@ from Backend.Cycles.cycleMillLine import CycleMillLine
 from Backend.Cycles.cycleMillOpenRectPocket import CycleMillOpenRectPocket
 from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
 from Backend.program import Program
-from Frontend.CustomElements.userWidgets import ParameterItemWidget
+from Frontend.CustomElements.userWidgets import ParameterItemWidget, ParameterCheckboxWidget
 
 
 class MainPageHandler:
@@ -93,6 +93,37 @@ class MainPageHandler:
     def shift_all_cycles(self, val):
         for cycle in self.active_program.cycle_array:
             cycle.shift(val[0], val[1], val[2])
+
+    def show_rotate_menu(self):
+        menu = QMenu()
+        action_aa = QWidgetAction(menu)
+        widget_aa = ParameterItemWidget("Rotation Angle", 0)
+        action_aa.setDefaultWidget(widget_aa)
+        menu.addAction(action_aa)
+        action_origin = QWidgetAction(menu)
+        widget_origin = ParameterCheckboxWidget("Rotate around Start")
+        action_origin.setDefaultWidget(widget_origin)
+        menu.addAction(action_origin)
+        ok_action = menu.addAction("OK")
+
+        selected_action = menu.exec(QCursor.pos())
+        if selected_action is ok_action:
+            aa = float(widget_aa.input.text())
+            rot_start = bool(widget_origin.input.isChecked())
+            print(aa, rot_start)
+            return [aa, rot_start]
+        else:
+            print("Menu cancelled")
+            return [0, 0]
+
+    def rotate_cycle(self, index, val):
+        cycle = self.active_program.cycle_array[index]
+        cycle.rotate(val[0], val[1])
+
+    def rotate_all_cycles(self, val):
+        for cycle in self.active_program.cycle_array:
+            cycle.rotate(val[0], val[1])
+
 
     def load_program(self, file_name):
         try:
