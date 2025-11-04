@@ -49,7 +49,7 @@ class VisualizationView(QGraphicsView):
     def update_visu(self, handler):
         self.scene.clear()
         self.scene.draw_background()
-        cycles = handler.get_active_program().cycle_array
+        cycles = handler.get_active_program().program_array
         if len(cycles) == 0:
             return
         for i in range(handler.active_cycle_index + 1):

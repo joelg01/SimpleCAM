@@ -89,6 +89,20 @@ class MainPage(QWidget):
         add_cycle_box = QVBoxLayout(add_cycle_widget)
         add_cycle_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
 
+
+
+        bottom_bar = QHBoxLayout(bottom_bar_widget)
+
+        self.add_cycle_button = PushButton("Add Cycle")
+        add_cycle_box.addWidget(self.add_cycle_button)
+        bottom_bar.addWidget(self.add_cycle_button)
+
+        self.add_other_button = PushButton("Add Other")
+        bottom_bar.addWidget(self.add_other_button)
+
+        self.modify_program_button = PushButton("Modify Program")
+        bottom_bar.addWidget(self.modify_program_button)
+
         save_program_widget = UserInteractWidget()
         save_program_box = QVBoxLayout(save_program_widget)
         save_program_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
@@ -98,20 +112,9 @@ class MainPage(QWidget):
         save_program_box.addWidget(self.load_program_button)
         self.create_program_button = QPushButton("Create new Program")
         save_program_box.addWidget(self.create_program_button)
-        bottom_bar = QHBoxLayout(bottom_bar_widget)
-
-        self.add_cycle_button = PushButton("Add Cycle")
-        add_cycle_box.addWidget(self.add_cycle_button)
-        bottom_bar.addWidget(self.add_cycle_button)
         bottom_bar.addWidget(save_program_widget)
 
-        self.modify_program_button = PushButton("Modify Program")
-        bottom_bar.addWidget(self.modify_program_button)
-
-        stock_material_button = PushButton("Stock Material")
-        stock_material_button.clicked.connect(lambda: switch_page(2))
-        bottom_bar.addWidget(stock_material_button)
-        bottom_bar.addWidget(PushButton("Tools"))
+        bottom_bar.addWidget(PushButton("Define Tools"))
         help_button = PushButton("Help")
         help_button.clicked.connect(lambda: switch_page(10))
         bottom_bar.addWidget(help_button)
@@ -131,6 +134,7 @@ class MainPage(QWidget):
         self.cycles_list.itemClicked.connect(self.cycle_selected_clicked)
 
         self.add_cycle_button.clicked.connect(self.add_button_clicked)
+        self.add_other_button.clicked.connect(self.add_other_clicked)
         self.modify_program_button.clicked.connect(self.modify_program_clicked)
         self.save_program_button.clicked.connect(self.save_program_clicked)
         self.load_program_button.clicked.connect(self.load_program_clicked)
@@ -174,6 +178,20 @@ class MainPage(QWidget):
             self.load_all(self.handler.active_cycle_index)
         else:
             print("Menu cancelled")
+
+    def add_other_clicked(self):
+        menu = QMenu()
+        action_shift = menu.addAction("Stock Material")
+        action_rotate = menu.addAction("Tool Selection")
+        action = menu.exec(QCursor.pos())
+        if action == action_shift:
+            shift_values = self.handler.show_shift_menu()
+            self.handler.shift_all_cycles(shift_values)
+            self.load_all()
+        if action == action_rotate:
+            rotate_values = self.handler.show_rotate_menu()
+            self.handler.rotate_all_cycles(rotate_values)
+            self.load_all()
 
     def modify_program_clicked(self):
         menu = QMenu()

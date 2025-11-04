@@ -55,8 +55,8 @@ class CyclesListWidget(QListWidget):
     def update(self):
         self.clear()
         active_program = self.handler.get_active_program()
-        for i in range(len(active_program.cycle_array)):
-            name = active_program.cycle_array[i].name
+        for i in range(len(active_program.program_array)):
+            name = active_program.program_array[i].name
             text = str(i + 1) + ": " + name
             self.addItem(text)
 

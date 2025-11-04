@@ -26,10 +26,11 @@ class CycleMillOpenRectPocket(Cycle):
         y = -self.params["Y_START"][1]
         x2 = self.params["X_END"][1]
         y2 = -self.params["Y_END"][1]
+        r = self.params["CORNER_RADIUS"][1]
         stock_xy = -self.params["STOCK_XY"][1]
         transparency = helper.set_transparency(highlight)
         brush = QBrush(QColor(255, 241, 38, transparency)) #yellow
-        scene.paint_rectangle(x, y, x2, y2, stock_xy, brush)
+        scene.paint_rectangle(x, y, x2, y2, stock_xy, brush, r)
         pen = QPen(QColor(255, 0, 0))  # red line
         scene.addLine(x, y, x2, y2, pen)
         aa = np.atan2(y2 - y, x2 - x)  + np.deg2rad(90)

@@ -20,8 +20,8 @@ class MainPageHandler:
         self.active_cycle_index = -1
 
     def add_cycle(self, cycle_class):
-        index = min(self.active_cycle_index + 1, len(self.active_program.cycle_array))
-        self.active_program.cycle_array.insert(self.active_cycle_index + 1 , cycle_class())
+        index = min(self.active_cycle_index + 1, len(self.active_program.program_array))
+        self.active_program.program_array.insert(self.active_cycle_index + 1, cycle_class())
         self.set_active_cycle(index)
         pprint("added cycle to Index: "  +str(index) + " Type: " + self.active_cycle.name)
 
@@ -29,34 +29,34 @@ class MainPageHandler:
         return self.active_program
 
     def set_active_cycle (self, index):
-        self.active_cycle = self.active_program.cycle_array[index]
+        self.active_cycle = self.active_program.program_array[index]
         self.active_cycle_index = index
         pprint("set active cycle to Index: "  +str(index) + " Type: " + self.active_cycle.name)
         #pprint(self.active_cycle.params)
 
     def update_active_cycle_index(self):
-        self.active_cycle_index = self.active_program.cycle_array.index(self.active_cycle)
+        self.active_cycle_index = self.active_program.program_array.index(self.active_cycle)
 
     def update_parameter(self, key, value):
         self.active_cycle.update_parameter(key, value)
 
     def move_cycle_up(self, index):
         if index > 0:
-            cycle = self.active_program.cycle_array.pop(index)
-            self.active_program.cycle_array.insert(index - 1, cycle)
+            cycle = self.active_program.program_array.pop(index)
+            self.active_program.program_array.insert(index - 1, cycle)
         return
 
     def move_cycle_down(self, index):
-        cycle_array = self.active_program.cycle_array
+        cycle_array = self.active_program.program_array
         if index < len(cycle_array):
             cycle = cycle_array.pop(index)
             cycle_array.insert(index + 1, cycle)
 
     def duplicate_cycle(self, index):
-        self.active_program.cycle_array.insert(index + 1, copy.deepcopy(self.active_program.cycle_array[index]))
+        self.active_program.program_array.insert(index + 1, copy.deepcopy(self.active_program.program_array[index]))
 
     def delete_cycle(self, index):
-        self.active_program.cycle_array.pop(index)
+        self.active_program.program_array.pop(index)
         pprint("deleted cycle " + str(index))
 
     def show_shift_menu(self):
@@ -87,11 +87,11 @@ class MainPageHandler:
             return [0, 0, 0]
 
     def shift_cycle(self, index, val):
-        cycle = self.active_program.cycle_array[index]
+        cycle = self.active_program.program_array[index]
         cycle.shift(val[0], val[1], val[2])
 
     def shift_all_cycles(self, val):
-        for cycle in self.active_program.cycle_array:
+        for cycle in self.active_program.program_array:
             cycle.shift(val[0], val[1], val[2])
 
     def show_rotate_menu(self):
@@ -117,17 +117,17 @@ class MainPageHandler:
             return [0, 0]
 
     def rotate_cycle(self, index, val):
-        cycle = self.active_program.cycle_array[index]
+        cycle = self.active_program.program_array[index]
         cycle.rotate(val[0], val[1])
 
     def rotate_all_cycles(self, val):
-        for cycle in self.active_program.cycle_array:
+        for cycle in self.active_program.program_array:
             cycle.rotate(val[0], val[1])
 
 
     def load_program(self, file_name):
         try:
             self.active_program = Program(file_name)
-            self.active_cycle_index = len(self.active_program.cycle_array) - 1
+            self.active_cycle_index = len(self.active_program.program_array) - 1
         except Exception as e:
                 QMessageBox.critical(self, "Error", f"Failed to open file:\n{e}")
