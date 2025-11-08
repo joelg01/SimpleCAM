@@ -24,14 +24,22 @@ class CycleMillLine(Cycle):
         self.params[key][1] = value
 
     def paint(self, scene, highlight = False):
+        tool_radius = 2.5 # hard code until tool is implemented
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
         x2 = self.params["X_END"][1]
         y2 = -self.params["Y_END"][1]
+        start = np.array([x, y])
+        end = np.array([x2, y2])
+        vec = end - start
+        length = np.linalg.norm(vec)
+        vec = vec / length
+        start = start - vec * tool_radius
+        end = end + vec * tool_radius
         stock_xy = -self.params["STOCK_XY"][1]
         transparency = self.helper.set_transparency(highlight)
         brush = QBrush(QColor(39, 191, 36, transparency)) # light Green
-        scene.paint_rectangle(x, y, x2, y2, stock_xy, brush)
+        scene.paint_rectangle(start[0], start[1], end[0], end[1], stock_xy, brush, tool_radius)
         pen = QPen(QColor(255, 0, 0))  # red line
         pen.setCosmetic(True)
         pen.setWidth(3)
