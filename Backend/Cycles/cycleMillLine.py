@@ -29,21 +29,24 @@ class CycleMillLine(Cycle):
         y = -self.params["Y_START"][1]
         x2 = self.params["X_END"][1]
         y2 = -self.params["Y_END"][1]
+        stock_xy = self.params["STOCK_XY"][1]
         start = np.array([x, y])
         end = np.array([x2, y2])
-        vec = end - start
-        length = np.linalg.norm(vec)
-        vec = vec / length
-        start = start - vec * tool_radius
-        end = end + vec * tool_radius
-        stock_xy = -self.params["STOCK_XY"][1]
+        dir = end - start
+        length = np.linalg.norm(dir)
+        dir = dir / length # length 1
+        perp = np.array([dir[1], -dir[0]]) #perpendicular Vector (90° in real, -90° in visu)
+        start = start - dir * tool_radius
+        end = end + dir * tool_radius
         transparency = self.helper.set_transparency(highlight)
         brush = QBrush(QColor(39, 191, 36, transparency)) # light Green
-        scene.paint_rectangle(start[0], start[1], end[0], end[1], stock_xy, brush, tool_radius)
+        scene.paint_rectangle(start[0], start[1], end[0], end[1], -stock_xy, brush, tool_radius)
         pen = QPen(QColor(255, 0, 0))  # red line
         pen.setCosmetic(True)
         pen.setWidth(3)
         scene.addLine(x, y, x2, y2, pen)
+        scene.addLine(x2, y2, x2 + perp[0] - 2 * dir[0], y2 + perp[1] - 2 * dir[1], pen)
+        scene.addLine(x2, y2, x2 - perp[0] - 2 * dir[0], y2 - perp[1] - 2 * dir[1], pen)
 
     def shift(self, shift_x, shift_y, shift_z):
         self.params["X_START"][1] += shift_x

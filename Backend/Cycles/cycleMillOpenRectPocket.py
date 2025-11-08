@@ -27,19 +27,26 @@ class CycleMillOpenRectPocket(Cycle):
         x2 = self.params["X_END"][1]
         y2 = -self.params["Y_END"][1]
         r = self.params["CORNER_RADIUS"][1]
-        stock_xy = -self.params["STOCK_XY"][1]
+        stock_xy = self.params["STOCK_XY"][1]
+        start = np.array([x, y])
+        end = np.array([x2, y2])
+        dir = end - start
+        length = np.linalg.norm(dir)
+        dir = dir / length  # length 1
+        perp = np.array([dir[1], -dir[0]])  # perpendicular Vector (90° in real, -90° in visu)
         transparency = helper.set_transparency(highlight)
         brush = QBrush(QColor(255, 241, 38, transparency)) #yellow
-        scene.paint_rectangle(x, y, x2, y2, stock_xy, brush, r)
+        scene.paint_rectangle(x, y, x2, y2, -stock_xy, brush, r)
         pen = QPen(QColor(255, 0, 0))  # red line
         pen.setCosmetic(True)
         pen.setWidth(3)
-        scene.addLine(x, y, x2, y2, pen)
-        aa = np.atan2(y2 - y, x2 - x)  + np.deg2rad(90)
-        dx = np.cos(aa) * stock_xy
-        dy = np.sin(aa) * stock_xy
-        scene.addLine(x, y, x + dx, y + dy, pen)
-        scene.addLine(x2, y2, x2 + dx, y2 + dy, pen)
+        scene.addLine(x, y, x2, y2, pen) # main line
+        dx = perp[0] * stock_xy
+        dy = perp[1] * stock_xy
+        scene.addLine(x, y, x + dx, y + dy, pen) # line in with arrow
+        scene.addLine(x, y, x + 2 * perp[0] - dir[0], y + 2 * perp[1] - dir[1], pen)
+        scene.addLine(x, y, x + 2 * perp[0] + dir[0], y + 2 * perp[1] + dir[1], pen)
+        scene.addLine(x2, y2, x2 + dx, y2 + dy, pen) # line out
 
     def shift(self, shift_x, shift_y, shift_z):
         self.params["X_START"][1] += shift_x
