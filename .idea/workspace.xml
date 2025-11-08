@@ -4,13 +4,9 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="add corner radius to mill line and mill rect. mill line radius is set to default of 2.5">
-      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/cyclehelper.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/cyclehelper.py" afterDir="false" />
+    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="bugfix with faulty shifts and add move to resting position to end of PM">
       <change beforePath="$PROJECT_DIR$/Backend/program.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/program.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Frontend/mainPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPage.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -289,7 +285,15 @@
       <option name="project" value="LOCAL" />
       <updated>1762275367166</updated>
     </task>
-    <option name="localTasksCounter" value="23" />
+    <task id="LOCAL-00023" summary="bugfix with faulty shifts and add move to resting position to end of PM">
+      <option name="closed" value="true" />
+      <created>1762628256307</created>
+      <option name="number" value="00023" />
+      <option name="presentableId" value="LOCAL-00023" />
+      <option name="project" value="LOCAL" />
+      <updated>1762628256307</updated>
+    </task>
+    <option name="localTasksCounter" value="24" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -326,14 +330,15 @@
     <MESSAGE value="added logic to rotate cycles around origin or start" />
     <MESSAGE value="make inputbox allow points" />
     <MESSAGE value="add corner radius to mill line and mill rect. mill line radius is set to default of 2.5" />
-    <option name="LAST_COMMIT_MESSAGE" value="add corner radius to mill line and mill rect. mill line radius is set to default of 2.5" />
+    <MESSAGE value="bugfix with faulty shifts and add move to resting position to end of PM" />
+    <option name="LAST_COMMIT_MESSAGE" value="bugfix with faulty shifts and add move to resting position to end of PM" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
       <breakpoints>
         <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
           <url>file://$PROJECT_DIR$/Frontend/mainPage.py</url>
-          <line>231</line>
+          <line>233</line>
           <option name="timeStamp" value="2" />
         </line-breakpoint>
       </breakpoints>

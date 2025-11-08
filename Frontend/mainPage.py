@@ -49,7 +49,8 @@ class MainPage(QWidget):
         self.cycles_list = CyclesListWidget(handler=self.handler)
         cycles_box = QVBoxLayout(cycles_widget)
         cycles_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        cycles_box.addWidget(UserBigLabel("Program"))
+        self.program_label = UserBigLabel("Program")
+        cycles_box.addWidget(self.program_label)
         cycles_box.addWidget(self.cycles_list)
 
         # Parameters Box
@@ -163,6 +164,7 @@ class MainPage(QWidget):
             self.param_list.clear()
             self.param_label.setText("Parameters")
         self.visualization.update_visu(self.handler)
+        self.program_label.setText(self.handler.active_program.name)
 
     def add_button_clicked(self):
         menu = QMenu()
