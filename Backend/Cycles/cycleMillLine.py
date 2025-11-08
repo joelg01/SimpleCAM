@@ -4,10 +4,7 @@ from pprint import pprint
 
 import numpy as np
 from PySide6.QtGui import QPen, QColor, QBrush
-from PySide6.QtWidgets import QGraphicsItem
-
 from Backend.cycle import Cycle
-from Backend.cyclehelper import CycleHelper
 
 
 class CycleMillLine(Cycle):
@@ -36,7 +33,8 @@ class CycleMillLine(Cycle):
         brush = QBrush(QColor(39, 191, 36, transparency)) # light Green
         scene.paint_rectangle(x, y, x2, y2, stock_xy, brush)
         pen = QPen(QColor(255, 0, 0))  # red line
-        pen.setWidth(1)
+        pen.setCosmetic(True)
+        pen.setWidth(3)
         scene.addLine(x, y, x2, y2, pen)
 
     def shift(self, shift_x, shift_y, shift_z):

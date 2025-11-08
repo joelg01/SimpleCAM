@@ -1,7 +1,7 @@
 import copy
 
 import numpy as np
-from PySide6.QtGui import QBrush, QColor
+from PySide6.QtGui import QBrush, QColor, QPen, Qt
 
 from Backend.cycle import Cycle
 from Backend.cyclehelper import CycleHelper
@@ -26,6 +26,10 @@ class CycleMillCircularPocket(Cycle):
         transparency = helper.set_transparency(highlight)
         circle = scene.addEllipse(-0.5 * d,-0.5 * d, d, d)
         brush = QBrush(QColor(38, 255, 202, transparency)) #Bright Turquoise
+        pen  = QPen(Qt.black)
+        pen.setCosmetic(True)
+        pen.setWidth(2)
+        circle.setPen(pen)
         circle.setBrush(brush)
         circle.setPos(x, y)
 

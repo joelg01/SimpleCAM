@@ -4,9 +4,12 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="bugfix with faulty shifts and add move to resting position to end of PM">
-      <change beforePath="$PROJECT_DIR$/Backend/program.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/program.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/mainPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPage.py" afterDir="false" />
+    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="Display Program name at top of Cycle List">
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/roundedRectangleItem.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/roundedRectangleItem.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -293,7 +296,15 @@
       <option name="project" value="LOCAL" />
       <updated>1762628256307</updated>
     </task>
-    <option name="localTasksCounter" value="24" />
+    <task id="LOCAL-00024" summary="Display Program name at top of Cycle List">
+      <option name="closed" value="true" />
+      <created>1762628706784</created>
+      <option name="number" value="00024" />
+      <option name="presentableId" value="LOCAL-00024" />
+      <option name="project" value="LOCAL" />
+      <updated>1762628706784</updated>
+    </task>
+    <option name="localTasksCounter" value="25" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -331,7 +342,8 @@
     <MESSAGE value="make inputbox allow points" />
     <MESSAGE value="add corner radius to mill line and mill rect. mill line radius is set to default of 2.5" />
     <MESSAGE value="bugfix with faulty shifts and add move to resting position to end of PM" />
-    <option name="LAST_COMMIT_MESSAGE" value="bugfix with faulty shifts and add move to resting position to end of PM" />
+    <MESSAGE value="Display Program name at top of Cycle List" />
+    <option name="LAST_COMMIT_MESSAGE" value="Display Program name at top of Cycle List" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
