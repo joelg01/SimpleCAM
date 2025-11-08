@@ -32,7 +32,7 @@ class CycleMillCircularPocket(Cycle):
     def shift(self, shift_x, shift_y, shift_z):
         self.params["X_START"][1] += shift_x
         self.params["Y_START"][1] += shift_y
-        self.params["Z"][1] += shift_y
+        self.params["Z"][1] += shift_z
 
     def rotate(self, angle_deg, rotate_start):
         decimals = 4

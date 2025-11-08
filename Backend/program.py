@@ -19,14 +19,22 @@ class Program:
             with open(self.file_name, "a") as f:
                 f.write("\n")
                 f.write(gcode)
+        with open(self.file_name, "a") as f:
+            f.write("\n")
+            f.write("# End of Program")
+            f.write("\n")
+            f.write("Resting_Position")
 
     def load(self):
         with open(self.file_name) as f:
             text = f.read()
             lines = text.splitlines()
             for line in lines:
+                if line == "# End of Program":
+                    break
                 if line[0] == "#":
                     continue
+
                 parts = line.split()
                 pprint(parts)
                 for subclass in Cycle.__subclasses__():

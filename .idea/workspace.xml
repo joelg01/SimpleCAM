@@ -4,16 +4,13 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="make inputbox allow points">
-      <change afterPath="$PROJECT_DIR$/Backend/stockMaterial.py" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/Frontend/CustomElements/roundedRectangleItem.py" afterDir="false" />
+    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="add corner radius to mill line and mill rect. mill line radius is set to default of 2.5">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Backend/cyclehelper.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/cyclehelper.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Backend/program.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/program.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/cyclesListWidget.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/cyclesListWidget.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/visualizationScene.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/visualizationScene.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/mainPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPage.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/mainPageHandler.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPageHandler.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -41,31 +38,31 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "ASKED_SHARE_PROJECT_CONFIGURATION_FILES": "true",
-    "Python.Run Main.executor": "Run",
-    "Python.aboutPage.executor": "Run",
-    "Python.main.executor": "Run",
-    "Python.mainPage.executor": "Run",
-    "Python.temp.executor": "Run",
-    "Python.visualizationView.executor": "Run",
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "SHARE_PROJECT_CONFIGURATION_FILES": "true",
-    "git-widget-placeholder": "master",
-    "ignore.virus.scanning.warn.message": "true",
-    "last_opened_file_path": "C:/Users/joelg/OneDrive/Dokumente/Projekte Coding/CAM_QtPy/Backend",
-    "settings.editor.selected.configurable": "preferences.lookFeel"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;ASKED_SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
+    &quot;Python.Run Main.executor&quot;: &quot;Run&quot;,
+    &quot;Python.aboutPage.executor&quot;: &quot;Run&quot;,
+    &quot;Python.main.executor&quot;: &quot;Run&quot;,
+    &quot;Python.mainPage.executor&quot;: &quot;Run&quot;,
+    &quot;Python.temp.executor&quot;: &quot;Run&quot;,
+    &quot;Python.visualizationView.executor&quot;: &quot;Run&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;master&quot;,
+    &quot;ignore.virus.scanning.warn.message&quot;: &quot;true&quot;,
+    &quot;last_opened_file_path&quot;: &quot;C:/Users/joelg/OneDrive/Dokumente/Projekte Coding/CAM_QtPy/Gcodes&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;preferences.lookFeel&quot;
   }
-}]]></component>
+}</component>
   <component name="RecentsManager">
     <key name="CopyFile.RECENT_KEYS">
+      <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy\Gcodes" />
       <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy\Backend" />
       <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy\Frontend" />
       <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy\Frontend\CustomElements" />
       <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy\Backend\Cycles" />
-      <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy" />
     </key>
     <key name="MoveFile.RECENT_KEYS">
       <recent name="C:\Users\joelg\OneDrive\Dokumente\Projekte Coding\CAM_QtPy" />
@@ -284,7 +281,15 @@
       <option name="project" value="LOCAL" />
       <updated>1762250318323</updated>
     </task>
-    <option name="localTasksCounter" value="22" />
+    <task id="LOCAL-00022" summary="add corner radius to mill line and mill rect. mill line radius is set to default of 2.5">
+      <option name="closed" value="true" />
+      <created>1762275367166</created>
+      <option name="number" value="00022" />
+      <option name="presentableId" value="LOCAL-00022" />
+      <option name="project" value="LOCAL" />
+      <updated>1762275367166</updated>
+    </task>
+    <option name="localTasksCounter" value="23" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -320,7 +325,8 @@
     <MESSAGE value="adapt shifting logic to double type" />
     <MESSAGE value="added logic to rotate cycles around origin or start" />
     <MESSAGE value="make inputbox allow points" />
-    <option name="LAST_COMMIT_MESSAGE" value="make inputbox allow points" />
+    <MESSAGE value="add corner radius to mill line and mill rect. mill line radius is set to default of 2.5" />
+    <option name="LAST_COMMIT_MESSAGE" value="add corner radius to mill line and mill rect. mill line radius is set to default of 2.5" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>

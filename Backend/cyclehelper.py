@@ -5,7 +5,7 @@ class CycleHelper:
 
     def set_transparency(self, highlight):
         if highlight:
-            return 200
+            return 220
         else:
             return 100
 
