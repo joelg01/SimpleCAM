@@ -96,6 +96,16 @@ if __name__ == "__main__":
             border: 1px solid #555;
             padding: 2px;
         }
+        QMenu::item {
+        background-color: #62c7dd;
+        }
+        QCheckBox {
+            color: #62c7dd;
+        }
+        QCheckBox::indicator:unchecked {
+            background-color: #62c7dd;
+            border-radius: 5px;
+        }
     """)
 
     # ... load your windows or widgets
