@@ -16,7 +16,7 @@ from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget
 from Frontend.CustomElements.pushButton import PushButton
-from Frontend.CustomElements.visualizationScene import VisualizationScene
+from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
 from Frontend.CustomElements.visualizationView import VisualizationView
 from Frontend.colors import Colors
 from Frontend.CustomElements.layout_colorwidget import Color
@@ -58,7 +58,7 @@ class HelpPage(QWidget):
         visu_box = QVBoxLayout(visu_widget)
         visu_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         visu_box.addWidget(UserBigLabel("Visualization"))
-        self.visualization = VisualizationView(scene_class=VisualizationScene)
+        self.visualization = VisualizationView(scene_class=XYVisualizationScene)
         visu_box.addWidget(self.visualization)
 
         # Main middle Box

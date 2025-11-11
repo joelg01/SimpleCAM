@@ -33,7 +33,10 @@ class Cycle:
     def update_parameter(self, key, value):
         self.params[key][1] = value
 
-    def paint(self, scene, highlight = False):
+    def paint_xy(self, scene, highlight = False):
+        return
+
+    def paint_xz(self, scene, highlight = False):
         return
 
     def shift(self, shift_x, shift_y, shift_z):

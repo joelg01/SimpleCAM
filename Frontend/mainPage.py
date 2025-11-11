@@ -1,20 +1,21 @@
 import os
 from pprint import pprint
 
-from PySide6.QtGui import QCursor
+from PySide6.QtGui import QCursor, Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, \
-    QListWidgetItem, QFileDialog, QMenu
+    QListWidgetItem, QFileDialog, QMenu, QSplitter
 
 from Backend.cycle import Cycle
 from Backend.Cycles.cycleMillLine import CycleMillLine
 from Backend.Cycles.cycleMillOpenRectPocket import CycleMillOpenRectPocket
 from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
 from Backend.program import Program
+from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget
 from Frontend.CustomElements.pushButton import PushButton
-from Frontend.CustomElements.visualizationScene import VisualizationScene
+from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
 from Frontend.CustomElements.visualizationView import VisualizationView
 from Frontend.colors import Colors
 from Frontend.CustomElements.layout_colorwidget import Color
@@ -65,11 +66,18 @@ class MainPage(QWidget):
 
         # Visualization Box
         visu_widget = UserNoInteractWidget()
+
+
+        splitter = QSplitter(Qt.Vertical)
+        splitter.setSizes([700, 300])
         visu_box = QVBoxLayout(visu_widget)
         visu_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
+        self.xy_visualization = VisualizationView(scene_class=XYVisualizationScene)
+        self.xz_visualization = VisualizationView(scene_class=XZVisualizationScene)
         visu_box.addWidget(UserBigLabel("Visualization"))
-        self.visualization = VisualizationView(scene_class=VisualizationScene)
-        visu_box.addWidget(self.visualization)
+        visu_box.addWidget(splitter)
+        splitter.addWidget(self.xy_visualization)
+        splitter.addWidget(self.xz_visualization)
 
         # Main middle Box
         middle_widget = QWidget()
@@ -145,7 +153,10 @@ class MainPage(QWidget):
         self.cycles_list.cycle_deleted.connect(self.load_all)
         self.cycles_list.cycle_shifted.connect(self.load_all)
         self.cycles_list.cycle_moved.connect(self.cycle_moved)
-
+        self.xy_visualization.scaleChanged.connect(self.xz_visualization.scaleView)
+        self.xz_visualization.scaleChanged.connect(self.xy_visualization.scaleView)
+        self.xy_visualization.hScrollChanged.connect(self.xz_visualization.setHScroll)
+        self.xz_visualization.hScrollChanged.connect(self.xy_visualization.setHScroll)
         # Load Page
         self.load_all()
 
@@ -163,7 +174,8 @@ class MainPage(QWidget):
         else:
             self.param_list.clear()
             self.param_label.setText("Parameters")
-        self.visualization.update_visu(self.handler)
+        self.xy_visualization.update_visu(self.handler)
+        self.xz_visualization.update_visu(self.handler)
         self.program_label.setText(self.handler.active_program.name)
 
     def add_button_clicked(self):
@@ -266,7 +278,8 @@ class MainPage(QWidget):
 
     def parameter_changed(self, key, value):
         self.handler.update_parameter(key, float(value))
-        self.visualization.update_visu(self.handler)
+        self.xy_visualization.update_visu(self.handler)
+        self.xz_visualization.update_visu(self.handler)
 
     def cycle_moved(self):
         self.handler.update_active_cycle_index()
