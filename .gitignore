@@ -1,0 +1,31 @@
+Gcodes/Adapter Reifen Modellauto OP1.gcode
+Gcodes/Adapter Reifen Modellauto OP3.gcode
+Gcodes/Rough rectangle.gcode
+Gcodes/test.gcode
+Gcodes/test1.gcode
+Gcodes/test2.gcode
+Gcodes/test3.gcode
+Gcodes/test4.gcode
+Gcodes/test5.gcode
+Frontend/__pycache__/colors.cpython-312.pyc
+Frontend/__pycache__/helpPage.cpython-312.pyc
+Frontend/__pycache__/mainPage.cpython-312.pyc
+Frontend/__pycache__/mainPage.cpython-312.pyc.1777714220688
+Frontend/__pycache__/mainPageHandler.cpython-312.pyc
+Frontend/__pycache__/stockMaterialPage.cpython-312.pyc
+Backend/__pycache__/cycle.cpython-312.pyc
+Backend/__pycache__/cyclehelper.cpython-312.pyc
+Backend/__pycache__/program.cpython-312.pyc
+Backend/Cycles/__pycache__/cycleMillCircularPocket.cpython-312.pyc
+Backend/Cycles/__pycache__/cycleMillLine.cpython-312.pyc
+Backend/Cycles/__pycache__/cycleMillOpenRectPocket.cpython-312.pyc
+Frontend/CustomElements/__pycache__/cyclesListWidget.cpython-312.pyc
+Frontend/CustomElements/__pycache__/layout_colorwidget.cpython-312.pyc
+Frontend/CustomElements/__pycache__/pushButton.cpython-312.pyc
+Frontend/CustomElements/__pycache__/roundedRectangleItem.cpython-312.pyc
+Frontend/CustomElements/__pycache__/userLabels.cpython-312.pyc
+Frontend/CustomElements/__pycache__/userWidgets.cpython-312.pyc
+Frontend/CustomElements/__pycache__/visualizationView.cpython-312.pyc
+Frontend/CustomElements/__pycache__/XYVisualizationScene.cpython-312.pyc
+Frontend/CustomElements/__pycache__/XZVisualizationScene.cpython-312.pyc
+Gcodes/default.gcode

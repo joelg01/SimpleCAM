@@ -1,0 +1,6 @@
+# default.gcode
+Mill_Line X_START=10.0 Y_START=0.0 X_END=50.0 Y_END=50.0 Z=5.0 STOCK_XY=10.0 STOCK_Z=5.0
+Mill_Open_Rect_Pocket X_START=0.0 Y_START=0.0 X_END=0.0 Y_END=50.0 Z=5.0 CORNER_RADIUS=5.0 STOCK_XY=10.0 STOCK_Z=10.0
+Mill_Circular_Pocket X_START=-20.0 Y_START=0.0 DIAMETER=20.0 Z=5.0 STOCK_Z=5.0 HELIX_RATIO=0.6
+# End of Program
+Resting_Position

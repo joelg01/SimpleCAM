@@ -4,18 +4,8 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="Make interactive items in menus light blue">
-      <change afterPath="$PROJECT_DIR$/Frontend/CustomElements/XZVisualizationScene.py" afterDir="false" />
+    <list default="true" id="a9b9bbd8-f8e5-4ab4-8a2c-d95dfa0cb89c" name="Changes" comment="Add XZ Visu">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillCircularPocket.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillLine.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/Cycles/cycleMillOpenRectPocket.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Backend/cycle.py" beforeDir="false" afterPath="$PROJECT_DIR$/Backend/cycle.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/visualizationScene.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/XYVisualizationScene.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/CustomElements/visualizationView.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/helpPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/helpPage.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/mainPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/mainPage.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/Frontend/stockMaterialPage.py" beforeDir="false" afterPath="$PROJECT_DIR$/Frontend/stockMaterialPage.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -350,7 +340,15 @@
       <option name="project" value="LOCAL" />
       <updated>1762640984427</updated>
     </task>
-    <option name="localTasksCounter" value="30" />
+    <task id="LOCAL-00030" summary="Add XZ Visu">
+      <option name="closed" value="true" />
+      <created>1762888284498</created>
+      <option name="number" value="00030" />
+      <option name="presentableId" value="LOCAL-00030" />
+      <option name="project" value="LOCAL" />
+      <updated>1762888284498</updated>
+    </task>
+    <option name="localTasksCounter" value="31" />
     <servers />
   </component>
   <component name="Vcs.Log.Tabs.Properties">
@@ -365,7 +363,6 @@
     </option>
   </component>
   <component name="VcsManagerConfiguration">
-    <MESSAGE value="Improve Visualization&#10;add zoom and pan functionality&#10;move shape creation to cycles&#10;add shape for circular pocket" />
     <MESSAGE value="Added right-click menu to cycles list with move up, move down and delete buttons" />
     <MESSAGE value="change cycle colors&#10;add numbers to cycles" />
     <MESSAGE value="add button to save Program&#10;load default program at start" />
@@ -390,7 +387,8 @@
     <MESSAGE value="make visu of mill_line display actual movement (goes beyond start/end)" />
     <MESSAGE value="add arrows to show mill direction for Mill_line and Mill Open rect Pocket" />
     <MESSAGE value="Make interactive items in menus light blue" />
-    <option name="LAST_COMMIT_MESSAGE" value="Make interactive items in menus light blue" />
+    <MESSAGE value="Add XZ Visu" />
+    <option name="LAST_COMMIT_MESSAGE" value="Add XZ Visu" />
   </component>
   <component name="XDebuggerManager">
     <breakpoint-manager>
