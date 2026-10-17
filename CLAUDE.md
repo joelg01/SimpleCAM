@@ -1,0 +1,59 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+SimpleCAM: a PySide6 desktop app for composing CNC milling programs, paired with Klipper macros (`Macros/`) that execute them on the machine. The app does **not** generate toolpaths. It writes `.gcode` files where each line is one call to a Klipper macro with named parameters. All toolpath math (passes, stepovers, tool offsets, arcs) runs inside the Jinja macros on the printer at runtime.
+
+## Running
+
+Python 3.12 with a local virtualenv at `.venv` (dependencies: `PySide6`, `numpy`; there is no requirements file).
+
+```
+.venv\Scripts\python.exe main.py
+```
+
+There are no tests, linter config, or build step. `temp.py` is a scratch file and not part of the app.
+
+The `Macros/` folder is a copy of the Klipper config directory (`~/printer_data/config` on the machine). Changes there have to be copied to the printer by hand and need a Klipper restart. They can't be run locally.
+
+## The Python ↔ Klipper contract
+
+This is the central coupling. Changes on one side usually need a matching change on the other.
+
+- Each `Cycle` subclass in `Backend/Cycles/` has a `code` equal to a `[gcode_macro <code>]` name in `Macros/CNC_Mill/`. Its `_default_params` keys must match the macro's `params.<KEY>` names exactly. Values are `[display_label, value]`.
+- `Program.save()` writes `<code> KEY=value ...` per cycle, then `# End of Program` and `Resting_Position`. `Program.load()` stops at `# End of Program`, skips `#` lines, and maps each line back to a class through `Cycle.__subclasses__()`. Lines with no matching subclass are **silently dropped**, so they're lost on the next save.
+- Discovery through `__subclasses__()` only finds classes that have been imported. A new cycle class must be imported where the pages import the others (`Frontend/mainPage.py`, `Frontend/mainPageHandler.py`) for it to show up in the "Add Cycle" menu and in loading.
+- Coordinate convention: `Z` is the pocket floor and `STOCK_Z` is the material above it. The workpiece zero is usually the top of the stock, so real programs use negative `Z` (see `Gcodes/`).
+- Macros without a Python class yet: `Mill_Slot`, `Drill_Hole`, `Mill_Circular_Stem`, `Mill_Hexagonal_Pocket`, `Tool`/`Activate_Tool`. The app also doesn't write tool selection or coordinate-system setup, so programs depend on the machine's current state.
+
+## Python architecture
+
+- `main.py` holds a `QStackedWidget` of pages. `switch_page(index)` maps 0 → main, 2 → stock material, 10 → help. The stock material and help pages are placeholders.
+- `Frontend/mainPage.py` builds the UI. `Frontend/mainPageHandler.py` owns the state (`active_program`, `active_cycle`, `active_cycle_index`) and the list operations (add/move/duplicate/delete/shift/rotate). `CyclesListWidget` calls the handler directly and emits signals that make `MainPage.load_all()` rebuild everything.
+- Visualization: `VisualizationView` wraps an XY or XZ scene. `update_visu()` clears the scene and calls `paint_xy`/`paint_xz` on cycles `0..active_cycle_index`, with the active one highlighted. The XY and XZ views share zoom and horizontal scroll through signals.
+- Scene Y is flipped: cycles paint with `y = -Y` (and `-Z` in XZ). In `calc_start_end`, `perp` is the left normal in machine coordinates, which matches the macros' `v10e` side where the stock lies.
+- Tool radius in the visualization is hard-coded (2.5). There's no tool model on the Python side.
+
+## Klipper macro architecture (`Macros/`)
+
+- Entry configs: `printer_CNC.cfg` (cartesian mill, the main machine) and `printer_corexy.cfg`. Both include `CNC_Mill.cfg` (which includes every `CNC_Mill/*.cfg` and sets up `[save_variables]`) and `macros.cfg` (laser M3/M5, mainsail PAUSE/RESUME/CANCEL overrides).
+- The cycle macros share one template layout: static vars → tool params from `printer.save_variables.variables` keyed as `'<name>' ~ active_tool` → input params → validation (sets `error`, `RESPOND` only) → geometry → pass calculation → movement guarded by `{% if error == 0 and debug == 0 %}`. A failed check skips the cycle but the rest of the program keeps running.
+- Tool data comes from `Tool TOOL_NUMBER=n DIAMETER=... ...`, which computes RPM and feed and saves `tool_*{n}` variables, then `Activate_Tool` sets `active_tool`.
+- `G11` (in `Update_Feedrate.cfg`) is the linear move used by the cycles. It splits a move into ~0.4 s segments and calls `Update_feedrate` (potentiometer read through `temperature_sensor feed_override` → `M220`) between them. This is needed because a whole cycle macro holds Klipper's gcode lock, so the `auto_feedrate_loop` delayed gcode, `PAUSE`, and `gcode_button` actions can't run until the cycle finishes. Arcs use plain `G2`/`G3`.
+- Coordinate-system macros in `small_macros.cfg` all work through `G92`: `Machine_Coordiantes` (switch to machine coords, modal), `Set_Zero_At_Machine_Coords X Y Z`, and `Save_Current_Coord_Sys DAT=n` / `Load_Saved_Coord_Sys DAT=n` (datums in `save_variables`; `PAUSE` uses datum 999). G53–G59 are deliberately left undefined so external CAM gcode can't silently move the zero. Don't reintroduce them with non-standard meanings.
+- The emergency stop button cuts power to the motors and spindle in hardware. The `gcode_button` `M112` only informs Klipper afterwards, so its delay (waiting for the gcode lock) isn't a safety issue.
+- Jinja templates render once when called, so `printer.*` values inside a macro are snapshots taken at that moment. Each nested macro call (e.g. each `G11` line) renders at its own execution time.
+- `Macros/CNC_Mill/variables.cfg` is a stale snapshot. It uses older key names without the tool-number suffix.
+
+## Long-term goals
+
+Design decisions should move toward these goals. The UI should stay as simple as possible while it gains information and features.
+
+1. **Tool management.** Define tools and their offsets (diameter, length, cutting data) in the CAM app and have Klipper interpret them correctly. Saved programs should be self-contained: they emit the tool definitions/selection instead of relying on whatever `save_variables` holds on the machine. A tool length offset belongs in `SET_GCODE_OFFSET Z=`, kept separate from the G92-based datum macros. The visualization should use the real tool radius.
+2. **Better UI, possibly a full 3D view.** More information and features (validation feedback, tool/stock display), without adding clutter.
+3. **Documentation.** User-facing docs for each cycle and its parameters, plus setup docs for the Klipper side. `HelpPage` is currently an empty placeholder.
+4. **Import external geometry such as DXF.** Arbitrary contours need tool-radius offsetting and pocketing, which isn't practical in Jinja macros. This implies generating toolpaths in Python (emitting plain moves) for imported geometry, while the parametric macro cycles can stay for simple features.
+
+Goals 2 and 4 share a key architectural question: today the toolpaths exist only inside the Klipper macros, so the app can't show what will actually be cut. Accurate previews or 3D/material-removal views need the toolpath geometry on the Python side, either by mirroring the macro math or by moving toolpath generation into Python.
