@@ -29,3 +29,6 @@ Frontend/CustomElements/__pycache__/visualizationView.cpython-312.pyc
 Frontend/CustomElements/__pycache__/XYVisualizationScene.cpython-312.pyc
 Frontend/CustomElements/__pycache__/XZVisualizationScene.cpython-312.pyc
 Gcodes/default.gcode
+.idea/CAM_QtPy.iml
+.idea/misc.xml
+.idea/workspace.xml
