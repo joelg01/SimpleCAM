@@ -47,7 +47,7 @@ The visualization uses a fixed tool radius of 2.5 mm for now.
 
 ## Machine side (Klipper)
 
-`Macros/` is a copy of the Klipper config directory (`~/printer_data/config`). After changing a file there, copy it to the printer and restart Klipper. `printer_CNC.cfg` is the config of the mill. `CNC_Mill.cfg` includes all cycle macros and sets up `[save_variables]` in `CNC_Mill/variables.cfg`.
+`Macros/` is a copy of the Klipper config directory (`~/printer_data/config`). After changing a file there, copy it to the printer and restart Klipper. `printer_CNC.cfg` is the config of the mill, `printer_corexy.cfg` the one of a small test bench. `CNC_Mill.cfg` includes all cycle macros and sets up `[save_variables]` in `CNC_Mill/variables.cfg`.
 
 Don't overwrite `CNC_Mill/variables.cfg` on the printer with the repo version: on the machine it also holds the tool table and the saved coordinate systems.
 
@@ -56,7 +56,7 @@ Before running a program, the machine needs a tool and a workpiece zero, because
 ```
 Tool TOOL_NUMBER=1 DIAMETER=6 CUTTER_LENGTH=21 CUTTING_SPEED=450 FEED_PER_TOOTH=0.05 TOOTH_COUNT=3 CUTTING_CROSSSECTION=3 STEP_Z=5.5 LENGTH=0
 M6 T1
-Set_Workpiece_coordiantes X=0 Y=0 Z=0
+Set_Workpiece_Coordinates X=0 Y=0 Z=0
 ```
 
 `Tool` stores a tool in the tool table (it doesn't select it), `M6 T<n>` selects it and applies its length offset, and `List_Tools` prints the table. `Save_Current_Coord_Sys DAT=n` and `Load_Saved_Coord_Sys DAT=n` save and restore a workpiece zero.
