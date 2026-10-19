@@ -167,6 +167,7 @@ class MainPage(QWidget):
             cycle_index = self.cycles_list.count() - 1
         if self.cycles_list.count() > cycle_index and cycle_index >= 0:
             self.handler.set_active_cycle(cycle_index)
+            self.cycles_list.setCurrentRow(cycle_index)
             self.update_params_list(self.handler.active_cycle)
         else:
             self.param_list.clear()
@@ -274,6 +275,7 @@ class MainPage(QWidget):
 
     def cycle_moved(self):
         self.handler.update_active_cycle_index()
+        self.cycles_list.setCurrentRow(self.handler.active_cycle_index)
         number = self.handler.active_cycle_index + 1
         self.param_label.setText(str(number) + ": " + self.handler.active_cycle.name)
 

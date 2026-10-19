@@ -1,6 +1,8 @@
 from PySide6.QtCore import Qt, QPoint, Signal
 from PySide6.QtWidgets import QMenu, QListWidget
 
+from Frontend.colors import Colors
+
 class CyclesListWidget(QListWidget):
     cycle_deleted = Signal()
     cycle_moved = Signal()
@@ -12,6 +14,13 @@ class CyclesListWidget(QListWidget):
         self.setContextMenuPolicy(Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(self.show_context_menu)
         self.handler = handler
+        self.setStyleSheet(f"""
+            QListWidget {{ outline: 0; }}
+            QListWidget::item {{ padding: 4px; }}
+            QListWidget::item:hover {{ background-color: {Colors.background_light}; }}
+            QListWidget::item:selected {{ background-color: {Colors.background_label}; color: white; }}
+        """)
+        self.currentItemChanged.connect(self.mark_current_item)
 
     def show_context_menu(self, pos: QPoint):
         # Get the item at the click position
@@ -51,6 +60,14 @@ class CyclesListWidget(QListWidget):
                 self.update()
                 self.cycle_deleted.emit()
 
+
+    def mark_current_item(self, current, previous):
+        # bold text for the selected cycle (font-weight isn't reliable in item stylesheets)
+        for item, bold in ((previous, False), (current, True)):
+            if item is not None:
+                font = item.font()
+                font.setBold(bold)
+                item.setFont(font)
 
     def update(self):
         self.clear()
