@@ -11,6 +11,34 @@ class Cycle:
     _default_params = {}
     # (x key, y key) of every point that moves with shift/rotate. The first point is the center for "rotate around start"
     _points = []
+    # shown in the hint bar: description when the cycle is selected, _hints[key] when a parameter input is selected
+    description = ""
+    _hints = {}
+
+    SAFE_DISTANCE_Z = 5 # save_distance_z in the macros
+
+    def hint(self, key):
+        if key in self._hints:
+            return self._hints[key]
+        if key == "Z":
+            return ("Z Position: height of the finished floor, the bottom of the last pass. "
+                    "With the zero on top of the stock it is negative, e.g. -5 for a 5 mm deep cut.\n"
+                    + self.z_summary())
+        if key == "STOCK_Z":
+            return ("Stock in Z: material above Z that gets removed. The cut starts at Z + Stock in Z (the top of the material) "
+                    "and goes down to Z in equal passes, each at most the Step Z of the tool. "
+                    "The tool approaches at Z + Stock in Z + " + str(self.SAFE_DISTANCE_Z) + " mm, but not lower than Z = "
+                    + str(self.SAFE_DISTANCE_Z) + ".\n" + self.z_summary())
+        return ""
+
+    def z_summary(self):
+        try:
+            z = float(self.params["Z"][1])
+            top = z + float(self.params["STOCK_Z"][1])
+        except (KeyError, ValueError):
+            return ""
+        approach = max(self.SAFE_DISTANCE_Z, top + self.SAFE_DISTANCE_Z)
+        return f"Current values: cuts from Z = {top:g} down to Z = {z:g}, approach height Z = {approach:g}."
 
     def __init__(self, gcode = ""):
         super().__init__()

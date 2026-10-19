@@ -1,4 +1,4 @@
-from PySide6.QtCore import QLocale
+from PySide6.QtCore import QLocale, Signal
 from PySide6.QtGui import QDoubleValidator
 from PySide6.QtWidgets import QWidget, QLineEdit, QHBoxLayout, QCheckBox
 
@@ -22,6 +22,8 @@ class UserNoInteractWidget(QWidget):
 
 
 class UserLineEdit(QLineEdit):
+    focused = Signal() # emitted when the input gets the keyboard focus, e.g. to show a hint
+
     def __init__(self, value):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_button};")
@@ -35,6 +37,10 @@ class UserLineEdit(QLineEdit):
         validator.setDecimals(3)          # limit decimal places
         validator.setRange(-9999.99, 9999.99)  # optional: restrict range
         self.setValidator(validator)
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self.focused.emit()
 
     def value(self, default = 0.0):
         # number in the input, or default for incomplete input like "" or "-"

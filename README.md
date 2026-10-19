@@ -26,7 +26,7 @@ python -m venv .venv
 
 ## Using the app
 
-1. **Add Cycle** adds a cycle after the selected one. Its parameters appear in the middle column, and the XY and XZ views show the selected cycle highlighted, together with all cycles before it.
+1. **Add Cycle** adds a cycle after the selected one. Its parameters appear in the middle column, and the top bar explains the selected cycle, or the parameter you clicked into. The XY and XZ views show the selected cycle highlighted, together with all cycles before it.
 2. Right-click a cycle to move, duplicate, shift, rotate or delete it. **Modify Program** shifts or rotates all cycles at once.
 3. **Save Program** writes the `.gcode` file (programs live in `Gcodes/`). Upload it in Mainsail and start it like a print.
 
@@ -79,5 +79,5 @@ Gcodes/              saved programs
 ### Adding a cycle
 
 1. Write the macro in `Macros/CNC_Mill/` and include it in `Macros/CNC_Mill.cfg`.
-2. Add a `Cycle` subclass in `Backend/Cycles/` with `code` set to the macro name. Its `_default_params` keys must match the macro's `params.<KEY>` names. Set `_points` to the X/Y parameter pairs that shift and rotate should move, and implement `paint_xy`/`paint_xz`.
+2. Add a `Cycle` subclass in `Backend/Cycles/` with `code` set to the macro name. Its `_default_params` keys must match the macro's `params.<KEY>` names. Set `_points` to the X/Y parameter pairs that shift and rotate should move, implement `paint_xy`/`paint_xz`, and write the hint texts `description` and `_hints` shown in the top bar.
 3. Import it in `Backend/Cycles/__init__.py`.

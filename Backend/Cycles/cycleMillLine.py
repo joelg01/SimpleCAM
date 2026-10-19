@@ -18,6 +18,14 @@ class CycleMillLine(Cycle):
         "STOCK_Z": ["Stock in Z", 5]
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
+    description = 'Faces away material along a line. The line Start → End is the finished wall, the material (Stock in XY wide) lies on its left side, seen in the direction Start → End.'
+    _hints = {
+        'X_START': 'Start point of the finished wall. The material to remove lies to the left of the direction Start → End.',
+        'Y_START': 'Start point of the finished wall. The material to remove lies to the left of the direction Start → End.',
+        'X_END': 'End point of the finished wall.',
+        'Y_END': 'End point of the finished wall.',
+        'STOCK_XY': 'Stock in XY: width of the material left of the line that gets removed, measured perpendicular to the line. It is removed in equal side steps.',
+    }
 
     def paint_xy(self, scene, highlight = False):
         x = self.params["X_START"][1]

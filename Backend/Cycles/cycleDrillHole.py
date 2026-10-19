@@ -15,6 +15,11 @@ class CycleDrillHole(Cycle):
         "STOCK_Z": ["Stock in Z", 5]
     }
     _points = [("X", "Y")]
+    description = 'Drills a hole at one position, pecking in passes of Step Z and retracting to the approach height after each peck.'
+    _hints = {
+        'X': 'Position of the hole center.',
+        'Y': 'Position of the hole center.',
+    }
 
     def paint_xy(self, scene, highlight = False):
         x = self.params["X"][1]

@@ -18,6 +18,15 @@ class CycleMillOpenRectPocket(Cycle):
         "STOCK_Z": ["Stock in Z", 10]
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
+    description = 'Mills a pocket that is open on one side. The line Start → End is the closed side wall, the pocket extends Stock in XY to its left (seen in the direction Start → End) and is limited by the perpendicular lines through Start and End.'
+    _hints = {
+        'X_START': 'First corner of the pocket, on the closed side wall.',
+        'Y_START': 'First corner of the pocket, on the closed side wall.',
+        'X_END': 'Second corner of the pocket, on the closed side wall.',
+        'Y_END': 'Second corner of the pocket, on the closed side wall.',
+        'CORNER_RADIUS': 'Corner Radius: radius of the two inner corners at Start and End. Must be at least 1 mm larger than the tool radius, and Start → End must be at least 2 × Corner Radius long.',
+        'STOCK_XY': 'Stock in XY: depth of the pocket away from the wall, measured perpendicular to Start → End.',
+    }
 
     def paint_xy(self, scene, highlight = False):
         x = self.params["X_START"][1]

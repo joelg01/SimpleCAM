@@ -16,6 +16,13 @@ class CycleMillCircularStem(Cycle):
         "STOCK_Z": ["Stock in Z", 5]
     }
     _points = [("X_START", "Y_START")]
+    description = 'Mills around a round stem so that it remains standing. The material is removed in a ring Stock in XY wide around the stem.'
+    _hints = {
+        'X_START': 'Center of the stem.',
+        'Y_START': 'Center of the stem.',
+        'DIAMETER': 'Diameter of the finished stem.',
+        'STOCK_XY': 'Stock in XY: width of the ring around the stem that gets removed, measured from the stem outwards.',
+    }
 
     def paint_xy(self, scene, highlight = False):
         x = self.params["X_START"][1]

@@ -16,6 +16,13 @@ class CycleMillCircularPocket(Cycle):
         "HELIX_RATIO": ["Helix Ratio", 0.6]
     }
     _points = [("X_START", "Y_START")]
+    description = 'Mills a round pocket: plunges in a helix at the center, then spirals outwards to the diameter.'
+    _hints = {
+        'X_START': 'Center of the pocket.',
+        'Y_START': 'Center of the pocket.',
+        'DIAMETER': 'Diameter of the finished pocket. Must be larger than 2 × (helix radius + tool radius).',
+        'HELIX_RATIO': 'Helix Ratio: radius of the helix entry as a fraction of the tool radius (helix radius = tool radius × ratio). Larger values plunge more gently but need a larger pocket.',
+    }
 
     def paint_xy(self, scene, highlight = False):
         x = self.params["X_START"][1]

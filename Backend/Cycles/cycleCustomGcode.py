@@ -12,6 +12,10 @@ class CycleCustomGcode(Cycle):
     _default_params = {
         "GCODE": ["G-Code", ""]
     }
+    description = 'One line of free G-code, sent to the machine unchanged, e.g. M6 T1 to select a tool or G4 P1000 to wait. Not shown in the visualization and not moved by shift or rotate.'
+    _hints = {
+        'GCODE': 'G-Code: the command line exactly as Klipper should receive it, e.g. M6 T1, G4 P1000 or a macro call with parameters.',
+    }
 
     def __init__(self, gcode = ""):
         super().__init__()

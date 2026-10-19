@@ -18,6 +18,13 @@ class CycleMillHexagonalPocket(Cycle):
     }
     # only the center moves with rotate, the macro has a fixed hexagon orientation
     _points = [("X_START", "Y_START")]
+    description = 'Mills a hexagonal pocket with the flats parallel to X. First clears the inscribed circle like a circular pocket, then mills out the corners.'
+    _hints = {
+        'X_START': 'Center of the hexagon.',
+        'Y_START': 'Center of the hexagon.',
+        'WIDTH': 'Hex Size (SW): width across flats, e.g. 13 for an M8 nut. The distance across corners is SW / 0.866.',
+        'HELIX_RATIO': 'Helix Ratio of the circular pocket that clears the center: helix radius = tool radius × ratio.',
+    }
 
     def corner_radius(self):
         # the macro mills the hexagon with flats at top and bottom (Y) and corners on the X axis

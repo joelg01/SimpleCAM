@@ -2,7 +2,7 @@ import os
 
 from PySide6.QtGui import QCursor, Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, \
-    QListWidgetItem, QFileDialog, QMenu, QSplitter
+    QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel
 
 from Backend.cycle import Cycle
 import Backend.Cycles # registers all cycle classes
@@ -15,7 +15,6 @@ from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
 from Frontend.CustomElements.visualizationView import VisualizationView
 from Frontend.colors import Colors
-from Frontend.CustomElements.layout_colorwidget import Color
 from Frontend.mainPageHandler import MainPageHandler
 from Frontend.CustomElements.userLabels import UserBigLabel
 
@@ -33,10 +32,16 @@ class MainPage(QWidget):
         top_bar_widget = QWidget()
         top_bar_widget.setStyleSheet(f"background-color: {Colors.background_light};")
 
-        top_bar_widget.setFixedHeight(70)
+        top_bar_widget.setMinimumHeight(70) # grows if a hint needs more lines
 
         top_bar = QHBoxLayout(top_bar_widget)
-        top_bar.addWidget(Color(Colors.background_top_bar))
+        # hint bar: explains the selected cycle or parameter
+        self.hint_label = QLabel()
+        self.hint_label.setWordWrap(True)
+        self.hint_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.hint_label.setStyleSheet(f"background-color: {Colors.background_top_bar}; font-weight: normal; padding: 2px 8px;")
+        top_bar.addWidget(self.hint_label)
+        self.hint_key = None # parameter whose hint is shown, None for the cycle description
 
         ################################################################################################################
         ############################### Middle (main part)
@@ -172,6 +177,8 @@ class MainPage(QWidget):
         else:
             self.param_list.clear()
             self.param_label.setText("Parameters")
+            self.show_hint("Add a cycle with \"Add Cycle\" or load a program. Select a cycle to see what it does, "
+                           "click into a parameter for an explanation.")
         self.xy_visualization.update_visu(self.handler)
         self.xz_visualization.update_visu(self.handler)
         self.program_label.setText(self.handler.active_program.name)
@@ -252,6 +259,7 @@ class MainPage(QWidget):
         self.param_list.clear()
         number = self.handler.active_cycle_index + 1
         self.param_label.setText(str(number) + ": " + cycle.name)
+        self.show_hint(cycle.name + ": " + cycle.description)
         para = cycle.params
         for key in para.keys():
             item = QListWidgetItem(self.param_list)
@@ -262,6 +270,7 @@ class MainPage(QWidget):
             widget.input.textChanged.connect(
                 lambda value, k=key: self.parameter_changed(k, value)
             )
+            widget.input.focused.connect(lambda k=key: self.show_parameter_hint(k))
 
     def parameter_changed(self, key, value):
         if not isinstance(self.handler.active_cycle.params[key][1], str):
@@ -272,6 +281,18 @@ class MainPage(QWidget):
         self.handler.update_parameter(key, value)
         self.xy_visualization.update_visu(self.handler)
         self.xz_visualization.update_visu(self.handler)
+        if self.hint_key is not None:
+            self.show_parameter_hint(self.hint_key) # hints can contain values calculated from the parameters
+
+    def show_hint(self, text):
+        self.hint_key = None
+        self.hint_label.setText(text)
+
+    def show_parameter_hint(self, key):
+        cycle = self.handler.active_cycle
+        text = cycle.hint(key) or cycle.params[key][0]
+        self.hint_label.setText(text)
+        self.hint_key = key
 
     def cycle_moved(self):
         self.handler.update_active_cycle_index()
