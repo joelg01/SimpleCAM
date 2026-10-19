@@ -1,5 +1,5 @@
 from PySide6.QtCore import Qt, QPoint, Signal
-from PySide6.QtWidgets import QMenu, QMessageBox, QListWidget
+from PySide6.QtWidgets import QMenu, QListWidget
 
 class CyclesListWidget(QListWidget):
     cycle_deleted = Signal()

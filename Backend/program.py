@@ -1,5 +1,4 @@
 import os
-from pprint import pprint
 
 from Backend.cycle import Cycle
 from Backend.Cycles.cycleCustomGcode import CycleCustomGcode

@@ -1,5 +1,6 @@
 import copy
-from pprint import pprint
+
+import numpy as np
 
 from Backend.cyclehelper import CycleHelper
 
@@ -8,6 +9,9 @@ class Cycle:
     name = "Default Cycle"
     code = "Default_Cycle"
     _default_params = {}
+    # (x key, y key) of every point that moves with shift/rotate. The first point is the center for "rotate around start"
+    _points = []
+
     def __init__(self, gcode = ""):
         super().__init__()
         self.params = copy.deepcopy(self._default_params)
@@ -19,7 +23,6 @@ class Cycle:
         gcode = self.code
         for key in self.params.keys():
             gcode += " " + key + "=" + str(self.params[key][1])
-        print(gcode)
         return gcode
 
     def read_gcode(self, gcode):
@@ -49,7 +52,25 @@ class Cycle:
         return
 
     def shift(self, shift_x, shift_y, shift_z):
-        return
+        for key_x, key_y in self._points:
+            self.params[key_x][1] += shift_x
+            self.params[key_y][1] += shift_y
+        if self._points and "Z" in self.params:
+            self.params["Z"][1] += shift_z
 
     def rotate(self, angle_deg, rotate_start):
-        return
+        if not self._points:
+            return
+        decimals = 4
+        r = self.helper.create_rot_matrix(angle_deg)
+        points = self._points
+        center = np.zeros(2)
+        if rotate_start:
+            key_x, key_y = points[0]
+            center = np.array([self.params[key_x][1], self.params[key_y][1]])
+            points = points[1:] # the center itself doesn't move
+        for key_x, key_y in points:
+            v = np.array([self.params[key_x][1], self.params[key_y][1]])
+            v = center + r.dot(v - center)
+            self.params[key_x][1] = np.round(v[0], decimals)
+            self.params[key_y][1] = np.round(v[1], decimals)

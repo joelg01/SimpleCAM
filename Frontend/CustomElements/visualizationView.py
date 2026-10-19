@@ -1,4 +1,4 @@
-from PySide6.QtGui import QBrush, QColor, QPen, QPainter
+from PySide6.QtGui import QPainter
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QGraphicsView
 

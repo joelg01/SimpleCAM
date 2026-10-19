@@ -24,7 +24,8 @@ This is the central coupling. Changes on one side usually need a matching change
 
 - Each `Cycle` subclass in `Backend/Cycles/` has a `code` equal to a `[gcode_macro <code>]` name in `Macros/CNC_Mill/`. Its `_default_params` keys must match the macro's `params.<KEY>` names exactly. Values are `[display_label, value]`.
 - `Program.save()` writes `<code> KEY=value ...` per cycle, then `# End of Program` and `Resting_Position`. `Program.load()` stops at `# End of Program`, skips `#` lines, and maps each line back to a class through `Cycle.__subclasses__()`. Lines with no matching subclass become a `CycleCustomGcode` (free single-line G-code, also in the "Add Cycle" menu), written back unchanged but not visualized. Parameters a class doesn't know are kept the same way. Blank lines and `Resting_Position` are skipped on load.
-- Discovery through `__subclasses__()` only finds classes that have been imported. A new cycle class must be imported where the pages import the others (`Frontend/mainPage.py`, `Frontend/mainPageHandler.py`) for it to show up in the "Add Cycle" menu and in loading.
+- Discovery through `__subclasses__()` only finds classes that have been imported, and only direct subclasses of `Cycle`. `Backend/Cycles/__init__.py` imports every cycle (its order is the menu order), so a new cycle class only has to be added there.
+- `Cycle` implements `shift`/`rotate` generically from the class attribute `_points` (list of `(x_key, y_key)`, the first point is the center for "rotate around start"). Cycles only define params, `_points` and `paint_xy`/`paint_xz`.
 - Coordinate convention: `Z` is the pocket floor and `STOCK_Z` is the material above it. The workpiece zero is usually the top of the stock, so real programs use negative `Z` (see `Gcodes/`).
 - Every cycle macro has a Python class. Only the tool macros `Tool`/`M6`/`List_Tools` have none yet. The app also doesn't write tool selection or coordinate-system setup, so programs depend on the machine's current state.
 
@@ -34,7 +35,7 @@ This is the central coupling. Changes on one side usually need a matching change
 - `Frontend/mainPage.py` builds the UI. `Frontend/mainPageHandler.py` owns the state (`active_program`, `active_cycle`, `active_cycle_index`) and the list operations (add/move/duplicate/delete/shift/rotate). `CyclesListWidget` calls the handler directly and emits signals that make `MainPage.load_all()` rebuild everything.
 - Visualization: `VisualizationView` wraps an XY or XZ scene. `update_visu()` clears the scene and calls `paint_xy`/`paint_xz` on cycles `0..active_cycle_index`, with the active one highlighted. The XY and XZ views share zoom and horizontal scroll through signals.
 - Scene Y is flipped: cycles paint with `y = -Y` (and `-Z` in XZ). In `calc_start_end`, `perp` is the left normal in machine coordinates, which matches the macros' `v10e` side where the stock lies.
-- Tool radius in the visualization is hard-coded (2.5). There's no tool model on the Python side.
+- Tool radius in the visualization is the constant `TOOL_RADIUS` (2.5) in `Backend/cyclehelper.py`. There's no tool model on the Python side.
 
 ## Klipper macro architecture (`Macros/`)
 

@@ -1,8 +1,6 @@
-import numpy as np
-from PySide6.QtGui import QPen, Qt, QColor, QBrush
+from PySide6.QtGui import QPen, Qt, QColor
 from PySide6.QtWidgets import QGraphicsScene
 
-from Frontend.CustomElements.roundedRectangleItem import RoundedRectItem
 
 
 class XZVisualizationScene(QGraphicsScene):

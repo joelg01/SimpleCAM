@@ -1,6 +1,4 @@
-from PySide6.QtGui import QColor, QPalette, QFont
-from PySide6.QtWidgets import QWidget, QLabel, QPushButton, QSizePolicy
-from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QPushButton, QSizePolicy
 
 from Frontend.colors import Colors
 

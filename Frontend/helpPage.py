@@ -1,28 +1,12 @@
-import os
-from itertools import cycle
-from operator import index
-from pprint import pprint
+from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton
 
-from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QComboBox, QListWidget, QPushButton, QLabel, \
-    QListWidgetItem, QFileDialog, QMenu
-
-from Backend.cycle import Cycle
-from Backend.Cycles.cycleMillLine import CycleMillLine
-from Backend.Cycles.cycleMillOpenRectPocket import CycleMillOpenRectPocket
-from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
-from Backend.program import Program
-from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
-
-from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget
+from Frontend.CustomElements.userWidgets import UserNoInteractWidget
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
 from Frontend.CustomElements.visualizationView import VisualizationView
 from Frontend.colors import Colors
 from Frontend.CustomElements.layout_colorwidget import Color
-from Frontend.mainPageHandler import MainPageHandler
 from Frontend.CustomElements.userLabels import UserBigLabel
-
 
 class HelpPage(QWidget):
     def __init__(self, switch_page):

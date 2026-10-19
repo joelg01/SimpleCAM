@@ -1,19 +1,11 @@
 import os
-from pprint import pprint
 
 from PySide6.QtGui import QCursor, Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, \
     QListWidgetItem, QFileDialog, QMenu, QSplitter
 
 from Backend.cycle import Cycle
-from Backend.Cycles.cycleMillLine import CycleMillLine
-from Backend.Cycles.cycleMillOpenRectPocket import CycleMillOpenRectPocket
-from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
-from Backend.Cycles.cycleMillSlot import CycleMillSlot
-from Backend.Cycles.cycleDrillHole import CycleDrillHole
-from Backend.Cycles.cycleMillCircularStem import CycleMillCircularStem
-from Backend.Cycles.cycleMillHexagonalPocket import CycleMillHexagonalPocket
-from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
+import Backend.Cycles # registers all cycle classes
 from Backend.program import Program
 from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
@@ -192,25 +184,15 @@ class MainPage(QWidget):
         selected_action = menu.exec(QCursor.pos())
         if selected_action:
             subclass = action_map[selected_action]
-            print("Selected subclass:", subclass)
             self.handler.add_cycle(subclass)
             self.load_all(self.handler.active_cycle_index)
-        else:
-            print("Menu cancelled")
 
     def add_other_clicked(self):
         menu = QMenu()
-        action_shift = menu.addAction("Stock Material")
-        action_rotate = menu.addAction("Tool Selection")
-        action = menu.exec(QCursor.pos())
-        if action == action_shift:
-            shift_values = self.handler.show_shift_menu()
-            self.handler.shift_all_cycles(shift_values)
-            self.load_all()
-        if action == action_rotate:
-            rotate_values = self.handler.show_rotate_menu()
-            self.handler.rotate_all_cycles(rotate_values)
-            self.load_all()
+        # placeholders, not implemented yet
+        menu.addAction("Stock Material").setEnabled(False)
+        menu.addAction("Tool Selection").setEnabled(False)
+        menu.exec(QCursor.pos())
 
     def modify_program_clicked(self):
         menu = QMenu()
@@ -228,15 +210,12 @@ class MainPage(QWidget):
 
     def cycle_selected_clicked(self):
         row = self.cycles_list.currentRow()
-        pprint("clicked on cycle " + str(row))
         self.load_all(row)
 
     def save_program_clicked(self):
-        pprint("save program clicked")
         self.handler.active_program.save()
 
     def load_program_clicked(self):
-        pprint("load program clicked")
         gcodes_dir = os.path.join(os.path.dirname(__file__), "../Gcodes")
         gcodes_dir = os.path.abspath(gcodes_dir)
         file_name, _ = QFileDialog.getOpenFileName(
@@ -245,11 +224,12 @@ class MainPage(QWidget):
             gcodes_dir,  # 👈 default directory
             "G-Code Files (*.gcode);;All Files (*)"
         )
+        if not file_name:
+            return # dialog cancelled
         self.handler.load_program(file_name)
         self.load_all()
 
     def create_program_clicked(self):
-        pprint("create program clicked")
         gcodes_dir = os.path.join(os.path.dirname(__file__), "../Gcodes")
         gcodes_dir = os.path.abspath(gcodes_dir)
         file_name, _ = QFileDialog.getSaveFileName(
@@ -258,6 +238,8 @@ class MainPage(QWidget):
             gcodes_dir,
             "Text Files (*.gcode);;All Files (*)"
         )
+        if not file_name:
+            return # dialog cancelled
         with open(file_name, "w", encoding="utf-8") as f:
             f.write("# " + os.path.basename(file_name) + "\n")
 
@@ -279,7 +261,6 @@ class MainPage(QWidget):
             widget.input.textChanged.connect(
                 lambda value, k=key: self.parameter_changed(k, value)
             )
-        pprint("updated Parameters List")
 
     def parameter_changed(self, key, value):
         if not isinstance(self.handler.active_cycle.params[key][1], str):

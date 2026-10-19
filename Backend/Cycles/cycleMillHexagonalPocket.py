@@ -1,4 +1,3 @@
-import numpy as np
 from PySide6.QtCore import QPointF
 from PySide6.QtGui import QPen, QColor, QBrush, QPolygonF, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
@@ -17,6 +16,8 @@ class CycleMillHexagonalPocket(Cycle):
         "STOCK_Z": ["Stock in Z", 5],
         "HELIX_RATIO": ["Helix Ratio", 0.6]
     }
+    # only the center moves with rotate, the macro has a fixed hexagon orientation
+    _points = [("X_START", "Y_START")]
 
     def corner_radius(self):
         # the macro mills the hexagon with flats at top and bottom (Y) and corners on the X axis
@@ -61,17 +62,3 @@ class CycleMillHexagonalPocket(Cycle):
         rect.setPen(pen)
 
         scene.addItem(rect)
-
-    def shift(self, shift_x, shift_y, shift_z):
-        self.params["X_START"][1] += shift_x
-        self.params["Y_START"][1] += shift_y
-        self.params["Z"][1] += shift_z
-
-    def rotate(self, angle_deg, rotate_start):
-        # only the center moves, the macro has a fixed hexagon orientation
-        decimals = 4
-        if not rotate_start:
-            r = self.helper.create_rot_matrix(angle_deg)
-            v_start = r.dot(np.array([self.params["X_START"][1], self.params["Y_START"][1]]))
-            self.params["X_START"][1] = np.round(v_start[0], decimals)
-            self.params["Y_START"][1] = np.round(v_start[1], decimals)
