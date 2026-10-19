@@ -9,6 +9,10 @@ from Backend.cycle import Cycle
 from Backend.Cycles.cycleMillLine import CycleMillLine
 from Backend.Cycles.cycleMillOpenRectPocket import CycleMillOpenRectPocket
 from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
+from Backend.Cycles.cycleMillSlot import CycleMillSlot
+from Backend.Cycles.cycleDrillHole import CycleDrillHole
+from Backend.Cycles.cycleMillCircularStem import CycleMillCircularStem
+from Backend.Cycles.cycleMillHexagonalPocket import CycleMillHexagonalPocket
 from Backend.program import Program
 from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget

@@ -26,7 +26,7 @@ This is the central coupling. Changes on one side usually need a matching change
 - `Program.save()` writes `<code> KEY=value ...` per cycle, then `# End of Program` and `Resting_Position`. `Program.load()` stops at `# End of Program`, skips `#` lines, and maps each line back to a class through `Cycle.__subclasses__()`. Lines with no matching subclass are **silently dropped**, so they're lost on the next save.
 - Discovery through `__subclasses__()` only finds classes that have been imported. A new cycle class must be imported where the pages import the others (`Frontend/mainPage.py`, `Frontend/mainPageHandler.py`) for it to show up in the "Add Cycle" menu and in loading.
 - Coordinate convention: `Z` is the pocket floor and `STOCK_Z` is the material above it. The workpiece zero is usually the top of the stock, so real programs use negative `Z` (see `Gcodes/`).
-- Macros without a Python class yet: `Mill_Slot`, `Drill_Hole`, `Mill_Circular_Stem`, `Mill_Hexagonal_Pocket`, `Tool`/`M6`/`List_Tools`. The app also doesn't write tool selection or coordinate-system setup, so programs depend on the machine's current state.
+- Every cycle macro has a Python class. Only the tool macros `Tool`/`M6`/`List_Tools` have none yet. The app also doesn't write tool selection or coordinate-system setup, so programs depend on the machine's current state.
 
 ## Python architecture
 
