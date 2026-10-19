@@ -13,6 +13,7 @@ from Backend.Cycles.cycleMillSlot import CycleMillSlot
 from Backend.Cycles.cycleDrillHole import CycleDrillHole
 from Backend.Cycles.cycleMillCircularStem import CycleMillCircularStem
 from Backend.Cycles.cycleMillHexagonalPocket import CycleMillHexagonalPocket
+from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
 from Backend.program import Program
 from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
@@ -281,7 +282,12 @@ class MainPage(QWidget):
         pprint("updated Parameters List")
 
     def parameter_changed(self, key, value):
-        self.handler.update_parameter(key, float(value))
+        if not isinstance(self.handler.active_cycle.params[key][1], str):
+            try:
+                value = float(value)
+            except ValueError:
+                return # incomplete input like "" or "-", keep the last value
+        self.handler.update_parameter(key, value)
         self.xy_visualization.update_visu(self.handler)
         self.xz_visualization.update_visu(self.handler)
 

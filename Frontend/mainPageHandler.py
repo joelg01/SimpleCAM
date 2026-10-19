@@ -12,6 +12,7 @@ from Backend.Cycles.cycleMillSlot import CycleMillSlot
 from Backend.Cycles.cycleDrillHole import CycleDrillHole
 from Backend.Cycles.cycleMillCircularStem import CycleMillCircularStem
 from Backend.Cycles.cycleMillHexagonalPocket import CycleMillHexagonalPocket
+from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
 from Backend.program import Program
 from Frontend.CustomElements.userWidgets import ParameterItemWidget, ParameterCheckboxWidget
 

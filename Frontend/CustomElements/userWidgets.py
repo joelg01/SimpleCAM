@@ -27,6 +27,8 @@ class UserLineEdit(QLineEdit):
         self.setStyleSheet(f"background-color: {Colors.background_button};")
         self.setAutoFillBackground(True)
         self.setText(str(value))
+        if isinstance(value, str):
+            return # text parameter, e.g. custom G-code
         validator = QDoubleValidator(self)
         validator.setNotation(QDoubleValidator.StandardNotation)
         validator.setLocale(QLocale(QLocale.C))
@@ -43,7 +45,10 @@ class ParameterItemWidget(QWidget):
         # Create label and text input
         self.label = UserSmallLabel(label_text)
         self.input = UserLineEdit(value)
-        self.input.setFixedSize(60, 20)
+        if isinstance(value, str):
+            self.input.setFixedHeight(20) # text uses the full width
+        else:
+            self.input.setFixedSize(60, 20)
         # Layout for the item
         layout = QHBoxLayout(self)
         layout.addWidget(self.label)

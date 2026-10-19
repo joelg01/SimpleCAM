@@ -26,9 +26,18 @@ class Cycle:
         parts = gcode.split()
         parts.pop(0)
         for para in parts:
-            segments = para.split("=")
-            self.params[segments[0]][1] = float(segments[1])
-            pprint(self.params)
+            if "=" not in para:
+                continue
+            key, value = para.split("=", 1)
+            try:
+                value = float(value)
+            except ValueError:
+                pass # keep non-numeric values as text
+            if key in self.params:
+                self.params[key][1] = value
+            else:
+                # parameter unknown to the class (e.g. written by hand), keep it so saving writes it back
+                self.params[key] = [key, value]
 
     def update_parameter(self, key, value):
         self.params[key][1] = value
