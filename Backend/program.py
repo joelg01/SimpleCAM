@@ -28,6 +28,8 @@ class Program:
             f.write("Resting_Position")
 
     def load(self):
+        if not os.path.exists(self.file_path):
+            return # new program, file is created on save
         with open(self.file_path) as f:
             text = f.read()
             lines = text.splitlines()
