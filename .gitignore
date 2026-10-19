@@ -32,3 +32,8 @@ Gcodes/default.gcode
 .idea/CAM_QtPy.iml
 .idea/misc.xml
 .idea/workspace.xml
+default.gcode
+Backend/Cycles/__pycache__/cycleDrillHole.cpython-312.pyc
+Backend/Cycles/__pycache__/cycleMillCircularStem.cpython-312.pyc
+Backend/Cycles/__pycache__/cycleMillHexagonalPocket.cpython-312.pyc
+Backend/Cycles/__pycache__/cycleMillSlot.cpython-312.pyc
