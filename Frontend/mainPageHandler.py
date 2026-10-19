@@ -1,12 +1,12 @@
 import copy
 
-from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import QMessageBox, QMenu, QWidgetAction
+from PySide6.QtWidgets import QMessageBox
 
 from Backend.cycle import Cycle
 import Backend.Cycles # registers all cycle classes
 from Backend.program import Program
 from Frontend.CustomElements.userWidgets import ParameterItemWidget, ParameterCheckboxWidget
+from Frontend.CustomElements.valueDialog import ValueDialog
 
 
 class MainPageHandler:
@@ -53,29 +53,13 @@ class MainPageHandler:
         self.active_program.program_array.pop(index)
 
     def show_shift_menu(self):
-        menu = QMenu()
-        action_x = QWidgetAction(menu)
         widget_x = ParameterItemWidget("Shift in X", 0)
-        action_x.setDefaultWidget(widget_x)
-        menu.addAction(action_x)
-        action_y = QWidgetAction(menu)
         widget_y = ParameterItemWidget("Shift in Y", 0)
-        action_y.setDefaultWidget(widget_y)
-        menu.addAction(action_y)
-        action_z = QWidgetAction(menu)
         widget_z = ParameterItemWidget("Shift in Z", 0)
-        action_z.setDefaultWidget(widget_z)
-        menu.addAction(action_z)
-        ok_action = menu.addAction("OK")
-
-        selected_action = menu.exec(QCursor.pos())
-        if selected_action is ok_action:
-            x = float(widget_x.input.text())
-            y = float(widget_y.input.text())
-            z = float(widget_z.input.text())
-            return [x, y, z]
-        else:
-            return [0, 0, 0]
+        dialog = ValueDialog([widget_x, widget_y, widget_z]) # keep a reference, the inputs are deleted with the dialog
+        if dialog.exec_at_cursor():
+            return [widget_x.input.value(), widget_y.input.value(), widget_z.input.value()]
+        return [0, 0, 0]
 
     def shift_cycle(self, index, val):
         cycle = self.active_program.program_array[index]
@@ -86,24 +70,12 @@ class MainPageHandler:
             cycle.shift(val[0], val[1], val[2])
 
     def show_rotate_menu(self):
-        menu = QMenu()
-        action_aa = QWidgetAction(menu)
         widget_aa = ParameterItemWidget("Rotation Angle", 0)
-        action_aa.setDefaultWidget(widget_aa)
-        menu.addAction(action_aa)
-        action_origin = QWidgetAction(menu)
         widget_origin = ParameterCheckboxWidget("Rotate around Start")
-        action_origin.setDefaultWidget(widget_origin)
-        menu.addAction(action_origin)
-        ok_action = menu.addAction("OK")
-
-        selected_action = menu.exec(QCursor.pos())
-        if selected_action is ok_action:
-            aa = float(widget_aa.input.text())
-            rot_start = bool(widget_origin.input.isChecked())
-            return [aa, rot_start]
-        else:
-            return [0, 0]
+        dialog = ValueDialog([widget_aa, widget_origin]) # keep a reference, the inputs are deleted with the dialog
+        if dialog.exec_at_cursor():
+            return [widget_aa.input.value(), widget_origin.input.isChecked()]
+        return [0, False]
 
     def rotate_cycle(self, index, val):
         cycle = self.active_program.program_array[index]

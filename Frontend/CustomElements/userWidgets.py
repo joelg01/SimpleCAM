@@ -36,6 +36,13 @@ class UserLineEdit(QLineEdit):
         validator.setRange(-9999.99, 9999.99)  # optional: restrict range
         self.setValidator(validator)
 
+    def value(self, default = 0.0):
+        # number in the input, or default for incomplete input like "" or "-"
+        try:
+            return float(self.text())
+        except ValueError:
+            return default
+
 
 
 class ParameterItemWidget(QWidget):
