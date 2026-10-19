@@ -8,7 +8,7 @@ SimpleCAM: a PySide6 desktop app for composing CNC milling programs, paired with
 
 ## Running
 
-Python 3.12 with a local virtualenv at `.venv` (dependencies: `PySide6`, `numpy`; there is no requirements file).
+Python 3.12 with a local virtualenv at `.venv`. Dependencies are pinned in `requirements.txt` (`PySide6`, `numpy`). `README.md` has the user-facing overview.
 
 ```
 .venv\Scripts\python.exe main.py

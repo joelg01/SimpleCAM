@@ -1,0 +1,83 @@
+# SimpleCAM
+
+A desktop app for putting together CNC milling programs from simple parametric cycles (pockets, slots, holes, ...), plus the Klipper macros that run them on the machine.
+
+The app does not calculate toolpaths. Each line of a saved program is one call to a Klipper macro with named parameters, for example:
+
+```
+# Baumschutz.gcode
+Mill_Slot X_START=35.0 Y_START=-25.0 X_END=35.0 Y_END=1.0 Z=-5.0 STOCK_Z=5.0
+Mill_Slot X_START=17.5 Y_START=-25.0 X_END=17.5 Y_END=1.0 Z=-2.5 STOCK_Z=2.5
+# End of Program
+Resting_Position
+```
+
+The macros in `Macros/` calculate the passes, stepovers, tool offsets and arcs on the printer when the program runs.
+
+## Setup
+
+Requires Python 3.12.
+
+```
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe main.py
+```
+
+## Using the app
+
+1. **Add Cycle** adds a cycle after the selected one. Its parameters appear in the middle column, and the XY and XZ views show the selected cycle highlighted, together with all cycles before it.
+2. Right-click a cycle to move, duplicate, shift, rotate or delete it. **Modify Program** shifts or rotates all cycles at once.
+3. **Save Program** writes the `.gcode` file (programs live in `Gcodes/`). Upload it in Mainsail and start it like a print.
+
+| Cycle | Macro | What it mills |
+|---|---|---|
+| Mill Line | `Mill_Line` | Faces material along a line, with the stock on the left side of the start → end direction |
+| Open Rect Pocket | `Mill_Open_Rect_Pocket` | A pocket open on one side, with corner radius |
+| Circular Pocket | `Mill_Circular_Pocket` | A round pocket with a helix entry |
+| Mill Slot | `Mill_Slot` | A slot as wide as the tool, from start to end |
+| Drill Hole | `Drill_Hole` | A pecked hole at one position |
+| Circular Stem | `Mill_Circular_Stem` | Mills around a round stem so it remains standing |
+| Hexagonal Pocket | `Mill_Hexagonal_Pocket` | A hex pocket (size across flats), flats parallel to X |
+| Custom Gcode | (any) | One line of free G-code, e.g. `M6 T1` |
+
+Coordinates: `Z` is the floor of the cut and `STOCK_Z` is the material above it. With the workpiece zero on top of the stock, `Z` is usually negative.
+
+The visualization uses a fixed tool radius of 2.5 mm for now.
+
+## Machine side (Klipper)
+
+`Macros/` is a copy of the Klipper config directory (`~/printer_data/config`). After changing a file there, copy it to the printer and restart Klipper. `printer_CNC.cfg` is the config of the mill. `CNC_Mill.cfg` includes all cycle macros and sets up `[save_variables]` in `CNC_Mill/variables.cfg`.
+
+Don't overwrite `CNC_Mill/variables.cfg` on the printer with the repo version: on the machine it also holds the tool table and the saved coordinate systems.
+
+Before running a program, the machine needs a tool and a workpiece zero, because programs don't set them yet:
+
+```
+Tool TOOL_NUMBER=1 DIAMETER=6 CUTTER_LENGTH=21 CUTTING_SPEED=450 FEED_PER_TOOTH=0.05 TOOTH_COUNT=3 CUTTING_CROSSSECTION=3 STEP_Z=5.5 LENGTH=0
+M6 T1
+Set_Workpiece_coordiantes X=0 Y=0 Z=0
+```
+
+`Tool` stores a tool in the tool table (it doesn't select it), `M6 T<n>` selects it and applies its length offset, and `List_Tools` prints the table. `Save_Current_Coord_Sys DAT=n` and `Load_Saved_Coord_Sys DAT=n` save and restore a workpiece zero.
+
+If a cycle gets invalid parameters (for example a pocket deeper than the cutter length), Klipper stops the program with an error before that cycle moves.
+
+## Project layout
+
+```
+main.py              window and page switching
+Backend/
+  cycle.py           base class: parameters, G-code read/write, shift/rotate
+  Cycles/            one class per cycle macro (registered in __init__.py)
+  program.py         load/save of .gcode programs
+Frontend/            pages and widgets (PySide6)
+Macros/              Klipper config and cycle macros
+Gcodes/              saved programs
+```
+
+### Adding a cycle
+
+1. Write the macro in `Macros/CNC_Mill/` and include it in `Macros/CNC_Mill.cfg`.
+2. Add a `Cycle` subclass in `Backend/Cycles/` with `code` set to the macro name. Its `_default_params` keys must match the macro's `params.<KEY>` names. Set `_points` to the X/Y parameter pairs that shift and rotate should move, and implement `paint_xy`/`paint_xz`.
+3. Import it in `Backend/Cycles/__init__.py`.
