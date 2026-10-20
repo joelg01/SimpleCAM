@@ -17,12 +17,12 @@ class HelpPage(QWidget):
         ############################### Top Bar
         ################################################################################################################
         top_bar_widget = QWidget()
-        top_bar_widget.setStyleSheet(f"background-color: {Colors.background_light};")
+        top_bar_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
 
         top_bar_widget.setFixedHeight(70)
 
         top_bar = QHBoxLayout(top_bar_widget)
-        top_bar.addWidget(Color(Colors.background_top_bar))
+        top_bar.addWidget(Color(Colors.background_label))
 
         ################################################################################################################
         ############################### Middle (main part)
@@ -56,7 +56,7 @@ class HelpPage(QWidget):
         ############################### Bottom bar
         ################################################################################################################
         bottom_bar_widget = QWidget()
-        bottom_bar_widget.setStyleSheet(f"background-color: {Colors.background_dark};")
+        bottom_bar_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
         bottom_bar_widget.setFixedHeight(110)
 
         bottom_bar = QHBoxLayout(bottom_bar_widget)

@@ -9,6 +9,7 @@ import Backend.Cycles # registers all cycle classes
 from Backend.program import Program
 from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
+from Frontend.CustomElements.hintBar import HintBar
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget
 from Frontend.CustomElements.pushButton import PushButton
@@ -29,18 +30,9 @@ class MainPage(QWidget):
         ################################################################################################################
         ############################### Top Bar
         ################################################################################################################
-        top_bar_widget = QWidget()
-        top_bar_widget.setStyleSheet(f"background-color: {Colors.background_light};")
-
-        top_bar_widget.setMinimumHeight(70) # grows if a hint needs more lines
-
-        top_bar = QHBoxLayout(top_bar_widget)
         # hint bar: explains the selected cycle or parameter
-        self.hint_label = QLabel()
-        self.hint_label.setWordWrap(True)
-        self.hint_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        self.hint_label.setStyleSheet(f"background-color: {Colors.background_top_bar}; font-weight: normal; padding: 2px 8px;")
-        top_bar.addWidget(self.hint_label)
+        top_bar_widget = HintBar()
+        self.hint_label = top_bar_widget
         self.hint_key = None # parameter whose hint is shown, None for the cycle description
 
         ################################################################################################################
@@ -93,7 +85,7 @@ class MainPage(QWidget):
         ############################### Bottom bar
         ################################################################################################################
         bottom_bar_widget = QWidget()
-        bottom_bar_widget.setStyleSheet(f"background-color: {Colors.background_dark};")
+        bottom_bar_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
         bottom_bar_widget.setFixedHeight(110)
 
         add_cycle_widget = UserInteractWidget()
