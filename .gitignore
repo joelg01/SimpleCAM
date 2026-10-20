@@ -10,9 +10,6 @@ __pycache__/
 default.gcode
 temp.py
 
-# Programs not meant for the repo
-Gcodes/test*.gcode
-Gcodes/default.gcode
-Gcodes/Adapter Reifen Modellauto OP1.gcode
-Gcodes/Adapter Reifen Modellauto OP3.gcode
-Gcodes/Rough rectangle.gcode
+# Programs are personal data, not part of the repo
+Gcodes/
+Gcodes/tools.gcode
