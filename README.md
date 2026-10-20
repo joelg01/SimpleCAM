@@ -29,6 +29,9 @@ python -m venv .venv
 1. **Add Cycle** adds a cycle after the selected one. Its parameters appear in the middle column, and the top bar explains the selected cycle, or the parameter you clicked into. The XY and XZ views show the selected cycle highlighted, together with all cycles before it.
 2. Right-click a cycle to move, duplicate, shift, rotate or delete it. **Modify Program** shifts or rotates all cycles at once.
 3. **Save Program** writes the `.gcode` file (programs live in `Gcodes/`). Upload it in Mainsail and start it like a print.
+4. **Define Tools** opens the tool library. Tools are stored in `Tools/tools.json`, separate from the programs, so every program uses the same tools. Changes are saved right away. **Modify Tool** (or a right-click) changes the number (swaps with an existing tool), duplicates or deletes a tool.
+   - **Export to Machine** writes a `.gcode` file with one `Tool ...` line per tool. Run it on the machine to load the tools into its tool table. Tools on the machine that aren't in the file stay unchanged.
+   - **Import from Machine** reads the machine's `~/printer_data/config/CNC_Mill/variables.cfg` (download it in Mainsail's config editor) or an exported tools `.gcode`. Tools with the same number are replaced, their names in the CAM are kept.
 
 | Cycle | Macro | What it mills |
 |---|---|---|
@@ -71,9 +74,12 @@ Backend/
   cycle.py           base class: parameters, G-code read/write, shift/rotate
   Cycles/            one class per cycle macro (registered in __init__.py)
   program.py         load/save of .gcode programs
+  tool.py            one tool: data of the Tool macro, G-code and JSON conversion
+  toolLibrary.py     tool library (Tools/tools.json), export/import
 Frontend/            pages and widgets (PySide6)
 Macros/              Klipper config and cycle macros
 Gcodes/              saved programs
+Tools/               tool library
 ```
 
 ### Adding a cycle

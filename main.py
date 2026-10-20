@@ -4,6 +4,7 @@ from Frontend.helpPage import HelpPage
 from Frontend.colors import Colors
 from Frontend.mainPage import MainPage
 from Frontend.stockMaterialPage import StockMaterialPage
+from Frontend.toolsPage import ToolsPage
 
 
 class MainWindow(QMainWindow):
@@ -19,11 +20,13 @@ class MainWindow(QMainWindow):
 
         # Create pages
         self.main_page = MainPage(self.switch_page)
+        self.tools_page = ToolsPage(self.switch_page)
         self.stock_material_page = StockMaterialPage(self.switch_page)
         self.about_page = HelpPage(self.switch_page)
 
         # Add them to the stack
         self.stack.addWidget(self.main_page)
+        self.stack.addWidget(self.tools_page)
         self.stack.addWidget(self.stock_material_page)
         self.stack.addWidget(self.about_page)
 
@@ -34,6 +37,8 @@ class MainWindow(QMainWindow):
         match index:
             case 0:
                 self.stack.setCurrentWidget(self.main_page)
+            case 1:
+                self.stack.setCurrentWidget(self.tools_page)
             case 2:
                 self.stack.setCurrentWidget(self.stock_material_page)
             case 10:

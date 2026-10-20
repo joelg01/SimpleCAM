@@ -32,11 +32,12 @@ This is the central coupling. Changes on one side usually need a matching change
 
 ## Python architecture
 
-- `main.py` holds a `QStackedWidget` of pages. `switch_page(index)` maps 0 → main, 2 → stock material, 10 → help. The stock material and help pages are placeholders.
+- `main.py` holds a `QStackedWidget` of pages. `switch_page(index)` maps 0 → main, 1 → tools, 2 → stock material, 10 → help. The stock material and help pages are placeholders.
 - `Frontend/mainPage.py` builds the UI. `Frontend/mainPageHandler.py` owns the state (`active_program`, `active_cycle`, `active_cycle_index`) and the list operations (add/move/duplicate/delete/shift/rotate). `CyclesListWidget` calls the handler directly and emits signals that make `MainPage.load_all()` rebuild everything.
 - Visualization: `VisualizationView` wraps an XY or XZ scene. `update_visu()` clears the scene and calls `paint_xy`/`paint_xz` on cycles `0..active_cycle_index`, with the active one highlighted. The XY and XZ views share zoom and horizontal scroll through signals.
 - Scene Y is flipped: cycles paint with `y = -Y` (and `-Z` in XZ). In `calc_start_end`, `perp` is the left normal in machine coordinates, which matches the macros' `v10e` side where the stock lies.
-- Tool radius in the visualization is the constant `TOOL_RADIUS` (2.5) in `Backend/cyclehelper.py`. There's no tool model on the Python side.
+- Tool radius in the visualization is the constant `TOOL_RADIUS` (2.5) in `Backend/cyclehelper.py`. Programs don't reference tools yet.
+- Tool library: `Backend/tool.py` (`Tool.fields` maps each value to its `Tool` macro parameter, in input order; `speed_and_feed()` mirrors the macro's RPM/feed math) and `Backend/toolLibrary.py` (`Tools/tools.json`, unique numbers, every page action saves). `export_gcode` writes `Tool ...` lines plus `# T<n>: name` comments; `read_tools_file` reads that format back, or the machine's `save_variables` file (`tool_table` with `radius` instead of diameter, values are Python literals). `Frontend/toolsPage.py` is the UI. A change to the `Tool` macro parameters needs a matching change in `Tool.fields`.
 
 ## Klipper macro architecture (`Macros/`)
 

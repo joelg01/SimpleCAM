@@ -117,7 +117,9 @@ class MainPage(QWidget):
         save_program_box.addWidget(self.create_program_button)
         bottom_bar.addWidget(save_program_widget)
 
-        bottom_bar.addWidget(PushButton("Define Tools"))
+        tools_button = PushButton("Define Tools")
+        tools_button.clicked.connect(lambda: switch_page(1))
+        bottom_bar.addWidget(tools_button)
         help_button = PushButton("Help")
         help_button.clicked.connect(lambda: switch_page(10))
         bottom_bar.addWidget(help_button)

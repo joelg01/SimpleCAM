@@ -1,0 +1,287 @@
+import os
+
+from PySide6.QtCore import Qt, QPoint
+from PySide6.QtGui import QCursor
+from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QMenu, \
+    QMessageBox, QFileDialog
+
+from Backend.tool import Tool
+from Backend.toolLibrary import ToolLibrary
+from Frontend.CustomElements.hintBar import HintBar
+from Frontend.CustomElements.pushButton import PushButton
+from Frontend.CustomElements.userLabels import UserBigLabel
+from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget
+from Frontend.CustomElements.valueDialog import ValueDialog
+from Frontend.colors import Colors
+
+
+class ToolsPage(QWidget):
+    def __init__(self, switch_page):
+        super().__init__()
+        self.setStyleSheet(f"background-color: {Colors.background_page};")
+        self.library = ToolLibrary()
+        self.active_tool = None
+        self.hint_key = None # parameter whose hint is shown, None for the tool summary
+
+        ################################################################################################################
+        ############################### Top Bar
+        ################################################################################################################
+        # hint bar: explains the selected tool or parameter
+        top_bar_widget = HintBar()
+        self.hint_label = top_bar_widget
+
+        ################################################################################################################
+        ############################### Middle (main part)
+        ################################################################################################################
+        # Tools Box
+        tools_widget = UserInteractWidget()
+        tools_widget.setFixedWidth(200)
+        tools_box = QVBoxLayout(tools_widget)
+        tools_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
+        tools_box.addWidget(UserBigLabel("Tools"))
+        self.tools_list = QListWidget()
+        self.tools_list.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.tools_list.setStyleSheet(f"""
+            QListWidget {{ outline: 0; }}
+            QListWidget::item {{ padding: 4px; }}
+            QListWidget::item:hover {{ background-color: {Colors.background_light}; }}
+            QListWidget::item:selected {{ background-color: {Colors.background_label}; color: white; }}
+        """)
+        tools_box.addWidget(self.tools_list)
+
+        # Parameters Box
+        param_widget = UserNoInteractWidget()
+        param_widget.setFixedWidth(320)
+        param_box = QVBoxLayout(param_widget)
+        param_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
+        self.param_label = UserBigLabel("Tool Data")
+        param_box.addWidget(self.param_label)
+        self.param_list = QListWidget()
+        param_box.addWidget(self.param_list)
+
+        # Main middle Box
+        middle_widget = QWidget()
+        middle_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
+        middle = QHBoxLayout(middle_widget)
+        middle.addWidget(tools_widget)
+        middle.addWidget(param_widget)
+        middle.addStretch()
+
+        ################################################################################################################
+        ############################### Bottom bar
+        ################################################################################################################
+        bottom_bar_widget = QWidget()
+        bottom_bar_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
+        bottom_bar_widget.setFixedHeight(110)
+        bottom_bar = QHBoxLayout(bottom_bar_widget)
+
+        self.new_tool_button = PushButton("New Tool")
+        bottom_bar.addWidget(self.new_tool_button)
+        self.modify_tool_button = PushButton("Modify Tool")
+        bottom_bar.addWidget(self.modify_tool_button)
+        self.export_button = PushButton("Export to Machine")
+        bottom_bar.addWidget(self.export_button)
+        self.import_button = PushButton("Import from Machine")
+        bottom_bar.addWidget(self.import_button)
+        return_button = PushButton("Return")
+        return_button.clicked.connect(lambda: switch_page(0))
+        bottom_bar.addWidget(return_button)
+        help_button = PushButton("Help")
+        help_button.clicked.connect(lambda: switch_page(10))
+        bottom_bar.addWidget(help_button)
+
+        ################################################################################################################
+        ############################### Combine into a main vertical layout
+        ################################################################################################################
+        main_layout = QVBoxLayout()
+        main_layout.addWidget(top_bar_widget)
+        main_layout.addWidget(middle_widget)
+        main_layout.addWidget(bottom_bar_widget)
+        self.setLayout(main_layout)
+
+        # Connect Buttons
+        self.tools_list.itemClicked.connect(lambda: self.tool_selected(self.tools_list.currentRow()))
+        self.tools_list.customContextMenuRequested.connect(self.show_context_menu)
+        self.new_tool_button.clicked.connect(self.new_tool_clicked)
+        self.modify_tool_button.clicked.connect(lambda: self.show_modify_menu(QCursor.pos()))
+        self.export_button.clicked.connect(self.export_clicked)
+        self.import_button.clicked.connect(self.import_clicked)
+
+        # Load Page
+        self.load_all()
+
+    ################################################################################################################
+    ############################### Actions
+    ################################################################################################################
+
+    def load_all(self, tool = None):
+        # rebuilds the list, selects tool (or the first one)
+        self.tools_list.clear()
+        for t in self.library.tools:
+            self.tools_list.addItem(t.label())
+        if tool is None and self.library.tools:
+            tool = self.library.tools[0]
+        self.active_tool = tool
+        if tool is None:
+            self.param_list.clear()
+            self.param_label.setText("Tool Data")
+            self.show_hint("No tools yet. Create one with \"New Tool\". The tools are stored separately from the "
+                           "programs, so every program uses the same tools.")
+            return
+        self.tools_list.setCurrentRow(self.library.tools.index(tool))
+        self.update_params_list()
+
+    def tool_selected(self, row):
+        if 0 <= row < len(self.library.tools):
+            self.load_all(self.library.tools[row])
+
+    def update_params_list(self):
+        tool = self.active_tool
+        self.param_list.clear()
+        self.param_label.setText(f"Tool {tool.number}")
+        self.add_param_row("name", "Name", tool.name)
+        for key, field in Tool.fields.items():
+            self.add_param_row(key, field[1], tool.values[key])
+        self.show_tool_summary()
+
+    def add_param_row(self, key, label, value):
+        item = QListWidgetItem(self.param_list)
+        widget = ParameterItemWidget(label, value if key == "name" else float(value))
+        item.setSizeHint(widget.sizeHint())  # make sure the row fits
+        self.param_list.setItemWidget(item, widget)
+        widget.input.textChanged.connect(lambda value, k=key: self.parameter_changed(k, value))
+        widget.input.focused.connect(lambda k=key: self.show_parameter_hint(k))
+
+    def parameter_changed(self, key, value):
+        tool = self.active_tool
+        if key == "name":
+            tool.name = value
+        else:
+            try:
+                value = float(value)
+            except ValueError:
+                return # incomplete input like "" or "-", keep the last value
+            tool.set_value(key, value)
+        self.library.save()
+        self.tools_list.item(self.library.tools.index(tool)).setText(tool.label())
+        if self.hint_key is not None:
+            self.show_parameter_hint(self.hint_key) # the calculated values change with the parameters
+
+    def show_hint(self, text):
+        self.hint_key = None
+        self.hint_label.setText(text)
+
+    def show_parameter_hint(self, key):
+        self.hint_label.setText(Tool.hints[key] + "\n" + self.calculated_values())
+        self.hint_key = key
+
+    def show_tool_summary(self):
+        self.show_hint(f"Tool {self.active_tool.number}: click into a value for an explanation.\n"
+                       + self.calculated_values())
+
+    def calculated_values(self):
+        rpm, feed, feed_finish = self.active_tool.speed_and_feed()
+        return f"Calculated by the machine: RPM {rpm}, feed {feed} mm/min, finishing feed {feed_finish} mm/min."
+
+    def new_tool_clicked(self):
+        tool = self.library.add_tool()
+        self.library.save()
+        self.load_all(tool)
+
+    def show_context_menu(self, pos: QPoint):
+        row = self.tools_list.row(self.tools_list.itemAt(pos))
+        if row < 0:
+            return
+        self.tool_selected(row)
+        self.show_modify_menu(self.tools_list.mapToGlobal(pos))
+
+    def show_modify_menu(self, pos):
+        if self.active_tool is None:
+            return
+        menu = QMenu()
+        action_number = menu.addAction("Change Number")
+        action_duplicate = menu.addAction("Duplicate")
+        action_delete = menu.addAction("Delete")
+        action = menu.exec(pos)
+        if action == action_number:
+            self.change_number()
+        if action == action_duplicate:
+            tool = self.library.duplicate_tool(self.active_tool)
+            self.library.save()
+            self.load_all(tool)
+        if action == action_delete:
+            self.delete_tool()
+
+    def change_number(self):
+        tool = self.active_tool
+        widget = ParameterItemWidget("New Tool Number", float(tool.number))
+        dialog = ValueDialog([widget]) # keep a reference, the input is deleted with the dialog
+        if not dialog.exec_at_cursor():
+            return
+        number = int(widget.input.value(tool.number))
+        if number < 1 or number == tool.number:
+            return
+        other = self.library.get(number)
+        if other is not None:
+            answer = QMessageBox.question(self, "Change Number",
+                                          f"Tool {number} already exists. Swap the numbers of the two tools?")
+            if answer != QMessageBox.Yes:
+                return
+        self.library.change_number(tool, number)
+        self.library.save()
+        self.load_all(tool)
+
+    def delete_tool(self):
+        tool = self.active_tool
+        answer = QMessageBox.question(self, "Delete Tool", f"Delete {tool.label()}?")
+        if answer != QMessageBox.Yes:
+            return
+        self.library.delete_tool(tool)
+        self.library.save()
+        self.load_all()
+
+    def export_clicked(self):
+        if not self.library.tools:
+            QMessageBox.information(self, "Export to Machine", "There are no tools to export.")
+            return
+        gcodes_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../Gcodes"))
+        file_name, _ = QFileDialog.getSaveFileName(
+            self,
+            "Export Tools as G-Code",
+            os.path.join(gcodes_dir, "tools.gcode"),
+            "G-Code Files (*.gcode);;All Files (*)"
+        )
+        if not file_name:
+            return # dialog cancelled
+        self.library.export_gcode(file_name)
+        self.show_hint(f"Exported {len(self.library.tools)} tools to {os.path.basename(file_name)}. Upload it to the "
+                       "machine and run it like a program, it stores the tools in the tool table. M6 T<n> selects one.")
+
+    def import_clicked(self):
+        file_name, _ = QFileDialog.getOpenFileName(
+            self,
+            "Import Tools (variables.cfg of the machine or a tools .gcode)",
+            os.path.abspath(os.path.join(os.path.dirname(__file__), "..")),
+            "Tool Files (*.cfg *.gcode);;All Files (*)"
+        )
+        if not file_name:
+            return # dialog cancelled
+        try:
+            tools = ToolLibrary.read_tools_file(file_name)
+        except Exception as e:
+            QMessageBox.critical(self, "Import Tools", f"Failed to read the tools:\n{e}")
+            return
+        numbers = ", ".join(f"T{tool.number}" for tool in tools)
+        replaced = [tool for tool in tools if self.library.get(tool.number) is not None]
+        text = f"Import {len(tools)} tools ({numbers})?"
+        if replaced:
+            text += ("\n\nThese tools already exist and get replaced (their names are kept): "
+                     + ", ".join(f"T{tool.number}" for tool in replaced))
+        text += "\nAll other tools of the CAM stay unchanged."
+        if QMessageBox.question(self, "Import Tools", text) != QMessageBox.Yes:
+            return
+        for tool in tools:
+            self.library.set_tool(tool)
+        self.library.save()
+        self.load_all(self.library.get(tools[0].number))
+        self.show_hint(f"Imported {len(tools)} tools from {os.path.basename(file_name)}.")
