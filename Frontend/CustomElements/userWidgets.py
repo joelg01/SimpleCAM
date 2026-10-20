@@ -1,6 +1,6 @@
 from PySide6.QtCore import QLocale, Signal
 from PySide6.QtGui import QDoubleValidator
-from PySide6.QtWidgets import QWidget, QLineEdit, QHBoxLayout, QCheckBox
+from PySide6.QtWidgets import QWidget, QLineEdit, QHBoxLayout, QCheckBox, QComboBox
 
 from Frontend.CustomElements.userLabels import UserSmallLabel
 from Frontend.colors import Colors
@@ -68,6 +68,37 @@ class ParameterItemWidget(QWidget):
         layout.addWidget(self.input)
         layout.setContentsMargins(0, 0, 0, 0)
         #layout.setSpacing(0)
+
+class UserComboBox(QComboBox):
+    focused = Signal() # emitted when the input gets the keyboard focus, e.g. to show a hint
+
+    def __init__(self):
+        super().__init__()
+        self.setStyleSheet(f"background-color: {Colors.background_button};")
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self.focused.emit()
+
+
+class ParameterToolWidget(QWidget):
+    """Parameter row with a tool number: only the tools of the tool library can be selected."""
+    def __init__(self, label_text, library, number, parent=None):
+        super().__init__(parent)
+        self.label = UserSmallLabel(label_text)
+        self.input = UserComboBox()
+        self.input.setFixedHeight(20)
+        for tool in library.tools:
+            self.input.addItem(tool.label(), tool.number)
+        if library.get(number) is None:
+            # e.g. a loaded program with a deleted tool, show it instead of silently changing the program
+            self.input.addItem(f"T{number}: not in the tool library", number)
+        self.input.setCurrentIndex(self.input.findData(number))
+        layout = QHBoxLayout(self)
+        layout.addWidget(self.label)
+        layout.addWidget(self.input)
+        layout.setContentsMargins(0, 0, 0, 0)
+
 
 class ParameterCheckboxWidget(QWidget):
     def __init__(self, label_text, parent=None):

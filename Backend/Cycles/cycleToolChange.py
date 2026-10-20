@@ -1,0 +1,49 @@
+from Backend.cycle import Cycle
+
+
+class CycleToolChange(Cycle):
+    """
+    Tool change with the Klipper macro M6 (Macros/CNC_Mill/Tool.cfg). It selects a tool of the
+    tool table on the machine and applies its length offset. Not visualized, shifted or rotated.
+    """
+    name = "Tool Change"
+    code = "M6"
+    _default_params = {
+        "T": ["Tool", 1]
+    }
+    tool_params = ["T"]
+    description = ('Selects a tool with M6 T<n>: the following cycles use its diameter and cutting data, and its length '
+                   'is applied as Z offset. The tool has to be loaded on the machine, export the tools on the tools page '
+                   'and run that file once.')
+    _hints = {
+        'T': 'Tool: one of the tools on the tools page ("Define Tools"). M6 only switches the tool data and length '
+             'offset, the machine doesn\'t stop for changing the tool in the spindle.',
+    }
+
+    def __init__(self, gcode = ""):
+        super().__init__(gcode)
+        self.update_name()
+
+    def create_gcode(self):
+        # classic G-code form, Klipper would read "M6 T=1" as T = "=1"
+        return f"M6 T{self.tool_number()}"
+
+    def read_gcode(self, gcode):
+        for part in gcode.split()[1:]:
+            if part.upper().startswith("T"):
+                try:
+                    self.params["T"][1] = int(float(part[1:].lstrip("=")))
+                except ValueError:
+                    pass # keep the default for a broken value
+        self.update_name()
+
+    def update_parameter(self, key, value):
+        super().update_parameter(key, value)
+        self.update_name()
+
+    def tool_number(self):
+        return int(self.params["T"][1])
+
+    def update_name(self):
+        # show the tool in the program list, e.g. "Tool Change: T1"
+        self.name = f"{CycleToolChange.name}: T{self.tool_number()}"

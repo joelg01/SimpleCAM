@@ -14,6 +14,8 @@ class Cycle:
     # shown in the hint bar: description when the cycle is selected, _hints[key] when a parameter input is selected
     description = ""
     _hints = {}
+    # parameters that hold a tool number, the main page offers only tools of the tool library for them
+    tool_params = []
 
     SAFE_DISTANCE_Z = 5 # save_distance_z in the macros
 

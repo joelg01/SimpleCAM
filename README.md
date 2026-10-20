@@ -42,7 +42,8 @@ python -m venv .venv
 | Drill Hole | `Drill_Hole` | A pecked hole at one position |
 | Circular Stem | `Mill_Circular_Stem` | Mills around a round stem so it remains standing |
 | Hexagonal Pocket | `Mill_Hexagonal_Pocket` | A hex pocket (size across flats), flats parallel to X |
-| Custom Gcode | (any) | One line of free G-code, e.g. `M6 T1` |
+| Tool Change | `M6` | Selects a tool of the tools page (`M6 T<n>`), the following cycles use its data. Only switches the tool data and length offset, the machine doesn't stop for a manual change |
+| Custom Gcode | (any) | One line of free G-code, e.g. `G4 P1000` |
 
 Coordinates: `Z` is the floor of the cut and `STOCK_Z` is the material above it. With the workpiece zero on top of the stock, `Z` is usually negative.
 

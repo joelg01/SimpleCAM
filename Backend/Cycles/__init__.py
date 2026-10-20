@@ -1,6 +1,7 @@
 # Importing this package registers every cycle class for Cycle.__subclasses__()
 # (the "Add Cycle" menu and Program.load()). The import order is the menu order.
 # A new cycle only has to be added here.
+from Backend.Cycles.cycleToolChange import CycleToolChange
 from Backend.Cycles.cycleMillLine import CycleMillLine
 from Backend.Cycles.cycleMillOpenRectPocket import CycleMillOpenRectPocket
 from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket

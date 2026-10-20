@@ -16,10 +16,10 @@ from Frontend.colors import Colors
 
 
 class ToolsPage(QWidget):
-    def __init__(self, switch_page):
+    def __init__(self, switch_page, library):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
-        self.library = ToolLibrary()
+        self.library = library # shared with the main page
         self.active_tool = None
         self.hint_key = None # parameter whose hint is shown, None for the tool summary
 

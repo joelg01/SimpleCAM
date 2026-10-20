@@ -2,7 +2,7 @@ import os
 
 from PySide6.QtGui import QCursor, Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, \
-    QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel
+    QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox
 
 from Backend.cycle import Cycle
 import Backend.Cycles # registers all cycle classes
@@ -11,7 +11,8 @@ from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 from Frontend.CustomElements.hintBar import HintBar
 
-from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget
+from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget, \
+    ParameterToolWidget
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
 from Frontend.CustomElements.visualizationView import VisualizationView
@@ -21,10 +22,11 @@ from Frontend.CustomElements.userLabels import UserBigLabel
 
 
 class MainPage(QWidget):
-    def __init__(self, switch_page):
+    def __init__(self, switch_page, library):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
         self.handler = MainPageHandler()
+        self.library = library # shared with the tools page
 
 
         ################################################################################################################
@@ -186,14 +188,21 @@ class MainPage(QWidget):
         selected_action = menu.exec(QCursor.pos())
         if selected_action:
             subclass = action_map[selected_action]
+            if subclass.tool_params and not self.library.tools:
+                QMessageBox.information(self, subclass.name, "There are no tools yet. "
+                                        "Define a tool first with \"Define Tools\".")
+                return
             self.handler.add_cycle(subclass)
+            for key in subclass.tool_params:
+                # only existing tools: start with the first tool if the default number doesn't exist
+                if self.library.get(int(self.handler.active_cycle.params[key][1])) is None:
+                    self.handler.update_parameter(key, self.library.tools[0].number)
             self.load_all(self.handler.active_cycle_index)
 
     def add_other_clicked(self):
         menu = QMenu()
         # placeholders, not implemented yet
         menu.addAction("Stock Material").setEnabled(False)
-        menu.addAction("Tool Selection").setEnabled(False)
         menu.exec(QCursor.pos())
 
     def modify_program_clicked(self):
@@ -257,13 +266,19 @@ class MainPage(QWidget):
         para = cycle.params
         for key in para.keys():
             item = QListWidgetItem(self.param_list)
-            widget = ParameterItemWidget(para[key][0], para[key][1])
+            if key in cycle.tool_params:
+                widget = ParameterToolWidget(para[key][0], self.library, int(para[key][1]))
+                widget.input.currentIndexChanged.connect(
+                    lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
+                )
+            else:
+                widget = ParameterItemWidget(para[key][0], para[key][1])
+                widget.input.textChanged.connect(
+                    lambda value, k=key: self.parameter_changed(k, value)
+                )
             item.setSizeHint(widget.sizeHint())  # make sure the row fits
             self.param_list.addItem(item)
             self.param_list.setItemWidget(item, widget)
-            widget.input.textChanged.connect(
-                lambda value, k=key: self.parameter_changed(k, value)
-            )
             widget.input.focused.connect(lambda k=key: self.show_parameter_hint(k))
 
     def parameter_changed(self, key, value):
@@ -273,6 +288,10 @@ class MainPage(QWidget):
             except ValueError:
                 return # incomplete input like "" or "-", keep the last value
         self.handler.update_parameter(key, value)
+        # some cycles show a parameter in their name, e.g. "Tool Change: T2"
+        number = self.handler.active_cycle_index + 1
+        self.cycles_list.item(self.handler.active_cycle_index).setText(f"{number}: {self.handler.active_cycle.name}")
+        self.param_label.setText(f"{number}: {self.handler.active_cycle.name}")
         self.xy_visualization.update_visu(self.handler)
         self.xz_visualization.update_visu(self.handler)
         if self.hint_key is not None:

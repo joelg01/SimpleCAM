@@ -5,6 +5,7 @@ from Frontend.colors import Colors
 from Frontend.mainPage import MainPage
 from Frontend.stockMaterialPage import StockMaterialPage
 from Frontend.toolsPage import ToolsPage
+from Backend.toolLibrary import ToolLibrary
 
 
 class MainWindow(QMainWindow):
@@ -19,8 +20,9 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.stack)
 
         # Create pages
-        self.main_page = MainPage(self.switch_page)
-        self.tools_page = ToolsPage(self.switch_page)
+        self.library = ToolLibrary() # one tool library for all pages
+        self.main_page = MainPage(self.switch_page, self.library)
+        self.tools_page = ToolsPage(self.switch_page, self.library)
         self.stock_material_page = StockMaterialPage(self.switch_page)
         self.about_page = HelpPage(self.switch_page)
 
@@ -36,6 +38,9 @@ class MainWindow(QMainWindow):
     def switch_page(self, index):
         match index:
             case 0:
+                # tools may have changed on the tools page, rebuild the tool selections
+                index = self.main_page.handler.active_cycle_index
+                self.main_page.load_all(index if index >= 0 else 9999)
                 self.stack.setCurrentWidget(self.main_page)
             case 1:
                 self.stack.setCurrentWidget(self.tools_page)
