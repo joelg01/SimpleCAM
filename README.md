@@ -59,7 +59,7 @@ M6 T1
 Set_Workpiece_Coordinates X=0 Y=0 Z=0
 ```
 
-`Tool` stores a tool in the tool table (it doesn't select it), `M6 T<n>` selects it and applies its length offset, and `List_Tools` prints the table. `Save_Current_Coord_Sys DAT=n` and `Load_Saved_Coord_Sys DAT=n` save and restore a workpiece zero.
+`Tool` stores a tool in the tool table (it doesn't select it), `Edit_Tool TOOL_NUMBER=n LENGTH=...` changes single values of an existing tool and keeps the rest, `M6 T<n>` selects it and applies its length offset, and `List_Tools` prints the table. `Save_Current_Coord_Sys DAT=n` and `Load_Saved_Coord_Sys DAT=n` save and restore a workpiece zero.
 
 If a cycle gets invalid parameters (for example a pocket deeper than the cutter length), Klipper stops the program with an error before that cycle moves.
 
