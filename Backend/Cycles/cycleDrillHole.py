@@ -34,7 +34,7 @@ class CycleDrillHole(Cycle):
         circle.setPos(x, y)
 
         # cross at the hole center
-        d = 1.5 * tool_radius
+        d = 0.4 * tool_radius # inside the circle
         scene.addLine(x - d, y, x + d, y, pen)
         scene.addLine(x, y - d, x, y + d, pen)
 
