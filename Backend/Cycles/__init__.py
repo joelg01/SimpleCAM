@@ -4,6 +4,7 @@
 from Backend.Cycles.cycleToolChange import CycleToolChange
 from Backend.Cycles.cycleMillLine import CycleMillLine
 from Backend.Cycles.cycleMillOpenRectPocket import CycleMillOpenRectPocket
+from Backend.Cycles.cycleMillRectPocket import CycleMillRectPocket
 from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
 from Backend.Cycles.cycleMillSlot import CycleMillSlot
 from Backend.Cycles.cycleDrillHole import CycleDrillHole

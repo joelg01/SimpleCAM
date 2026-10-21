@@ -37,6 +37,7 @@ python -m venv .venv
 |---|---|---|
 | Mill Line | `Mill_Line` | Faces material along a line, with the stock on the left side of the start → end direction |
 | Open Rect Pocket | `Mill_Open_Rect_Pocket` | A pocket open on one side, with corner radius |
+| Rect Pocket | `Mill_Rect_Pocket` | A closed rectangular pocket with corner radius and a helix entry |
 | Circular Pocket | `Mill_Circular_Pocket` | A round pocket with a helix entry |
 | Mill Slot | `Mill_Slot` | A slot as wide as the tool, from start to end |
 | Drill Hole | `Drill_Hole` | A pecked hole at one position |
