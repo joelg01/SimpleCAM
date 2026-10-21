@@ -20,6 +20,9 @@ class CycleDrillHole(Cycle):
         'Y': 'Position of the hole center.',
     }
 
+    def errors(self, tool):
+        return self.stock_z_errors(tool)
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X"][1]
         y = -self.params["Y"][1]

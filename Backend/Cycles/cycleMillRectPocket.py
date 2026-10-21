@@ -36,6 +36,27 @@ class CycleMillRectPocket(Cycle):
                        '(helix radius = tool radius × ratio). The shorter side must be at least 2 × (helix radius + tool radius) + 0.2.',
     }
 
+    def errors(self, tool):
+        errors = []
+        r_corner = self.value("CORNER_RADIUS")
+        if tool is not None:
+            r_tool = tool.values["diameter"] / 2
+            if r_corner - r_tool < 1:
+                errors.append(f"Corner Radius ({r_corner:g}) must be at least 1 larger than the tool radius ({r_tool:g}).")
+        errors += self.stock_z_errors(tool)
+        length = np.hypot(self.value("X_END") - self.value("X_START"), self.value("Y_END") - self.value("Y_START"))
+        width = self.value("WIDTH")
+        if length < 2 * r_corner or width < 2 * r_corner:
+            errors.append(f"Start → End ({length:g}) and Width ({width:g}) must be at least 2 × Corner Radius ({2 * r_corner:g}).")
+        if tool is not None:
+            # the helix at the center has to fit into the shorter side
+            r_tool = tool.values["diameter"] / 2
+            r_helix = round(r_tool * self.value("HELIX_RATIO"), 2)
+            if min(length, width) / 2 - r_tool - r_helix < 0.1:
+                errors.append(f"The helix (radius {r_helix:g}) doesn't fit, the shorter side must be at least "
+                              f"{2 * (r_helix + r_tool) + 0.2:g} long.")
+        return errors
+
     def contour(self):
         # outline in scene coordinates (Y flipped), corners rounded with CORNER_RADIUS
         p1 = np.array([self.params["X_START"][1], self.params["Y_START"][1]], dtype=float)

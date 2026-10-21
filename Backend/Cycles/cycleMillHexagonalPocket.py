@@ -29,6 +29,15 @@ class CycleMillHexagonalPocket(Cycle):
 
     # the macro mills the hexagon with flats at top and bottom (Y) and corners on the X axis
 
+    def errors(self, tool):
+        errors = self.stock_z_errors(tool)
+        if tool is not None:
+            r_tool = tool.values["diameter"] / 2
+            if self.value("WIDTH") / 2 - r_tool < 0.1:
+                errors.append(f"Hex Size / 2 ({self.value('WIDTH') / 2:g}) must be at least 0.1 larger than "
+                              f"the tool radius ({r_tool:g}).")
+        return errors
+
     def tool_path_corner(self, tool_radius):
         # the tool center follows a hexagon with its flats one tool radius inside, distance center to its corner
         r_path = max(0, self.params["WIDTH"][1] / 2 - tool_radius)

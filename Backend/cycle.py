@@ -77,6 +77,25 @@ class Cycle:
     def update_parameter(self, key, value):
         self.params[key][1] = value
 
+    def value(self, key):
+        return float(self.params[key][1])
+
+    def errors(self, tool):
+        # checks of the macro that abort the program on the machine (action_raise_error), as texts
+        # tool: the active tool of the tool library, None if unknown (then the checks that need it are skipped)
+        return []
+
+    def stock_z_errors(self, tool, minimum = True):
+        # STOCK_Z checks most macros share: deeper than the cutter length, and (minimum) at least 0.1
+        errors = []
+        stock_z = self.value("STOCK_Z")
+        if tool is not None and stock_z > tool.values["cutter_length"]:
+            errors.append(f"Stock in Z ({stock_z:g}) is deeper than the cutter length of T{tool.number} "
+                          f"({tool.values['cutter_length']:g}).")
+        if minimum and stock_z < 0.1:
+            errors.append(f"Stock in Z ({stock_z:g}) must be at least 0.1.")
+        return errors
+
     def tool_after(self, tool_number):
         # active tool for this and the following cycles, only a tool change changes it
         return tool_number

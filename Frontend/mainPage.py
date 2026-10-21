@@ -43,7 +43,7 @@ class MainPage(QWidget):
         # Cycles Box
         cycles_widget = UserInteractWidget()
         cycles_widget.setFixedWidth(150)
-        self.cycles_list = CyclesListWidget(handler=self.handler)
+        self.cycles_list = CyclesListWidget(handler=self.handler, library=self.library)
         cycles_box = QVBoxLayout(cycles_widget)
         cycles_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         self.program_label = UserBigLabel("Program")
@@ -266,7 +266,7 @@ class MainPage(QWidget):
         self.param_list.clear()
         number = self.handler.active_cycle_index + 1
         self.param_label.setText(str(number) + ": " + cycle.name)
-        self.show_hint(cycle.name + ": " + cycle.description)
+        self.show_cycle_hint()
         para = cycle.params
         for key in para.keys():
             item = QListWidgetItem(self.param_list)
@@ -296,14 +296,26 @@ class MainPage(QWidget):
         number = self.handler.active_cycle_index + 1
         self.cycles_list.item(self.handler.active_cycle_index).setText(f"{number}: {self.handler.active_cycle.name}")
         self.param_label.setText(f"{number}: {self.handler.active_cycle.name}")
+        self.cycles_list.mark_errors() # a tool change also changes the errors of the following cycles
         self.xy_visualization.update_visu(self.handler, self.library)
         self.xz_visualization.update_visu(self.handler, self.library)
         if self.hint_key is not None:
             self.show_parameter_hint(self.hint_key) # hints can contain values calculated from the parameters
+        else:
+            self.show_cycle_hint()
 
     def show_hint(self, text):
         self.hint_key = None
         self.hint_label.setText(text)
+
+    def show_cycle_hint(self):
+        # description of the selected cycle, its errors first
+        cycle = self.handler.active_cycle
+        errors = self.handler.active_program.errors(self.handler.active_cycle_index, self.library)
+        text = cycle.name + ": " + cycle.description
+        if errors:
+            text = "Error: " + " ".join(errors) + "\n" + text
+        self.show_hint(text)
 
     def show_parameter_hint(self, key):
         cycle = self.handler.active_cycle

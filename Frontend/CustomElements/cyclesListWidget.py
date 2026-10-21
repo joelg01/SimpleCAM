@@ -1,4 +1,5 @@
 from PySide6.QtCore import Qt, QPoint, Signal
+from PySide6.QtGui import QColor, QBrush
 from PySide6.QtWidgets import QMenu, QListWidget, QAbstractItemView
 
 from Frontend.colors import Colors
@@ -9,8 +10,9 @@ class CyclesListWidget(QListWidget):
     cycle_shifted = Signal()
     cycle_dropped = Signal(int) # new index of the dragged cycle
 
-    def __init__(self, handler):
+    def __init__(self, handler, library):
         super().__init__()
+        self.library = library # for the active tool of each cycle in the error check
         # Enable custom context menu
         self.setContextMenuPolicy(Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(self.show_context_menu)
@@ -100,4 +102,14 @@ class CyclesListWidget(QListWidget):
             name = active_program.program_array[i].name
             text = str(i + 1) + ": " + name
             self.addItem(text)
+        self.mark_errors()
+
+    def mark_errors(self):
+        # cycles the machine would refuse get a red background, the tooltip lists the errors
+        program = self.handler.get_active_program()
+        for i in range(self.count()):
+            errors = program.errors(i, self.library)
+            item = self.item(i)
+            item.setBackground(QColor(Colors.error) if errors else QBrush())
+            item.setToolTip("\n".join(errors))
 

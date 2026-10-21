@@ -45,6 +45,12 @@ class CycleToolChange(Cycle):
     def tool_after(self, tool_number):
         return self.tool_number()
 
+    def errors(self, tool):
+        # tool is the one this cycle selects
+        if tool is None:
+            return [f"T{self.tool_number()} is not in the tool library, M6 stops if the machine doesn't have it."]
+        return []
+
     def tool_number(self):
         return int(self.params["T"][1])
 

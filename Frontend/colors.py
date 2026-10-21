@@ -6,3 +6,4 @@ class Colors:
     background_label = "#2399c4" # Blue
     background_button = "#62c7dd" # MIDDLE BLUE
     background_page = "#0b68a5" # Darker Blue
+    error = "#e33d3d" # Red, background of cycles the machine would refuse

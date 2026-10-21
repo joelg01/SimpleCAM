@@ -24,6 +24,12 @@ class CycleMillCircularStem(Cycle):
         'STOCK_XY': 'Stock in XY: width of the ring around the stem that gets removed, measured from the stem outwards.',
     }
 
+    def errors(self, tool):
+        errors = self.stock_z_errors(tool, minimum=False)
+        if self.value("STOCK_XY") < 0.1:
+            errors.append(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.")
+        return errors
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]

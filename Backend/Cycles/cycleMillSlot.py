@@ -24,6 +24,9 @@ class CycleMillSlot(Cycle):
         'Y_END': 'End of the slot (tool center).',
     }
 
+    def errors(self, tool):
+        return self.stock_z_errors(tool)
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
