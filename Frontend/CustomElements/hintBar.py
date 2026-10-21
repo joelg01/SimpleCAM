@@ -1,3 +1,5 @@
+import html
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QLabel
 
@@ -29,5 +31,12 @@ class HintBar(QWidget):
         margins = layout.contentsMargins()
         self.setFixedHeight(label_height + margins.top() + margins.bottom())
 
-    def setText(self, text):
-        self.label.setText(text)
+    def setText(self, text, error = ""):
+        # error: shown in red above the text
+        if not error:
+            self.label.setTextFormat(Qt.PlainText)
+            self.label.setText(text)
+            return
+        self.label.setTextFormat(Qt.RichText)
+        self.label.setText(f'<span style="color: {Colors.error};">{html.escape(error)}</span><br>'
+                           + html.escape(text).replace("\n", "<br>"))

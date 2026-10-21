@@ -1,8 +1,13 @@
 import copy
+from collections import namedtuple
 
 import numpy as np
 
 from Backend.cyclehelper import CycleHelper
+
+
+# an error of Cycle.errors(): its text, and the parameter key to change if there is one clear reason, else None
+CycleError = namedtuple("CycleError", ["text", "key"], defaults=[None])
 
 
 class Cycle:
@@ -81,7 +86,7 @@ class Cycle:
         return float(self.params[key][1])
 
     def errors(self, tool):
-        # checks of the macro that abort the program on the machine (action_raise_error), as texts
+        # checks of the macro that abort the program on the machine (action_raise_error), as CycleErrors
         # tool: the active tool of the tool library, None if unknown (then the checks that need it are skipped)
         return []
 
@@ -90,10 +95,10 @@ class Cycle:
         errors = []
         stock_z = self.value("STOCK_Z")
         if tool is not None and stock_z > tool.values["cutter_length"]:
-            errors.append(f"Stock in Z ({stock_z:g}) is deeper than the cutter length of T{tool.number} "
-                          f"({tool.values['cutter_length']:g}).")
+            errors.append(CycleError(f"Stock in Z ({stock_z:g}) is deeper than the cutter length of T{tool.number} "
+                                     f"({tool.values['cutter_length']:g}).", "STOCK_Z"))
         if minimum and stock_z < 0.1:
-            errors.append(f"Stock in Z ({stock_z:g}) must be at least 0.1.")
+            errors.append(CycleError(f"Stock in Z ({stock_z:g}) must be at least 0.1.", "STOCK_Z"))
         return errors
 
     def tool_after(self, tool_number):

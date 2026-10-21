@@ -3,7 +3,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QPen, QColor, QBrush, QPolygonF, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
-from Backend.cycle import Cycle
+from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillHexagonalPocket(Cycle):
@@ -34,8 +34,8 @@ class CycleMillHexagonalPocket(Cycle):
         if tool is not None:
             r_tool = tool.values["diameter"] / 2
             if self.value("WIDTH") / 2 - r_tool < 0.1:
-                errors.append(f"Hex Size / 2 ({self.value('WIDTH') / 2:g}) must be at least 0.1 larger than "
-                              f"the tool radius ({r_tool:g}).")
+                errors.append(CycleError(f"Hex Size / 2 ({self.value('WIDTH') / 2:g}) must be at least 0.1 larger than "
+                                         f"the tool radius ({r_tool:g}).", "WIDTH"))
         return errors
 
     def tool_path_corner(self, tool_radius):

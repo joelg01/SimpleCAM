@@ -2,7 +2,7 @@ import numpy as np
 from PySide6.QtGui import QPen, QColor, QBrush, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
-from Backend.cycle import Cycle
+from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillOpenRectPocket(Cycle):
@@ -35,13 +35,14 @@ class CycleMillOpenRectPocket(Cycle):
         if tool is not None:
             r_tool = tool.values["diameter"] / 2
             if r_corner - r_tool < 1:
-                errors.append(f"Corner Radius ({r_corner:g}) must be at least 1 larger than the tool radius ({r_tool:g}).")
+                errors.append(CycleError(f"Corner Radius ({r_corner:g}) must be at least 1 larger than the tool radius "
+                                         f"({r_tool:g}).", "CORNER_RADIUS"))
         errors += self.stock_z_errors(tool)
         if self.value("STOCK_XY") < 0.1:
-            errors.append(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.")
+            errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
         length = np.hypot(self.value("X_END") - self.value("X_START"), self.value("Y_END") - self.value("Y_START"))
         if length < 2 * r_corner:
-            errors.append(f"Start → End ({length:g}) must be at least 2 × Corner Radius ({2 * r_corner:g}) long.")
+            errors.append(CycleError(f"Start → End ({length:g}) must be at least 2 × Corner Radius ({2 * r_corner:g}) long."))
         return errors
 
     def paint_xy(self, scene, tool_radius, highlight = False):

@@ -111,5 +111,5 @@ class CyclesListWidget(QListWidget):
             errors = program.errors(i, self.library)
             item = self.item(i)
             item.setBackground(QColor(Colors.error) if errors else QBrush())
-            item.setToolTip("\n".join(errors))
+            item.setToolTip("\n".join(error.text for error in errors))
 

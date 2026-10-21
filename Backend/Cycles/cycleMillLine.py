@@ -1,7 +1,7 @@
 from PySide6.QtGui import QPen, QColor, QBrush, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
-from Backend.cycle import Cycle
+from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillLine(Cycle):
@@ -29,7 +29,7 @@ class CycleMillLine(Cycle):
     def errors(self, tool):
         errors = self.stock_z_errors(tool)
         if self.value("STOCK_XY") < 0.1:
-            errors.append(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.")
+            errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
         return errors
 
     def paint_xy(self, scene, tool_radius, highlight = False):

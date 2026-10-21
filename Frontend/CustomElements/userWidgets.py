@@ -51,7 +51,14 @@ class UserLineEdit(QLineEdit):
 
 
 
-class ParameterItemWidget(QWidget):
+class ParameterErrorMixin:
+    def set_error(self, error):
+        # red input for the parameter that causes an error of the cycle
+        color = Colors.error if error else Colors.background_button
+        self.input.setStyleSheet(f"background-color: {color};")
+
+
+class ParameterItemWidget(ParameterErrorMixin, QWidget):
     def __init__(self, label_text, value, parent=None):
         super().__init__(parent)
 
@@ -81,7 +88,7 @@ class UserComboBox(QComboBox):
         self.focused.emit()
 
 
-class ParameterToolWidget(QWidget):
+class ParameterToolWidget(ParameterErrorMixin, QWidget):
     """Parameter row with a tool number: only the tools of the tool library can be selected."""
     def __init__(self, label_text, library, number, parent=None):
         super().__init__(parent)

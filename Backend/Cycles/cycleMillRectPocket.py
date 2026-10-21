@@ -3,7 +3,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QPen, QColor, QBrush, QPolygonF, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
-from Backend.cycle import Cycle
+from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillRectPocket(Cycle):
@@ -42,19 +42,23 @@ class CycleMillRectPocket(Cycle):
         if tool is not None:
             r_tool = tool.values["diameter"] / 2
             if r_corner - r_tool < 1:
-                errors.append(f"Corner Radius ({r_corner:g}) must be at least 1 larger than the tool radius ({r_tool:g}).")
+                errors.append(CycleError(f"Corner Radius ({r_corner:g}) must be at least 1 larger than the tool radius "
+                                         f"({r_tool:g}).", "CORNER_RADIUS"))
         errors += self.stock_z_errors(tool)
         length = np.hypot(self.value("X_END") - self.value("X_START"), self.value("Y_END") - self.value("Y_START"))
         width = self.value("WIDTH")
         if length < 2 * r_corner or width < 2 * r_corner:
-            errors.append(f"Start → End ({length:g}) and Width ({width:g}) must be at least 2 × Corner Radius ({2 * r_corner:g}).")
+            # only the width too small is a clear reason, Start → End is two points
+            key = "WIDTH" if length >= 2 * r_corner else None
+            errors.append(CycleError(f"Start → End ({length:g}) and Width ({width:g}) must be at least 2 × Corner Radius "
+                                     f"({2 * r_corner:g}).", key))
         if tool is not None:
             # the helix at the center has to fit into the shorter side
             r_tool = tool.values["diameter"] / 2
             r_helix = round(r_tool * self.value("HELIX_RATIO"), 2)
             if min(length, width) / 2 - r_tool - r_helix < 0.1:
-                errors.append(f"The helix (radius {r_helix:g}) doesn't fit, the shorter side must be at least "
-                              f"{2 * (r_helix + r_tool) + 0.2:g} long.")
+                errors.append(CycleError(f"The helix (radius {r_helix:g}) doesn't fit, the shorter side must be at least "
+                                         f"{2 * (r_helix + r_tool) + 0.2:g} long."))
         return errors
 
     def contour(self):

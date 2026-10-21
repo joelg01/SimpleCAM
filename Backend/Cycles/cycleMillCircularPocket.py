@@ -1,7 +1,7 @@
 from PySide6.QtGui import QBrush, QColor, QPen, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
-from Backend.cycle import Cycle
+from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillCircularPocket(Cycle):
@@ -31,8 +31,9 @@ class CycleMillCircularPocket(Cycle):
             r_helix = round(r_tool * self.value("HELIX_RATIO"), 2)
             r_pocket = self.value("DIAMETER") / 2
             if r_pocket - r_helix - r_tool < 0.1:
-                errors.append(f"Diameter / 2 ({r_pocket:g}) must be at least 0.1 larger than helix radius + tool radius "
-                              f"({r_helix + r_tool:g}), the diameter at least {2 * (r_helix + r_tool) + 0.2:g}.")
+                errors.append(CycleError(f"Diameter / 2 ({r_pocket:g}) must be at least 0.1 larger than helix radius + "
+                                         f"tool radius ({r_helix + r_tool:g}), the diameter at least "
+                                         f"{2 * (r_helix + r_tool) + 0.2:g}.", "DIAMETER"))
         return errors
 
     def paint_xy(self, scene, tool_radius, highlight = False):

@@ -36,6 +36,7 @@ class MainPage(QWidget):
         top_bar_widget = HintBar()
         self.hint_label = top_bar_widget
         self.hint_key = None # parameter whose hint is shown, None for the cycle description
+        self.parameter_widgets = {} # key: parameter widget of the selected cycle
 
         ################################################################################################################
         ############################### Middle (main part)
@@ -266,7 +267,7 @@ class MainPage(QWidget):
         self.param_list.clear()
         number = self.handler.active_cycle_index + 1
         self.param_label.setText(str(number) + ": " + cycle.name)
-        self.show_cycle_hint()
+        self.parameter_widgets = {} # key: widget, to mark the parameters of errors
         para = cycle.params
         for key in para.keys():
             item = QListWidgetItem(self.param_list)
@@ -284,6 +285,8 @@ class MainPage(QWidget):
             self.param_list.addItem(item)
             self.param_list.setItemWidget(item, widget)
             widget.input.focused.connect(lambda k=key: self.show_parameter_hint(k))
+            self.parameter_widgets[key] = widget
+        self.show_cycle_hint()
 
     def parameter_changed(self, key, value):
         if not isinstance(self.handler.active_cycle.params[key][1], str):
@@ -304,24 +307,36 @@ class MainPage(QWidget):
         else:
             self.show_cycle_hint()
 
-    def show_hint(self, text):
+    def cycle_errors(self):
+        return self.handler.active_program.errors(self.handler.active_cycle_index, self.library)
+
+    def show_hint(self, text, error = ""):
         self.hint_key = None
-        self.hint_label.setText(text)
+        self.hint_label.setText(text, error)
 
     def show_cycle_hint(self):
-        # description of the selected cycle, its errors first
+        # description of the selected cycle, its errors in red above it
         cycle = self.handler.active_cycle
-        errors = self.handler.active_program.errors(self.handler.active_cycle_index, self.library)
-        text = cycle.name + ": " + cycle.description
-        if errors:
-            text = "Error: " + " ".join(errors) + "\n" + text
-        self.show_hint(text)
+        errors = self.cycle_errors()
+        error = ("Error: " + " ".join(error.text for error in errors)) if errors else ""
+        self.show_hint(cycle.name + ": " + cycle.description, error)
+        self.mark_error_parameters(errors)
+
+    def mark_error_parameters(self, errors):
+        # red input for each parameter that is the clear reason of an error
+        keys = {error.key for error in errors}
+        for key, widget in self.parameter_widgets.items():
+            widget.set_error(key in keys)
 
     def show_parameter_hint(self, key):
+        # hint of the parameter, the errors it is the reason of in red above it
         cycle = self.handler.active_cycle
         text = cycle.hint(key) or cycle.params[key][0]
-        self.hint_label.setText(text)
+        errors = self.cycle_errors()
+        error = " ".join(error.text for error in errors if error.key == key)
+        self.hint_label.setText(text, ("Error: " + error) if error else "")
         self.hint_key = key
+        self.mark_error_parameters(errors)
 
     def cycle_moved(self):
         self.handler.update_active_cycle_index()
