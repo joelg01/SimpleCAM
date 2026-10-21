@@ -1,3 +1,4 @@
+import numpy as np
 from PySide6.QtCore import QPointF
 from PySide6.QtGui import QPen, QColor, QBrush, QPolygonF, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
@@ -26,25 +27,28 @@ class CycleMillHexagonalPocket(Cycle):
         'HELIX_RATIO': 'Helix Ratio of the circular pocket that clears the center: helix radius = tool radius × ratio.',
     }
 
-    def corner_radius(self):
-        # the macro mills the hexagon with flats at top and bottom (Y) and corners on the X axis
-        return self.params["WIDTH"][1] / 2 / 0.866025
+    # the macro mills the hexagon with flats at top and bottom (Y) and corners on the X axis
+
+    def tool_path_corner(self, tool_radius):
+        # the tool center follows a hexagon with its flats one tool radius inside, distance center to its corner
+        r_path = max(0, self.params["WIDTH"][1] / 2 - tool_radius)
+        return r_path / 0.866025
 
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
-        r = self.params["WIDTH"][1] / 2 # distance center to flat
-        s = self.corner_radius()        # distance center to corner
+        s = self.tool_path_corner(tool_radius)
         transparency = self.helper.set_transparency(highlight)
 
-        hexagon = QPolygonF([
-            QPointF(x + s / 2, y + r),
-            QPointF(x - s / 2, y + r),
-            QPointF(x - s, y),
-            QPointF(x - s / 2, y - r),
-            QPointF(x + s / 2, y - r),
-            QPointF(x + s, y)
-        ])
+        # flats at WIDTH / 2, the corners are rounded with the tool radius around the corners of the tool path
+        points = []
+        for corner in range(6):
+            angle = np.deg2rad(60 * corner)
+            cx = x + s * np.cos(angle)
+            cy = y + s * np.sin(angle)
+            for a in np.linspace(angle - np.pi / 6, angle + np.pi / 6, 9):
+                points.append(QPointF(cx + tool_radius * np.cos(a), cy + tool_radius * np.sin(a)))
+        hexagon = QPolygonF(points)
         item = scene.addPolygon(hexagon)
         item.setBrush(QBrush(QColor(255, 90, 160, transparency))) # pink
         pen = QPen(Qt.red)
@@ -56,7 +60,7 @@ class CycleMillHexagonalPocket(Cycle):
         x = self.params["X_START"][1]
         z = -self.params["Z"][1]
         stock_z = -self.params["STOCK_Z"][1]
-        s = self.corner_radius()
+        s = self.tool_path_corner(tool_radius) + tool_radius # widest point, at the rounded corners on the X axis
         transparency = self.helper.set_transparency(highlight)
 
         rect = QGraphicsRectItem(0, 0, 2 * s, stock_z)
