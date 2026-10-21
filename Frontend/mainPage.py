@@ -180,9 +180,18 @@ class MainPage(QWidget):
         self.program_label.setText(self.handler.active_program.name)
 
     def add_button_clicked(self):
+        self.show_add_menu(other=False)
+
+    def add_other_clicked(self):
+        self.show_add_menu(other=True)
+
+    def show_add_menu(self, other):
+        # "Add Cycle" lists the machining cycles, "Add Other" the cycles with Cycle.other set (tool change, G-code)
         menu = QMenu()
         action_map = {}
         for subclass in Cycle.__subclasses__():
+            if subclass.other != other:
+                continue
             action = menu.addAction(subclass.name)
             action_map[action] = subclass
         selected_action = menu.exec(QCursor.pos())
@@ -198,12 +207,6 @@ class MainPage(QWidget):
                 if self.library.get(int(self.handler.active_cycle.params[key][1])) is None:
                     self.handler.update_parameter(key, self.library.tools[0].number)
             self.load_all(self.handler.active_cycle_index)
-
-    def add_other_clicked(self):
-        menu = QMenu()
-        # placeholders, not implemented yet
-        menu.addAction("Stock Material").setEnabled(False)
-        menu.exec(QCursor.pos())
 
     def modify_program_clicked(self):
         menu = QMenu()

@@ -16,6 +16,8 @@ class Cycle:
     _hints = {}
     # parameters that hold a tool number, the main page offers only tools of the tool library for them
     tool_params = []
+    # True: listed in "Add Other" instead of "Add Cycle", for cycles that don't machine anything (tool change, G-code)
+    other = False
 
     SAFE_DISTANCE_Z = 5 # save_distance_z in the macros
 
@@ -80,6 +82,10 @@ class Cycle:
 
     def paint_xz(self, scene, highlight = False):
         return
+
+    def movable(self):
+        # shift and rotate only change the _points, a cycle without points has nothing to move
+        return bool(self._points)
 
     def shift(self, shift_x, shift_y, shift_z):
         for key_x, key_y in self._points:

@@ -26,8 +26,8 @@ python -m venv .venv
 
 ## Using the app
 
-1. **Add Cycle** adds a cycle after the selected one. Its parameters appear in the middle column, and the top bar explains the selected cycle, or the parameter you clicked into. The XY and XZ views show the selected cycle highlighted, together with all cycles before it.
-2. Right-click a cycle to move, duplicate, shift, rotate or delete it. **Modify Program** shifts or rotates all cycles at once.
+1. **Add Cycle** adds a machining cycle after the selected one, **Add Other** a tool change or a line of custom G-code. Its parameters appear in the middle column, and the top bar explains the selected cycle, or the parameter you clicked into. The XY and XZ views show the selected cycle highlighted, together with all cycles before it.
+2. Right-click a cycle to move, duplicate, shift, rotate or delete it (tool changes and custom G-code have no position, so they can't be shifted or rotated). **Modify Program** shifts or rotates all cycles at once.
 3. **Save Program** writes the `.gcode` file (programs live in `Gcodes/`). Upload it in Mainsail and start it like a print.
 4. **Define Tools** opens the tool library. Tools are stored in `Tools/tools.json`, separate from the programs, so every program uses the same tools. Changes are saved right away. **Modify Tool** (or a right-click) changes the number (swaps with an existing tool), duplicates or deletes a tool.
    - **Export to Machine** writes a `.gcode` file with one `Tool ...` line per tool. Run it on the machine to load the tools into its tool table. Tools on the machine that aren't in the file stay unchanged.

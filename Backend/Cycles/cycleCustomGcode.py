@@ -9,6 +9,7 @@ class CycleCustomGcode(Cycle):
     """
     name = "Custom Gcode"
     code = "Custom_Gcode"
+    other = True
     _default_params = {
         "GCODE": ["G-Code", ""]
     }

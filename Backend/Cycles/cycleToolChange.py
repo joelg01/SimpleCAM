@@ -12,6 +12,7 @@ class CycleToolChange(Cycle):
         "T": ["Tool", 1]
     }
     tool_params = ["T"]
+    other = True
     description = ('Selects a tool with M6 T<n>: the following cycles use its diameter and cutting data, and its length '
                    'is applied as Z offset. The tool has to be loaded on the machine, export the tools on the tools page '
                    'and run that file once.')

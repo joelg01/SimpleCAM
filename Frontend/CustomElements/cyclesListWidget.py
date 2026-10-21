@@ -33,6 +33,10 @@ class CyclesListWidget(QListWidget):
             action_duplicate = menu.addAction("Duplicate")
             action_shift_position = menu.addAction("Shift Position")
             action_rotate = menu.addAction("Rotate")
+            # e.g. tool change or custom G-code have no position, hide the entries
+            movable = self.handler.get_active_program().program_array[row].movable()
+            action_shift_position.setVisible(movable)
+            action_rotate.setVisible(movable)
             action_delete = menu.addAction("Delete")
             action = menu.exec_(self.mapToGlobal(pos))
             if action == action_move_up:
