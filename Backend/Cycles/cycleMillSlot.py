@@ -29,10 +29,10 @@ class CycleMillSlot(Cycle):
         y = -self.params["Y_START"][1]
         x2 = self.params["X_END"][1]
         y2 = -self.params["Y_END"][1]
-        transparency = self.helper.set_transparency(highlight)
+        transparency = min(255, self.helper.set_transparency(highlight) + 60) # the narrow slot needs more contrast
 
         # slot = line with the tool diameter as width and round ends
-        slot_pen = QPen(QColor(255, 140, 38, transparency)) # orange
+        slot_pen = QPen(QColor(236, 66, 245, transparency)) # pink
         slot_pen.setWidthF(2 * tool_radius)
         slot_pen.setCapStyle(Qt.RoundCap)
         scene.addLine(x, y, x2, y2, slot_pen)
@@ -53,10 +53,10 @@ class CycleMillSlot(Cycle):
         x_min = min(x, x2) - tool_radius
         x_max = max(x, x2) + tool_radius
 
-        transparency = self.helper.set_transparency(highlight)
+        transparency = min(255, self.helper.set_transparency(highlight) + 60) # the narrow slot needs more contrast
         rect = QGraphicsRectItem(0, 0, x_max - x_min, stock_z)
         rect.setPos(x_min, z)
-        rect.setBrush(QColor(255, 140, 38, transparency)) # orange
+        rect.setBrush(QColor(236, 66, 245, transparency)) # pink
 
         pen  = QPen(Qt.black)
         pen.setCosmetic(True)
