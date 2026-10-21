@@ -24,7 +24,7 @@ class CycleMillCircularPocket(Cycle):
         'HELIX_RATIO': 'Helix Ratio: radius of the helix entry as a fraction of the tool radius (helix radius = tool radius × ratio). Larger values plunge more gently but need a larger pocket.',
     }
 
-    def paint_xy(self, scene, highlight = False):
+    def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
         d = self.params["DIAMETER"][1]
@@ -38,7 +38,7 @@ class CycleMillCircularPocket(Cycle):
         circle.setBrush(brush)
         circle.setPos(x, y)
 
-    def paint_xz(self, scene, highlight = False):
+    def paint_xz(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         z = -self.params["Z"][1]
         stock_z = -self.params["STOCK_Z"][1]

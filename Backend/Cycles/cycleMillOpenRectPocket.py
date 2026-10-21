@@ -28,7 +28,7 @@ class CycleMillOpenRectPocket(Cycle):
         'STOCK_XY': 'Stock in XY: depth of the pocket away from the wall, measured perpendicular to Start → End.',
     }
 
-    def paint_xy(self, scene, highlight = False):
+    def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
         x2 = self.params["X_END"][1]
@@ -50,7 +50,7 @@ class CycleMillOpenRectPocket(Cycle):
         scene.addLine(x, y, x + 2 * perp[0] + dir[0], y + 2 * perp[1] + dir[1], pen)
         scene.addLine(x2, y2, x2 + dx, y2 + dy, pen) # line out
 
-    def paint_xz(self, scene, highlight = False):
+    def paint_xz(self, scene, tool_radius, highlight = False):
         stock_z = -self.params["STOCK_Z"][1]
         z = -self.params["Z"][1]
         stock_xy = self.params["STOCK_XY"][1]

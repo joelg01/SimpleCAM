@@ -2,7 +2,6 @@ from PySide6.QtGui import QPen, QColor, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cycle import Cycle
-from Backend.cyclehelper import TOOL_RADIUS
 
 
 class CycleMillSlot(Cycle):
@@ -25,7 +24,7 @@ class CycleMillSlot(Cycle):
         'Y_END': 'End of the slot (tool center).',
     }
 
-    def paint_xy(self, scene, highlight = False):
+    def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
         x2 = self.params["X_END"][1]
@@ -34,7 +33,7 @@ class CycleMillSlot(Cycle):
 
         # slot = line with the tool diameter as width and round ends
         slot_pen = QPen(QColor(255, 140, 38, transparency)) # orange
-        slot_pen.setWidthF(2 * TOOL_RADIUS)
+        slot_pen.setWidthF(2 * tool_radius)
         slot_pen.setCapStyle(Qt.RoundCap)
         scene.addLine(x, y, x2, y2, slot_pen)
 
@@ -46,13 +45,13 @@ class CycleMillSlot(Cycle):
         scene.addLine(x2, y2, x2 + perp[0] - 2 * dir[0], y2 + perp[1] - 2 * dir[1], pen)
         scene.addLine(x2, y2, x2 - perp[0] - 2 * dir[0], y2 - perp[1] - 2 * dir[1], pen)
 
-    def paint_xz(self, scene, highlight = False):
+    def paint_xz(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         x2 = self.params["X_END"][1]
         z = -self.params["Z"][1]
         stock_z = -self.params["STOCK_Z"][1]
-        x_min = min(x, x2) - TOOL_RADIUS
-        x_max = max(x, x2) + TOOL_RADIUS
+        x_min = min(x, x2) - tool_radius
+        x_max = max(x, x2) + tool_radius
 
         transparency = self.helper.set_transparency(highlight)
         rect = QGraphicsRectItem(0, 0, x_max - x_min, stock_z)

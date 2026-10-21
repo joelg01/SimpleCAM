@@ -1,6 +1,6 @@
 import numpy as np
 
-TOOL_RADIUS = 2.5 # hard coded until tools are implemented
+TOOL_RADIUS = 2.5 # default for cycles without a tool change before them
 
 
 class CycleHelper:

@@ -1,6 +1,7 @@
 import os
 
 from Backend.cycle import Cycle
+from Backend.cyclehelper import TOOL_RADIUS
 from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
 
 
@@ -12,6 +13,21 @@ class Program:
         self.file_name = os.path.basename(self.file_path)
         self.name = self.file_name.removesuffix(".gcode")
         self.load()
+
+    def active_tool(self, index):
+        # tool number selected by the last tool change up to cycle "index", None without a tool change
+        tool_number = None
+        for cycle in self.program_array[:index + 1]:
+            tool_number = cycle.tool_after(tool_number)
+        return tool_number
+
+    def tool_radius(self, index, library):
+        # radius of the active tool at cycle "index", the default radius if it isn't in the tool library
+        tool_number = self.active_tool(index)
+        tool = library.get(tool_number) if tool_number is not None else None
+        if tool is None:
+            return TOOL_RADIUS
+        return tool.values["diameter"] / 2
 
     def save(self):
         lines = ["# " + os.path.basename(self.file_path)]

@@ -175,8 +175,8 @@ class MainPage(QWidget):
             self.param_label.setText("Parameters")
             self.show_hint("Add a cycle with \"Add Cycle\" or load a program. Select a cycle to see what it does, "
                            "click into a parameter for an explanation.")
-        self.xy_visualization.update_visu(self.handler)
-        self.xz_visualization.update_visu(self.handler)
+        self.xy_visualization.update_visu(self.handler, self.library)
+        self.xz_visualization.update_visu(self.handler, self.library)
         self.program_label.setText(self.handler.active_program.name)
 
     def add_button_clicked(self):
@@ -295,8 +295,8 @@ class MainPage(QWidget):
         number = self.handler.active_cycle_index + 1
         self.cycles_list.item(self.handler.active_cycle_index).setText(f"{number}: {self.handler.active_cycle.name}")
         self.param_label.setText(f"{number}: {self.handler.active_cycle.name}")
-        self.xy_visualization.update_visu(self.handler)
-        self.xz_visualization.update_visu(self.handler)
+        self.xy_visualization.update_visu(self.handler, self.library)
+        self.xz_visualization.update_visu(self.handler, self.library)
         if self.hint_key is not None:
             self.show_parameter_hint(self.hint_key) # hints can contain values calculated from the parameters
 

@@ -42,6 +42,9 @@ class CycleToolChange(Cycle):
         super().update_parameter(key, value)
         self.update_name()
 
+    def tool_after(self, tool_number):
+        return self.tool_number()
+
     def tool_number(self):
         return int(self.params["T"][1])
 

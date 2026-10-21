@@ -56,26 +56,22 @@ class VisualizationView(QGraphicsView):
         self.viewport().setCursor(Qt.OpenHandCursor)
         super().mouseReleaseEvent(event)
 
-    def update_visu(self, handler):
+    def update_visu(self, handler, library):
         self.scene.clear()
         self.scene.draw_background()
-        cycles = handler.get_active_program().program_array
+        program = handler.get_active_program()
+        cycles = program.program_array
         if len(cycles) == 0:
             return
 
-        match  self.scene.Axes:
-            case "xy":
-                for i in range(handler.active_cycle_index + 1):
-                    if i == handler.active_cycle_index:
-                        cycles[i].paint_xy(self.scene, True)
-                    else:
-                        cycles[i].paint_xy(self.scene)
-            case "xz":
-                for i in range(handler.active_cycle_index + 1):
-                    if i == handler.active_cycle_index:
-                        cycles[i].paint_xz(self.scene, True)
-                    else:
-                        cycles[i].paint_xz(self.scene)
+        for i in range(handler.active_cycle_index + 1):
+            tool_radius = program.tool_radius(i, library)
+            highlight = i == handler.active_cycle_index
+            match self.scene.Axes:
+                case "xy":
+                    cycles[i].paint_xy(self.scene, tool_radius, highlight)
+                case "xz":
+                    cycles[i].paint_xz(self.scene, tool_radius, highlight)
         self.viewport().update()
 
 

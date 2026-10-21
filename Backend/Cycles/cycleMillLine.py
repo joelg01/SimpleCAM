@@ -2,7 +2,6 @@ from PySide6.QtGui import QPen, QColor, QBrush, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cycle import Cycle
-from Backend.cyclehelper import TOOL_RADIUS
 
 
 class CycleMillLine(Cycle):
@@ -27,16 +26,16 @@ class CycleMillLine(Cycle):
         'STOCK_XY': 'Stock in XY: width of the material left of the line that gets removed, measured perpendicular to the line. It is removed in equal side steps.',
     }
 
-    def paint_xy(self, scene, highlight = False):
+    def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
         x2 = self.params["X_END"][1]
         y2 = -self.params["Y_END"][1]
         stock_xy = self.params["STOCK_XY"][1]
-        start, end, dir, perp = self.helper.start_end(self.params, TOOL_RADIUS)
+        start, end, dir, perp = self.helper.start_end(self.params, tool_radius)
         transparency = self.helper.set_transparency(highlight)
         brush = QBrush(QColor(39, 191, 36, transparency)) # light Green
-        scene.paint_rectangle(start[0], start[1], end[0], end[1], -stock_xy, brush, TOOL_RADIUS)
+        scene.paint_rectangle(start[0], start[1], end[0], end[1], -stock_xy, brush, tool_radius)
         pen = QPen(QColor(255, 0, 0))  # red line
         pen.setCosmetic(True)
         pen.setWidth(3)
@@ -44,12 +43,12 @@ class CycleMillLine(Cycle):
         scene.addLine(x2, y2, x2 + perp[0] - 2 * dir[0], y2 + perp[1] - 2 * dir[1], pen)
         scene.addLine(x2, y2, x2 - perp[0] - 2 * dir[0], y2 - perp[1] - 2 * dir[1], pen)
 
-    def paint_xz(self, scene, highlight = False):
+    def paint_xz(self, scene, tool_radius, highlight = False):
         stock_z = -self.params["STOCK_Z"][1]
         z = -self.params["Z"][1]
         stock_xy = self.params["STOCK_XY"][1]
 
-        start, end, dir, perp = self.helper.start_end(self.params, TOOL_RADIUS)
+        start, end, dir, perp = self.helper.start_end(self.params, tool_radius)
 
         x_min = min(start[0], end[0], start[0] + perp[0]* stock_xy, end[0] + perp[0] * stock_xy)
         x_max = max(start[0], end[0], start[0] + perp[0] * stock_xy, end[0] + perp[0] * stock_xy)

@@ -77,10 +77,14 @@ class Cycle:
     def update_parameter(self, key, value):
         self.params[key][1] = value
 
-    def paint_xy(self, scene, highlight = False):
+    def tool_after(self, tool_number):
+        # active tool for this and the following cycles, only a tool change changes it
+        return tool_number
+
+    def paint_xy(self, scene, tool_radius, highlight = False):
         return
 
-    def paint_xz(self, scene, highlight = False):
+    def paint_xz(self, scene, tool_radius, highlight = False):
         return
 
     def movable(self):

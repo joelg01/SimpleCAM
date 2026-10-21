@@ -30,7 +30,7 @@ class CycleMillHexagonalPocket(Cycle):
         # the macro mills the hexagon with flats at top and bottom (Y) and corners on the X axis
         return self.params["WIDTH"][1] / 2 / 0.866025
 
-    def paint_xy(self, scene, highlight = False):
+    def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
         r = self.params["WIDTH"][1] / 2 # distance center to flat
@@ -52,7 +52,7 @@ class CycleMillHexagonalPocket(Cycle):
         pen.setWidth(3)
         item.setPen(pen)
 
-    def paint_xz(self, scene, highlight = False):
+    def paint_xz(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         z = -self.params["Z"][1]
         stock_z = -self.params["STOCK_Z"][1]

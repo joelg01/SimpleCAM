@@ -2,7 +2,6 @@ from PySide6.QtGui import QPen, QColor, QBrush, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cycle import Cycle
-from Backend.cyclehelper import TOOL_RADIUS
 
 
 class CycleDrillHole(Cycle):
@@ -21,12 +20,12 @@ class CycleDrillHole(Cycle):
         'Y': 'Position of the hole center.',
     }
 
-    def paint_xy(self, scene, highlight = False):
+    def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X"][1]
         y = -self.params["Y"][1]
         transparency = self.helper.set_transparency(highlight)
 
-        circle = scene.addEllipse(-TOOL_RADIUS, -TOOL_RADIUS, 2 * TOOL_RADIUS, 2 * TOOL_RADIUS)
+        circle = scene.addEllipse(-tool_radius, -tool_radius, 2 * tool_radius, 2 * tool_radius)
         circle.setBrush(QBrush(QColor(180, 120, 255, transparency))) # light purple
         pen = QPen(Qt.red)
         pen.setCosmetic(True)
@@ -35,18 +34,18 @@ class CycleDrillHole(Cycle):
         circle.setPos(x, y)
 
         # cross at the hole center
-        d = 1.5 * TOOL_RADIUS
+        d = 1.5 * tool_radius
         scene.addLine(x - d, y, x + d, y, pen)
         scene.addLine(x, y - d, x, y + d, pen)
 
-    def paint_xz(self, scene, highlight = False):
+    def paint_xz(self, scene, tool_radius, highlight = False):
         x = self.params["X"][1]
         z = -self.params["Z"][1]
         stock_z = -self.params["STOCK_Z"][1]
 
         transparency = self.helper.set_transparency(highlight)
-        rect = QGraphicsRectItem(0, 0, 2 * TOOL_RADIUS, stock_z)
-        rect.setPos(x - TOOL_RADIUS, z)
+        rect = QGraphicsRectItem(0, 0, 2 * tool_radius, stock_z)
+        rect.setPos(x - tool_radius, z)
         rect.setBrush(QBrush(QColor(180, 120, 255, transparency))) # light purple
 
         pen  = QPen(Qt.black)

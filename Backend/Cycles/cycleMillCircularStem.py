@@ -24,7 +24,7 @@ class CycleMillCircularStem(Cycle):
         'STOCK_XY': 'Stock in XY: width of the ring around the stem that gets removed, measured from the stem outwards.',
     }
 
-    def paint_xy(self, scene, highlight = False):
+    def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
         r_stem = self.params["DIAMETER"][1] / 2
@@ -47,7 +47,7 @@ class CycleMillCircularStem(Cycle):
         pen.setWidth(3)
         scene.addEllipse(x - r_stem, y - r_stem, 2 * r_stem, 2 * r_stem, pen)
 
-    def paint_xz(self, scene, highlight = False):
+    def paint_xz(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         z = -self.params["Z"][1]
         stock_z = -self.params["STOCK_Z"][1]
