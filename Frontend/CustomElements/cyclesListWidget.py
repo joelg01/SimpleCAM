@@ -1,5 +1,5 @@
 from PySide6.QtCore import Qt, QPoint, Signal
-from PySide6.QtWidgets import QMenu, QListWidget
+from PySide6.QtWidgets import QMenu, QListWidget, QAbstractItemView
 
 from Frontend.colors import Colors
 
@@ -7,6 +7,7 @@ class CyclesListWidget(QListWidget):
     cycle_deleted = Signal()
     cycle_moved = Signal()
     cycle_shifted = Signal()
+    cycle_dropped = Signal(int) # new index of the dragged cycle
 
     def __init__(self, handler):
         super().__init__()
@@ -21,6 +22,25 @@ class CyclesListWidget(QListWidget):
             QListWidget::item:selected {{ background-color: {Colors.background_label}; color: white; }}
         """)
         self.currentItemChanged.connect(self.mark_current_item)
+        # reorder by drag and drop, Qt draws a line where the cycle will land
+        self.setDragDropMode(QAbstractItemView.InternalMove)
+        self.setDropIndicatorShown(True)
+
+    def dropEvent(self, event):
+        source = self.currentRow()
+        pos = event.position().toPoint()
+        item = self.itemAt(pos)
+        if item is None:
+            target = self.count() # below the last cycle
+        else:
+            # same rule as the drop line: upper half of an item = above it
+            target = self.row(item) + (pos.y() > self.visualItemRect(item).center().y())
+        # Qt must not move the item itself, the list is rebuilt from the program
+        event.ignore()
+        if source < 0:
+            return
+        index = self.handler.move_cycle(source, target)
+        self.cycle_dropped.emit(index)
 
     def show_context_menu(self, pos: QPoint):
         # Get the item at the click position

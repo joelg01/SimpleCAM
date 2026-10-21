@@ -151,6 +151,7 @@ class MainPage(QWidget):
         self.cycles_list.cycle_deleted.connect(self.load_all)
         self.cycles_list.cycle_shifted.connect(self.load_all)
         self.cycles_list.cycle_moved.connect(self.cycle_moved)
+        self.cycles_list.cycle_dropped.connect(self.load_all) # selects the dropped cycle
         self.xy_visualization.scaleChanged.connect(self.xz_visualization.scaleView)
         self.xz_visualization.scaleChanged.connect(self.xy_visualization.scaleView)
         self.xy_visualization.hScrollChanged.connect(self.xz_visualization.setHScroll)

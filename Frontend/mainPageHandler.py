@@ -46,6 +46,14 @@ class MainPageHandler:
             cycle = cycle_array.pop(index)
             cycle_array.insert(index + 1, cycle)
 
+    def move_cycle(self, index, target):
+        # target: insert position counted before the cycle is removed, returns the new index of the cycle
+        cycle_array = self.active_program.program_array
+        if target > index:
+            target -= 1
+        cycle_array.insert(target, cycle_array.pop(index))
+        return target
+
     def duplicate_cycle(self, index):
         self.active_program.program_array.insert(index + 1, copy.deepcopy(self.active_program.program_array[index]))
 
