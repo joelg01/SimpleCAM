@@ -13,3 +13,6 @@ temp.py
 # Programs are personal data, not part of the repo
 Gcodes/
 Gcodes/tools.gcode
+
+# The tool library is personal data as well
+Tools/
