@@ -13,7 +13,8 @@ class XZVisualizationScene(QGraphicsScene):
 
     def draw_background(self):
         pen = QPen(QColor(200, 200, 200))
-        pen.setWidth(0.5)  # thicker line
+        pen.setCosmetic(True) # same width at every zoom
+        pen.setWidthF(0.75) # thinner than 1 px, so the dense grid stays light when zoomed out
 
         for x in range(int(self.sceneRect().left()), int(self.sceneRect().right()), self.grid_step):
             self.addLine(x, self.sceneRect().top(), x, self.sceneRect().bottom(), pen)
