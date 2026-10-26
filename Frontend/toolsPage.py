@@ -9,6 +9,7 @@ from Backend.tool import Tool
 from Backend.toolLibrary import ToolLibrary
 from Frontend.CustomElements.hintBar import HintBar
 from Frontend.CustomElements.pushButton import PushButton
+from Frontend.CustomElements.toolView import ToolView
 from Frontend.CustomElements.userLabels import UserBigLabel
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget
 from Frontend.CustomElements.valueDialog import ValueDialog
@@ -59,13 +60,21 @@ class ToolsPage(QWidget):
         self.param_list = QListWidget()
         param_box.addWidget(self.param_list)
 
+        # Tool geometry Box
+        view_widget = UserNoInteractWidget()
+        view_box = QVBoxLayout(view_widget)
+        view_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
+        view_box.addWidget(UserBigLabel("Tool Geometry"))
+        self.tool_view = ToolView()
+        view_box.addWidget(self.tool_view)
+
         # Main middle Box
         middle_widget = QWidget()
         middle_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
         middle = QHBoxLayout(middle_widget)
         middle.addWidget(tools_widget)
         middle.addWidget(param_widget)
-        middle.addStretch()
+        middle.addWidget(view_widget)
 
         ################################################################################################################
         ############################### Bottom bar
@@ -122,6 +131,7 @@ class ToolsPage(QWidget):
         if tool is None and self.library.tools:
             tool = self.library.tools[0]
         self.active_tool = tool
+        self.tool_view.set_tool(tool)
         if tool is None:
             self.param_list.clear()
             self.param_label.setText("Tool Data")
@@ -162,6 +172,7 @@ class ToolsPage(QWidget):
             except ValueError:
                 return # incomplete input like "" or "-", keep the last value
             tool.set_value(key, value)
+            self.tool_view.update()
         self.library.save()
         self.tools_list.item(self.library.tools.index(tool)).setText(tool.label())
         if self.hint_key is not None:

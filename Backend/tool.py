@@ -7,7 +7,7 @@ class Tool:
     # the order is the input order on the tools page and in the macro
     fields = {
         "diameter": ("DIAMETER", "Diameter", float, 6.0),
-        "length": ("LENGTH", "Length", float, 0.0),
+        "length": ("LENGTH", "Length", float, 70.0),
         "cutter_length": ("CUTTER_LENGTH", "Cutter Length", float, 15.0),
         "tooth_count": ("TOOTH_COUNT", "Tooth Count", int, 2),
         "feed_per_tooth": ("FEED_PER_TOOTH", "Feed per Tooth", float, 0.03),
