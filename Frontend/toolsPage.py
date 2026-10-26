@@ -52,7 +52,7 @@ class ToolsPage(QWidget):
 
         # Parameters Box
         param_widget = UserNoInteractWidget()
-        param_widget.setFixedWidth(320)
+        param_widget.setFixedWidth(250)
         param_box = QVBoxLayout(param_widget)
         param_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         self.param_label = UserBigLabel("Tool Data")

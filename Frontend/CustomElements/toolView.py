@@ -51,7 +51,7 @@ class ToolView(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        painter.fillRect(self.rect(), QColor(Colors.background_light))
+        painter.fillRect(self.rect(), QColor(Colors.background_panel)) # same as the lists next to it
         if self.tool is None:
             return
         d, cutter, tip = self.geometry()

@@ -5,5 +5,6 @@ class Colors:
     background_top_bar = "#62c7dd" # MIDDLE bLUE
     background_label = "#2399c4" # Blue
     background_button = "#62c7dd" # MIDDLE BLUE
+    background_panel = "#74cee2" # slightly lighter than the buttons, boxes with lists and views
     background_page = "#0b68a5" # Darker Blue
     error = "#e33d3d" # Red, background of cycles the machine would refuse

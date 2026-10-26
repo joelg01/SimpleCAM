@@ -110,6 +110,7 @@ class MainPage(QWidget):
         bottom_bar.addWidget(self.modify_program_button)
 
         save_program_widget = UserInteractWidget()
+        save_program_widget.setStyleSheet(f"background-color: {Colors.background_button};") # holds buttons
         save_program_box = QVBoxLayout(save_program_widget)
         save_program_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         self.save_program_button = QPushButton("Save Program")

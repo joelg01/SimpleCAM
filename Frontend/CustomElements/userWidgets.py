@@ -9,7 +9,7 @@ from Frontend.colors import Colors
 class UserInteractWidget(QWidget):
     def __init__(self):
         super().__init__()
-        self.setStyleSheet(f"background-color: {Colors.background_button};")
+        self.setStyleSheet(f"background-color: {Colors.background_panel};")
         self.setAutoFillBackground(True)
 
 
@@ -17,7 +17,7 @@ class UserInteractWidget(QWidget):
 class UserNoInteractWidget(QWidget):
     def __init__(self):
         super().__init__()
-        self.setStyleSheet(f"background-color: {Colors.background_button};")
+        self.setStyleSheet(f"background-color: {Colors.background_panel};")
         self.setAutoFillBackground(True)
 
 
