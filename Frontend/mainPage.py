@@ -158,6 +158,8 @@ class MainPage(QWidget):
         self.xz_visualization.scaleChanged.connect(self.xy_visualization.scaleView)
         self.xy_visualization.hScrollChanged.connect(self.xz_visualization.setHScroll)
         self.xz_visualization.hScrollChanged.connect(self.xy_visualization.setHScroll)
+        self.xy_visualization.cycleClicked.connect(self.load_all)
+        self.xz_visualization.cycleClicked.connect(self.load_all)
         # Load Page
         self.load_all()
 

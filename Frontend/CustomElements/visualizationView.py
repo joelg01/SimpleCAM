@@ -1,10 +1,11 @@
 from PySide6.QtGui import QPainter
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QPoint
 from PySide6.QtWidgets import QGraphicsView
 
 class VisualizationView(QGraphicsView):
     scaleChanged = Signal(float)  # emit current zoom factor
     hScrollChanged = Signal(int)
+    cycleClicked = Signal(int) # index of the cycle clicked in the view (a click, not a pan)
 
     def __init__(self, scene_class, grid_step=10):
         super().__init__()
@@ -15,6 +16,7 @@ class VisualizationView(QGraphicsView):
 
         # --- View setup ---
         self._zoom = 2.0
+        self._press_pos = QPoint()
         self.scale_factor = 1.0
         self._syncing = False
         self.setRenderHint(QPainter.Antialiasing)
@@ -50,11 +52,20 @@ class VisualizationView(QGraphicsView):
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             self.viewport().setCursor(Qt.ClosedHandCursor)
+            self._press_pos = event.position().toPoint()
         super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event):
         self.viewport().setCursor(Qt.OpenHandCursor)
         super().mouseReleaseEvent(event)
+        # a click without panning selects the topmost cycle under the mouse
+        pos = event.position().toPoint()
+        if event.button() != Qt.LeftButton or (pos - self._press_pos).manhattanLength() > 4:
+            return
+        for item in self.items(pos):
+            if item.data(0) is not None:
+                self.cycleClicked.emit(item.data(0))
+                return
 
     def update_visu(self, handler, library):
         self.scene.clear()
@@ -67,11 +78,14 @@ class VisualizationView(QGraphicsView):
         for i in range(handler.active_cycle_index + 1):
             tool_radius = program.tool_radius(i, library)
             highlight = i == handler.active_cycle_index
+            painted = set(self.scene.items())
             match self.scene.Axes:
                 case "xy":
                     cycles[i].paint_xy(self.scene, tool_radius, highlight)
                 case "xz":
                     cycles[i].paint_xz(self.scene, tool_radius, highlight)
+            for item in set(self.scene.items()) - painted:
+                item.setData(0, i) # the cycle index, for selecting it with a click
         self.viewport().update()
 
 
