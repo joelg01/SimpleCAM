@@ -62,7 +62,7 @@ class CycleMillHexagonalPocket(Cycle):
         item.setBrush(QBrush(QColor(255, 90, 160, transparency))) # pink
         pen = QPen(Qt.red)
         pen.setCosmetic(True)
-        pen.setWidth(3)
+        pen.setWidth(2)
         item.setPen(pen)
 
     def paint_xz(self, scene, tool_radius, highlight = False):
@@ -78,7 +78,6 @@ class CycleMillHexagonalPocket(Cycle):
 
         pen  = QPen(Qt.black)
         pen.setCosmetic(True)
-        pen.setWidth(2)
         rect.setPen(pen)
 
         scene.addItem(rect)

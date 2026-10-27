@@ -32,7 +32,7 @@ class CycleDrillHole(Cycle):
         circle.setBrush(QBrush(QColor(180, 120, 255, transparency))) # light purple
         pen = QPen(Qt.red)
         pen.setCosmetic(True)
-        pen.setWidth(3)
+        pen.setWidth(2)
         circle.setPen(pen)
         circle.setPos(x, y)
 
@@ -53,7 +53,6 @@ class CycleDrillHole(Cycle):
 
         pen  = QPen(Qt.black)
         pen.setCosmetic(True)
-        pen.setWidth(2)
         rect.setPen(pen)
 
         scene.addItem(rect)

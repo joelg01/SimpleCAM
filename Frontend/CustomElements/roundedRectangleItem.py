@@ -58,6 +58,5 @@ class RoundedRectItem(QGraphicsItem):
         painter.setBrush(self.brush)
         pen  = QPen(Qt.black)
         pen.setCosmetic(True)
-        pen.setWidth(2)
         painter.setPen(pen)
         painter.drawPath(path)

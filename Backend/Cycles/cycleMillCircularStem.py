@@ -50,7 +50,7 @@ class CycleMillCircularStem(Cycle):
         # stem contour
         pen = QPen(Qt.red)
         pen.setCosmetic(True)
-        pen.setWidth(3)
+        pen.setWidth(2)
         scene.addEllipse(x - r_stem, y - r_stem, 2 * r_stem, 2 * r_stem, pen)
 
     def paint_xz(self, scene, tool_radius, highlight = False):
@@ -63,7 +63,6 @@ class CycleMillCircularStem(Cycle):
 
         pen  = QPen(Qt.black)
         pen.setCosmetic(True)
-        pen.setWidth(2)
         # removed material on both sides of the stem
         for x_left in (x - r_stem - stock_xy, x + r_stem):
             rect = QGraphicsRectItem(0, 0, stock_xy, stock_z)

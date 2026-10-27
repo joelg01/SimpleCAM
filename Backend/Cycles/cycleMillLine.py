@@ -44,7 +44,7 @@ class CycleMillLine(Cycle):
         scene.paint_rectangle(start[0], start[1], end[0], end[1], -stock_xy, brush, tool_radius)
         pen = QPen(QColor(255, 0, 0))  # red line
         pen.setCosmetic(True)
-        pen.setWidth(3)
+        pen.setWidth(2)
         scene.addLine(x, y, x2, y2, pen)
         scene.addLine(x2, y2, x2 + perp[0] - 2 * dir[0], y2 + perp[1] - 2 * dir[1], pen)
         scene.addLine(x2, y2, x2 - perp[0] - 2 * dir[0], y2 - perp[1] - 2 * dir[1], pen)
@@ -68,7 +68,6 @@ class CycleMillLine(Cycle):
 
         pen  = QPen(Qt.black)
         pen.setCosmetic(True)
-        pen.setWidth(2)
         rect.setPen(pen)
 
         scene.addItem(rect)

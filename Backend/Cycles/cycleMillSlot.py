@@ -42,7 +42,7 @@ class CycleMillSlot(Cycle):
 
         pen = QPen(QColor(255, 0, 0))  # red line
         pen.setCosmetic(True)
-        pen.setWidth(3)
+        pen.setWidth(2)
         scene.addLine(x, y, x2, y2, pen)
         start, end, dir, perp = self.helper.start_end(self.params)
         scene.addLine(x2, y2, x2 + perp[0] - 2 * dir[0], y2 + perp[1] - 2 * dir[1], pen)
@@ -63,7 +63,6 @@ class CycleMillSlot(Cycle):
 
         pen  = QPen(Qt.black)
         pen.setCosmetic(True)
-        pen.setWidth(2)
         rect.setPen(pen)
 
         scene.addItem(rect)

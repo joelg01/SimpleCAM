@@ -58,7 +58,7 @@ class CycleMillOpenRectPocket(Cycle):
         scene.paint_rectangle(x, y, x2, y2, -stock_xy, brush, r)
         pen = QPen(QColor(255, 0, 0))  # red line
         pen.setCosmetic(True)
-        pen.setWidth(3)
+        pen.setWidth(2)
         scene.addLine(x, y, x2, y2, pen) # main line
         dx = perp[0] * stock_xy
         dy = perp[1] * stock_xy
@@ -86,7 +86,6 @@ class CycleMillOpenRectPocket(Cycle):
 
         pen  = QPen(Qt.black)
         pen.setCosmetic(True)
-        pen.setWidth(2)
         rect.setPen(pen)
 
         scene.addItem(rect)

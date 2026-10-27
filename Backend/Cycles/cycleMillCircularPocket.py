@@ -45,7 +45,7 @@ class CycleMillCircularPocket(Cycle):
         brush = QBrush(QColor(38, 255, 202, transparency)) #Bright Turquoise
         pen  = QPen(Qt.red)
         pen.setCosmetic(True)
-        pen.setWidth(3)
+        pen.setWidth(2)
         circle.setPen(pen)
         circle.setBrush(brush)
         circle.setPos(x, y)
@@ -64,7 +64,6 @@ class CycleMillCircularPocket(Cycle):
 
         pen  = QPen(Qt.black)
         pen.setCosmetic(True)
-        pen.setWidth(2)
         rect.setPen(pen)
 
         scene.addItem(rect)
