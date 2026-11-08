@@ -23,8 +23,24 @@ class VisualizationView(QGraphicsView):
 
         # Enable panning
         self.setDragMode(QGraphicsView.ScrollHandDrag)
+        # moving is done by dragging, the scene is too large for scroll bars to be of use
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
+        self._centered = False
         self.viewport().setCursor(Qt.OpenHandCursor)
         self.horizontalScrollBar().valueChanged.connect(self._emit_hscroll)
+
+    def resizeEvent(self, event):
+        self._syncing = True # each view keeps its own center, syncing here would move the other one before it is resized
+        super().resizeEvent(event)
+        self._syncing = False
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._centered: # the origin starts in the middle, once the view has its size
+            self._centered = True
+            self.centerOn(0, 0)
 
     # --- Mouse-centered zoom ---
     def wheelEvent(self, event):
@@ -69,7 +85,6 @@ class VisualizationView(QGraphicsView):
 
     def update_visu(self, handler, library):
         self.scene.clear()
-        self.scene.draw_background()
         program = handler.get_active_program()
         cycles = program.program_array
         if len(cycles) == 0:

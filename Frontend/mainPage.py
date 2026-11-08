@@ -67,13 +67,16 @@ class MainPage(QWidget):
 
 
         splitter = QSplitter(Qt.Vertical)
-        splitter.setSizes([700, 300])
         visu_box = QVBoxLayout(visu_widget)
         visu_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         self.xy_visualization = VisualizationView(scene_class=XYVisualizationScene)
         self.xz_visualization = VisualizationView(scene_class=XZVisualizationScene)
         splitter.addWidget(self.xy_visualization)
         splitter.addWidget(self.xz_visualization)
+        # XY 2/3, XZ 1/3 of the height, also after resizing the window
+        splitter.setStretchFactor(0, 2)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([2000, 1000])
 
         # the 2D views or the 3D view, the button in the header switches
         self.view_3d = View3D()
@@ -81,12 +84,16 @@ class MainPage(QWidget):
         self.visu_stack.addWidget(splitter)
         self.visu_stack.addWidget(self.view_3d)
         self.view_3d_button = QPushButton("3D View")
-        self.view_3d_button.setStyleSheet(f"background-color: {Colors.background_button};")
-        self.view_3d_button.setFixedWidth(80)
+        self.grid_button = QPushButton("Hide Grid")
+        self.grid_button.hide() # only for the 3D view
+        for button in (self.grid_button, self.view_3d_button):
+            button.setStyleSheet(f"background-color: {Colors.background_button};")
+            button.setFixedWidth(80)
         visu_header = QHBoxLayout()
         visu_header.setContentsMargins(0, 0, 0, 0)
         visu_header.setSpacing(0)
         visu_header.addWidget(UserBigLabel("Visualization"))
+        visu_header.addWidget(self.grid_button)
         visu_header.addWidget(self.view_3d_button)
         visu_box.addLayout(visu_header)
         visu_box.addWidget(self.visu_stack)
@@ -164,6 +171,7 @@ class MainPage(QWidget):
         self.load_program_button.clicked.connect(self.load_program_clicked)
         self.create_program_button.clicked.connect(self.create_program_clicked)
         self.view_3d_button.clicked.connect(self.toggle_3d_view)
+        self.grid_button.clicked.connect(self.toggle_3d_grid)
 
         # Connect Signals
         self.cycles_list.cycle_deleted.connect(self.load_all)
@@ -210,7 +218,13 @@ class MainPage(QWidget):
         show_3d = self.visu_stack.currentWidget() is not self.view_3d
         self.visu_stack.setCurrentWidget(self.view_3d if show_3d else self.visu_stack.widget(0))
         self.view_3d_button.setText("2D View" if show_3d else "3D View")
+        self.grid_button.setVisible(show_3d)
         self.update_visualization()
+
+    def toggle_3d_grid(self):
+        show_grid = not self.view_3d.grid.visible()
+        self.view_3d.set_grid_visible(show_grid)
+        self.grid_button.setText("Hide Grid" if show_grid else "Show Grid")
 
     def add_button_clicked(self):
         self.show_add_menu(other=False)

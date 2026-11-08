@@ -12,7 +12,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("SimpleCAM")
-        self.setMinimumSize(800, 600)
+        self.setMinimumSize(1000, 850)
         self.setStyleSheet(f"background-color: {Colors.background_page};")
 
         # Create a stacked widget

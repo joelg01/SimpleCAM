@@ -1,8 +1,11 @@
+import math
+
 import numpy as np
 from OpenGL import GL
 from PySide6.QtGui import QSurfaceFormat, QVector3D
 import pyqtgraph.opengl as gl
 
+from Frontend.CustomElements.gridScene import GridScene
 from Frontend.colors import Colors
 
 
@@ -13,10 +16,11 @@ LIGHT = np.array([0.35, -0.45, 0.82]) # direction to the light, baked into the v
 AMBIENT = 0.40
 # brightness of the outer faces of the block: -Y, +X, +Y, -X
 SIDE_SHADES = (0.72, 0.60, 0.50, 0.55)
-# grid of the planes, the same as in the 2D views (XYVisualizationScene, XZVisualizationScene)
-GRID_STEP = 10
-GRID_XY = 200
-GRID_Z = 100
+# grid of the planes, the same look as in the 2D views (GridScene), it grows and gets coarser with the distance of the camera
+GRID_STEP = 10 # up close, 10 times coarser from every GRID_COARSER_DISTANCE times 10
+GRID_COARSER_DISTANCE = 500
+GRID_SIZE_STEP = 500 # the half size of the grid is a multiple of this, so it isn't rebuilt on every zoom step
+GRID_SIZE_MAX = GridScene.SIZE // 2
 GRID_COLOR = (200 / 255, 200 / 255, 200 / 255, 1)
 GRID_WIDTH = 0.75
 AXIS_COLOR = (0, 0, 0, 1)
@@ -27,27 +31,26 @@ def line_options(depth_range = (0, 1)):
     return {GL.GL_DEPTH_TEST: True, GL.GL_BLEND: False, GL.GL_CULL_FACE: False, "glDepthRange": depth_range}
 
 
-def plane_grid(a_size, b_size):
-    # line ends of a grid in a plane (a, b) around the origin, b flipped like the scene coordinates of the 2D views
-    # the lines through zero are left out, those are the axes
-    a_values = [value for value in range(-a_size, a_size, GRID_STEP) if value != 0]
-    b_values = [value for value in range(-b_size, b_size, GRID_STEP) if value != 0]
+def plane_grid(size, step):
+    # line ends of a grid in a plane (a, b) around the origin, the lines through zero are left out, those are the axes
+    count = size // step
     ends = []
-    for a in a_values:
-        ends += [(a, b_size), (a, -b_size)]
-    for b in b_values:
-        ends += [(-a_size, -b), (a_size, -b)]
+    for value in (i * step for i in range(-count, count + 1) if i != 0):
+        ends += [(value, -size), (value, size), (-size, value), (size, value)]
     return np.array(ends, dtype=float)
 
 
-def grid_lines():
+def grid_lines(size, step):
     # line ends of the grids on the XY, XZ and YZ planes
-    xy = plane_grid(GRID_XY, GRID_XY)
-    xz = plane_grid(GRID_XY, GRID_Z)
-    yz = plane_grid(GRID_XY, GRID_Z)
-    return np.vstack((np.column_stack((xy[:, 0], xy[:, 1], np.zeros(len(xy)))),
-                      np.column_stack((xz[:, 0], np.zeros(len(xz)), xz[:, 1])),
-                      np.column_stack((np.zeros(len(yz)), yz[:, 0], yz[:, 1]))))
+    plane = plane_grid(size, step)
+    zeros = np.zeros(len(plane))
+    return np.vstack((np.column_stack((plane[:, 0], plane[:, 1], zeros)),
+                      np.column_stack((plane[:, 0], zeros, plane[:, 1])),
+                      np.column_stack((zeros, plane[:, 0], plane[:, 1]))))
+
+
+def axis_lines(size):
+    return np.array([(-size, 0, 0), (size, 0, 0), (0, -size, 0), (0, size, 0), (0, 0, -size), (0, 0, size)], dtype=float)
 
 
 def smoothed(values, radius = 2):
@@ -119,13 +122,36 @@ class View3D(gl.GLViewWidget):
         self.fitted_stock = None # stock the camera was last fitted to
         self.axes = []
         self.setCameraPosition(distance=800, elevation=40, azimuth=-65) # the grid, until there is a part to fit to
-        axes = np.array([(-GRID_XY, 0, 0), (GRID_XY, 0, 0), (0, -GRID_XY, 0), (0, GRID_XY, 0), (0, 0, -GRID_Z), (0, 0, GRID_Z)],
-                        dtype=float)
-        self.addItem(gl.GLLinePlotItem(pos=grid_lines(), color=GRID_COLOR, width=GRID_WIDTH, mode="lines",
-                                       glOptions=line_options()))
+        self.grid_size, self.grid_step = self.needed_grid()
+        self.grid = gl.GLLinePlotItem(pos=grid_lines(self.grid_size, self.grid_step), color=GRID_COLOR, width=GRID_WIDTH,
+                                      mode="lines", glOptions=line_options())
+        self.addItem(self.grid)
         # a tiny depth bias, so the axes stay black where grid lines cross them, as in the 2D views
-        self.addItem(gl.GLLinePlotItem(pos=axes, color=AXIS_COLOR, width=1, mode="lines",
-                                       glOptions=line_options(depth_range=(0, 0.999999))))
+        self.axis_lines = gl.GLLinePlotItem(pos=axis_lines(self.grid_size), color=AXIS_COLOR, width=1, mode="lines",
+                                            glOptions=line_options(depth_range=(0, 0.999999)))
+        self.addItem(self.axis_lines)
+
+    def set_grid_visible(self, visible):
+        # the grid with its axes, the small colored marker at the workpiece zero stays
+        for item in (self.grid, self.axis_lines):
+            item.show() if visible else item.hide()
+
+    def needed_grid(self):
+        # half size of the grid that reaches past the edges of the view from the current camera, and its line distance
+        center = self.opts["center"]
+        distance = self.opts["distance"]
+        reach = max(abs(center.x()), abs(center.y()), abs(center.z())) + 1.5 * distance
+        size = min(max(math.ceil(reach / GRID_SIZE_STEP), 1) * GRID_SIZE_STEP, GRID_SIZE_MAX)
+        coarser = max(0, math.floor(math.log10(max(distance, 1) / GRID_COARSER_DISTANCE)) + 1)
+        return size, min(GRID_STEP * 10 ** coarser, size) # not wider than the grid, it would have no lines
+
+    def paintGL(self):
+        grid = self.needed_grid()
+        if grid != (self.grid_size, self.grid_step):
+            self.grid_size, self.grid_step = grid
+            self.grid.setData(pos=grid_lines(*grid))
+            self.axis_lines.setData(pos=axis_lines(self.grid_size))
+        super().paintGL()
 
     def orbit(self, azim, elev):
         # the block has no underside, keep the camera above the horizon
