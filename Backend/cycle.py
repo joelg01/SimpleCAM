@@ -29,6 +29,8 @@ class Cycle:
     pinned = False
     # True: repeats another cycle (Backend/Cycles/cyclePattern.py), its menu entry asks which one
     pattern = False
+    # the former macro name of a renamed cycle, programs saved before the rename still load
+    legacy_code = None
     # True: a mirrored copy keeps Start and End instead of swapping them, keep_direction in Pattern_Mirror must match
     mirror_keeps_direction = False
     # parameters shown as a checkbox, their value is 1 or 0
@@ -162,3 +164,8 @@ class Cycle:
             v = center + r.dot(v - center)
             self.params[key_x][1] = np.round(v[0], decimals)
             self.params[key_y][1] = np.round(v[1], decimals)
+        self.turn(angle_deg)
+
+    def turn(self, angle_deg):
+        # for cycles with an orientation parameter besides their points
+        return

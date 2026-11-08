@@ -43,7 +43,7 @@ python -m venv .venv
 | Mill Slot | `Mill_Slot` | A slot as wide as the tool, from start to end |
 | Drill Hole | `Drill_Hole` | A pecked hole at one position |
 | Circular Stem | `Mill_Circular_Stem` | Mills around a round stem so it remains standing |
-| Hexagonal Pocket | `Mill_Hexagonal_Pocket` | A hex pocket (size across flats), flats parallel to X |
+| Polygon Pocket | `Mill_Polygon_Pocket` | A regular polygon pocket (6 corners by default, size is the incircle diameter), the first corner at the rotation angle from X+ |
 | Grid Pattern | `Pattern_Grid` | Repeats a cycle in a rectangular grid |
 | Circle Pattern | `Pattern_Circle` | Repeats a cycle around a center, over the full circle or a segment |
 | Mirror Pattern | `Pattern_Mirror` | Runs a cycle and a copy mirrored across a line |

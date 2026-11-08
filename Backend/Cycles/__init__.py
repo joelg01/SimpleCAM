@@ -9,7 +9,7 @@ from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
 from Backend.Cycles.cycleMillSlot import CycleMillSlot
 from Backend.Cycles.cycleDrillHole import CycleDrillHole
 from Backend.Cycles.cycleMillCircularStem import CycleMillCircularStem
-from Backend.Cycles.cycleMillHexagonalPocket import CycleMillHexagonalPocket
+from Backend.Cycles.cycleMillPolygonPocket import CycleMillPolygonPocket
 from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
 from Backend.Cycles.cyclePattern import CyclePatternGrid, CyclePatternCircle, CyclePatternMirror
 from Backend.Cycles.cycleStock import CycleStock

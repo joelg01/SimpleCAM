@@ -42,7 +42,8 @@ class PatternMixin:
     def read_gcode(self, gcode):
         parts = gcode.split()
         names = [part.split("=", 1)[1].upper() for part in parts if part.upper().startswith("CYCLE=")]
-        self.set_inner(next((inner for inner in self.inner_classes() if inner.code.upper() in names), None))
+        self.set_inner(next((inner for inner in self.inner_classes()
+                             if inner.code.upper() in names or (inner.legacy_code or "").upper() in names), None))
         super().read_gcode(" ".join(part for part in parts if not part.upper().startswith("CYCLE=")))
 
     def create_gcode(self):
@@ -61,8 +62,17 @@ class PatternMixin:
             moved = copy.deepcopy(self.inner)
             for key_x, key_y in self.inner._points:
                 moved.params[key_x][1], moved.params[key_y][1] = self.move_point(self.inner.value(key_x), self.inner.value(key_y), index)
+            if "ROTATION" in moved.params:
+                moved.params["ROTATION"][1] = self.move_rotation(self.inner.value("ROTATION"), index)
             result.append(moved)
         return result
+
+    def move_rotation(self, rotation, index):
+        # orientation of a copy, only circle and mirror patterns turn the copies
+        return rotation
+
+    def turn(self, angle_deg):
+        self.inner.turn(angle_deg)
 
     def cut_shape(self, tool_radius):
         shapes = [moved.cut_shape(tool_radius) for moved in self.copies()]
@@ -139,7 +149,7 @@ class CyclePatternMirror(PatternMixin, Cycle):
         'LINE_X': 'Line X: X position of a point on the mirror line.',
         'LINE_Y': 'Line Y: Y position of a point on the mirror line.',
         'ANGLE': 'Line Angle: direction of the mirror line in degrees. 90 is parallel to Y (mirrors left and right), '
-                 '0 is parallel to X (mirrors front and back). A hexagon only moves, its macro has a fixed orientation.',
+                 '0 is parallel to X (mirrors front and back).',
     }
 
     def copy_count(self):
@@ -165,8 +175,11 @@ class CyclePatternMirror(PatternMixin, Cycle):
                 params[start][1], params[end][1] = params[end][1], params[start][1]
         return result
 
-    def rotate(self, angle_deg, rotate_start):
-        super().rotate(angle_deg, rotate_start)
+    def move_rotation(self, rotation, index):
+        return rotation if index == 0 else 2 * self.value("ANGLE") - rotation
+
+    def turn(self, angle_deg):
+        super().turn(angle_deg)
         self.params["ANGLE"][1] += angle_deg # the direction of the line turns with its point
 
     def pattern_errors(self):
@@ -184,8 +197,7 @@ class CyclePatternCircle(PatternMixin, Cycle):
         "CENTER_Y": ["Center Y", 0],
         "SEGMENT": ["Segment Angle", 360],
     }
-    description = ('Repeats the cycle around a center point, the cycle turns with the pattern (a hexagon only moves, its '
-                   'macro has a fixed orientation). The position below is the first copy.')
+    description = 'Repeats the cycle around a center point, the cycle turns with the pattern. The position below is the first copy.'
     _hints = {
         'COUNT': 'Count: number of copies including the first one, at least 1.',
         'CENTER_X': 'Center X: center of the circle the copies are spread around.',
@@ -201,10 +213,16 @@ class CyclePatternCircle(PatternMixin, Cycle):
     def copy_count(self):
         return self.count()
 
-    def move_point(self, x, y, index):
+    def copy_angle(self, index):
         segment = self.value("SEGMENT")
         divisions = self.count() if abs(segment) >= 360 else self.count() - 1
-        angle = np.deg2rad(index * segment / max(divisions, 1))
+        return index * segment / max(divisions, 1)
+
+    def move_rotation(self, rotation, index):
+        return rotation + self.copy_angle(index)
+
+    def move_point(self, x, y, index):
+        angle = np.deg2rad(self.copy_angle(index))
         center_x = self.value("CENTER_X")
         center_y = self.value("CENTER_Y")
         dx = x - center_x

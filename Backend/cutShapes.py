@@ -99,26 +99,33 @@ class RoundedRect:
         return inside
 
 
-class Hexagon:
-    """Hexagon with flats parallel to X, width across flats, its corners rounded with radius (the tool radius)."""
-    def __init__(self, x, y, width, radius):
+class RegularPolygon:
+    """Regular polygon with its first corner rotation degrees from X+, width is the incircle diameter, corners rounded with radius (the tool radius)."""
+    def __init__(self, x, y, corners, width, radius, rotation = 0):
         self.x = x
         self.y = y
+        self.corners = corners
         self.radius = radius
-        self.path_flat = max(0, width / 2 - radius) # the tool center follows a hexagon one radius inside the flats
+        self.rotation = np.deg2rad(rotation)
+        self.path_flat = max(0, width / 2 - radius) # the tool center follows a polygon one radius inside the flats
 
     def bounds(self):
-        reach_x = self.path_flat / 0.866025404 + self.radius # the corners lie on the X axis
-        reach_y = self.path_flat + self.radius
-        return self.x - reach_x, self.y - reach_y, self.x + reach_x, self.y + reach_y
+        reach = self.path_flat / np.cos(np.pi / self.corners)
+        angles = self.rotation + 2 * np.pi * np.arange(self.corners) / self.corners
+        xs = reach * np.cos(angles)
+        ys = reach * np.sin(angles)
+        return (self.x + xs.min() - self.radius, self.y + ys.min() - self.radius,
+                self.x + xs.max() + self.radius, self.y + ys.max() + self.radius)
 
     def mask(self, x, y):
-        # distance to the hexagon of the tool center: fold the point into one flat (mirror symmetry), then measure
-        px = np.abs(x - self.x)
-        py = np.abs(y - self.y)
-        kx, ky, half_flat = -0.866025404, 0.5, 0.577350269 * self.path_flat
-        fold = 2 * np.minimum(kx * px + ky * py, 0)
-        px = px - fold * kx
-        py = py - fold * ky - self.path_flat
-        px = px - np.clip(px, -half_flat, half_flat)
-        return np.hypot(px, py) * np.sign(py) <= self.radius
+        # distance to the polygon of the tool center: turn the point into the sector of one flat, then measure
+        px = x - self.x
+        py = y - self.y
+        sector = 2 * np.pi / self.corners
+        angle = np.mod(np.arctan2(py, px) - self.rotation, sector) - sector / 2
+        distance = np.hypot(px, py)
+        along = distance * np.sin(angle)
+        normal = distance * np.cos(angle) - self.path_flat
+        half_flat = self.path_flat * np.tan(np.pi / self.corners)
+        along = along - np.clip(along, -half_flat, half_flat)
+        return np.hypot(along, normal) * np.sign(normal) <= self.radius

@@ -87,6 +87,7 @@ class Program:
         if not os.path.exists(self.file_path):
             return # new program, file is created on save
         cycle_classes = {subclass.code: subclass for subclass in Cycle.__subclasses__()}
+        cycle_classes.update({subclass.legacy_code: subclass for subclass in Cycle.__subclasses__() if subclass.legacy_code})
         with open(self.file_path) as f:
             lines = f.read().splitlines()
         for line in lines:
