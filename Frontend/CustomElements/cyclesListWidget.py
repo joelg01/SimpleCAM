@@ -48,7 +48,7 @@ class CyclesListWidget(QListWidget):
         # Get the item at the click position
         item = self.itemAt(pos)
         row = self.row(item)
-        if item is not None:
+        if item is not None and not self.handler.get_active_program().program_array[row].pinned:
             menu = QMenu()
             action_move_up = menu.addAction("Move up")
             action_move_down = menu.addAction("Move down")
@@ -99,9 +99,9 @@ class CyclesListWidget(QListWidget):
         self.clear()
         active_program = self.handler.get_active_program()
         for i in range(len(active_program.program_array)):
-            name = active_program.program_array[i].name
-            text = str(i + 1) + ": " + name
-            self.addItem(text)
+            self.addItem(active_program.label(i))
+            if active_program.program_array[i].pinned:
+                self.item(i).setFlags(self.item(i).flags() & ~Qt.ItemIsDragEnabled)
         self.mark_errors()
 
     def mark_errors(self):

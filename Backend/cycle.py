@@ -25,6 +25,10 @@ class Cycle:
     tool_params = []
     # True: listed in "Add Other" instead of "Add Cycle", for cycles that don't machine anything (tool change, G-code)
     other = False
+    # True: fixed first entry of every program (the stock), can't be added, moved, duplicated or deleted
+    pinned = False
+    # parameters shown as a checkbox, their value is 1 or 0
+    bool_params = []
 
     SAFE_DISTANCE_Z = 5 # save_distance_z in the macros
 

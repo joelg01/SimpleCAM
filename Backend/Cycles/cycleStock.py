@@ -1,0 +1,72 @@
+from Backend.cycle import Cycle, CycleError
+from Backend.stock import COMMENT_PREFIX, Stock
+
+
+class CycleStock(Cycle):
+    """
+    The raw material of the program, always the first entry of the program. It isn't a macro: a defined
+    stock is saved as a comment line, for the 3D view only. Nothing is written while the size comes from the cycles.
+    """
+    name = "Stock"
+    code = COMMENT_PREFIX.strip()
+    pinned = True
+    bool_params = ["AUTO"]
+    _default_params = {
+        "AUTO": ["Size from Cycles", 1],
+        "X_MIN": ["X Start", 0.0],
+        "Y_MIN": ["Y Start", 0.0],
+        "X_SIZE": ["X Size", 100.0],
+        "Y_SIZE": ["Y Size", 100.0],
+        "Z_TOP": ["Z Top", 0.0],
+        "Z_BOTTOM": ["Z Bottom", -20.0],
+    }
+    description = ('The raw material shown in the 3D view, always the first entry of the program. It doesn\'t move the '
+                   'machine. Add the machining with "Add Cycle". A defined stock is kept in the file by "Save Program".')
+    _hints = {
+        "AUTO": "Size from Cycles: the block around all cycles with a margin of 5 mm. Typing a value below switches it "
+                "off and defines the stock.",
+        "X_MIN": "X Start: X position of the corner of the stock, in workpiece coordinates.",
+        "Y_MIN": "Y Start: Y position of the corner of the stock, in workpiece coordinates.",
+        "X_SIZE": "X Size: length of the stock in X, from X Start in the positive direction.",
+        "Y_SIZE": "Y Size: length of the stock in Y, from Y Start in the positive direction.",
+        "Z_TOP": "Z Top: height of the top of the stock. With the zero on top of the stock it is 0.",
+        "Z_BOTTOM": "Z Bottom: height of the bottom of the stock, negative with the zero on top. "
+                    "A cut that reaches it leaves a hole through the stock in the 3D view.",
+    }
+
+    def auto(self):
+        return bool(self.params["AUTO"][1])
+
+    def update_parameter(self, key, value):
+        super().update_parameter(key, value)
+        if key != "AUTO":
+            self.params["AUTO"][1] = 0 # a typed value means a defined stock
+
+    def stock(self):
+        # the defined Stock, None while the size comes from the cycles
+        if self.auto():
+            return None
+        return Stock(*(self.value(key) for _, key, _ in Stock.fields))
+
+    def set_block(self, stock):
+        # shows the values of stock in the parameters, doesn't change whether it is defined
+        for name, key, _ in Stock.fields:
+            self.params[key][1] = round(float(getattr(stock, name)), 3)
+
+    def read_comment(self, line):
+        stock = Stock.from_comment(line)
+        if stock is not None:
+            self.set_block(stock)
+            self.params["AUTO"][1] = 0
+
+    def errors(self, tool):
+        if self.auto():
+            return []
+        errors = []
+        for key in ("X_SIZE", "Y_SIZE"):
+            if self.value(key) <= 0:
+                errors.append(CycleError(f"{self.params[key][0]} ({self.value(key):g}) must be larger than 0.", key))
+        if self.value("Z_TOP") <= self.value("Z_BOTTOM"):
+            errors.append(CycleError(f"Z Top ({self.value('Z_TOP'):g}) must be above Z Bottom "
+                                     f"({self.value('Z_BOTTOM'):g}).", "Z_BOTTOM"))
+        return errors

@@ -12,7 +12,7 @@ from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 from Frontend.CustomElements.hintBar import HintBar
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget, \
-    ParameterToolWidget
+    ParameterToolWidget, ParameterCheckboxWidget
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
 from Frontend.CustomElements.view3D import View3D
@@ -81,16 +81,13 @@ class MainPage(QWidget):
         self.visu_stack.addWidget(splitter)
         self.visu_stack.addWidget(self.view_3d)
         self.view_3d_button = QPushButton("3D View")
-        self.stock_button = QPushButton("Stock")
-        self.stock_button.hide() # the stock is only shown in the 3D view
+        self.view_3d_button.setStyleSheet(f"background-color: {Colors.background_button};")
+        self.view_3d_button.setFixedWidth(80)
         visu_header = QHBoxLayout()
         visu_header.setContentsMargins(0, 0, 0, 0)
         visu_header.setSpacing(0)
         visu_header.addWidget(UserBigLabel("Visualization"))
-        for button in (self.stock_button, self.view_3d_button):
-            button.setStyleSheet(f"background-color: {Colors.background_button};")
-            button.setFixedWidth(80)
-            visu_header.addWidget(button)
+        visu_header.addWidget(self.view_3d_button)
         visu_box.addLayout(visu_header)
         visu_box.addWidget(self.visu_stack)
 
@@ -167,7 +164,6 @@ class MainPage(QWidget):
         self.load_program_button.clicked.connect(self.load_program_clicked)
         self.create_program_button.clicked.connect(self.create_program_clicked)
         self.view_3d_button.clicked.connect(self.toggle_3d_view)
-        self.stock_button.clicked.connect(self.stock_clicked)
 
         # Connect Signals
         self.cycles_list.cycle_deleted.connect(self.load_all)
@@ -213,12 +209,7 @@ class MainPage(QWidget):
         show_3d = self.visu_stack.currentWidget() is not self.view_3d
         self.visu_stack.setCurrentWidget(self.view_3d if show_3d else self.visu_stack.widget(0))
         self.view_3d_button.setText("2D View" if show_3d else "3D View")
-        self.stock_button.setVisible(show_3d)
         self.update_visualization()
-
-    def stock_clicked(self):
-        if self.handler.show_stock_menu(self.library):
-            self.update_visualization()
 
     def add_button_clicked(self):
         self.show_add_menu(other=False)
@@ -231,7 +222,7 @@ class MainPage(QWidget):
         menu = QMenu()
         action_map = {}
         for subclass in Cycle.__subclasses__():
-            if subclass.other != other:
+            if subclass.pinned or subclass.other != other:
                 continue
             action = menu.addAction(subclass.name)
             action_map[action] = subclass
@@ -304,8 +295,8 @@ class MainPage(QWidget):
 
     def update_params_list(self, cycle):
         self.param_list.clear()
-        number = self.handler.active_cycle_index + 1
-        self.param_label.setText(str(number) + ": " + cycle.name)
+        self.handler.active_program.sync_stock(self.library)
+        self.param_label.setText(self.active_label())
         self.parameter_widgets = {} # key: widget, to mark the parameters of errors
         para = cycle.params
         for key in para.keys():
@@ -315,6 +306,10 @@ class MainPage(QWidget):
                 widget.input.currentIndexChanged.connect(
                     lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
                 )
+            elif key in cycle.bool_params:
+                widget = ParameterCheckboxWidget(para[key][0])
+                widget.input.setChecked(bool(para[key][1]))
+                widget.input.toggled.connect(lambda checked, k=key: self.parameter_changed(k, float(checked)))
             else:
                 widget = ParameterItemWidget(para[key][0], para[key][1])
                 widget.input.textChanged.connect(
@@ -335,15 +330,34 @@ class MainPage(QWidget):
                 return # incomplete input like "" or "-", keep the last value
         self.handler.update_parameter(key, value)
         # some cycles show a parameter in their name, e.g. "Tool Change: T2"
-        number = self.handler.active_cycle_index + 1
-        self.cycles_list.item(self.handler.active_cycle_index).setText(f"{number}: {self.handler.active_cycle.name}")
-        self.param_label.setText(f"{number}: {self.handler.active_cycle.name}")
+        self.cycles_list.item(self.handler.active_cycle_index).setText(self.active_label())
+        self.param_label.setText(self.active_label())
+        self.refresh_parameter_inputs(key)
         self.cycles_list.mark_errors() # a tool change also changes the errors of the following cycles
         self.update_visualization()
         if self.hint_key is not None:
             self.show_parameter_hint(self.hint_key) # hints can contain values calculated from the parameters
         else:
             self.show_cycle_hint()
+
+    def active_label(self):
+        return self.handler.active_program.label(self.handler.active_cycle_index)
+
+    def refresh_parameter_inputs(self, changed_key):
+        # checkboxes and values can depend on each other: a typed stock size clears "Size from Cycles",
+        # setting it fills in the calculated size. Not the other inputs while typing, that would move the cursor
+        cycle = self.handler.active_cycle
+        if not cycle.bool_params:
+            return
+        if changed_key in cycle.bool_params:
+            self.handler.active_program.sync_stock(self.library)
+        for key, widget in self.parameter_widgets.items():
+            widget.input.blockSignals(True)
+            if key in cycle.bool_params:
+                widget.input.setChecked(bool(cycle.params[key][1]))
+            elif changed_key in cycle.bool_params:
+                widget.input.setText(str(cycle.params[key][1]))
+            widget.input.blockSignals(False)
 
     def cycle_errors(self):
         return self.handler.active_program.errors(self.handler.active_cycle_index, self.library)
@@ -379,8 +393,7 @@ class MainPage(QWidget):
     def cycle_moved(self):
         self.handler.update_active_cycle_index()
         self.cycles_list.setCurrentRow(self.handler.active_cycle_index)
-        number = self.handler.active_cycle_index + 1
-        self.param_label.setText(str(number) + ": " + self.handler.active_cycle.name)
+        self.param_label.setText(self.active_label())
 
     ################################################################################################################
     ############################### Add functionality to Buttons etc.

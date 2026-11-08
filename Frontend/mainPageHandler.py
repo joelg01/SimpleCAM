@@ -5,7 +5,6 @@ from PySide6.QtWidgets import QMessageBox
 from Backend.cycle import Cycle
 import Backend.Cycles # registers all cycle classes
 from Backend.program import Program
-from Backend.stock import Stock
 from Frontend.CustomElements.userWidgets import ParameterItemWidget, ParameterCheckboxWidget
 from Frontend.CustomElements.valueDialog import ValueDialog
 
@@ -36,7 +35,7 @@ class MainPageHandler:
         self.active_cycle.update_parameter(key, value)
 
     def move_cycle_up(self, index):
-        if index > 0:
+        if index > 1: # index 0 is the stock, nothing goes above it
             cycle = self.active_program.program_array.pop(index)
             self.active_program.program_array.insert(index - 1, cycle)
         return
@@ -50,6 +49,7 @@ class MainPageHandler:
     def move_cycle(self, index, target):
         # target: insert position counted before the cycle is removed, returns the new index of the cycle
         cycle_array = self.active_program.program_array
+        target = max(target, 1) # below the stock
         if target > index:
             target -= 1
         cycle_array.insert(target, cycle_array.pop(index))
@@ -94,28 +94,6 @@ class MainPageHandler:
         for cycle in self.active_program.program_array:
             cycle.rotate(val[0], val[1])
 
-
-    def show_stock_menu(self, library):
-        # lets the user set the raw material of the program, True if it changed
-        program = self.active_program
-        stock = program.stock_block(program.cuts(library)) or Stock()
-        widget_auto = ParameterCheckboxWidget("Size from Cycles")
-        widget_auto.input.setChecked(program.stock is None)
-        rows = {name: ParameterItemWidget(label, round(float(getattr(stock, name)), 3)) for name, _, label in Stock.fields}
-        for row in rows.values():
-            row.input.textEdited.connect(lambda: widget_auto.input.setChecked(False)) # typing a size means a set size
-        dialog = ValueDialog([*rows.values(), widget_auto]) # keep a reference, the inputs are deleted with the dialog
-        if not dialog.exec_at_cursor():
-            return False
-        if widget_auto.input.isChecked():
-            program.stock = None
-            return True
-        new_stock = Stock(**{name: row.input.value() for name, row in rows.items()})
-        if not new_stock.valid():
-            QMessageBox.information(None, "Stock", "The sizes must be larger than 0 and Z Top above Z Bottom.")
-            return False
-        program.stock = new_stock
-        return True
 
     def load_program(self, file_name):
         try:

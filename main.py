@@ -115,6 +115,10 @@ if __name__ == "__main__":
             background-color: #62c7dd;
             border-radius: 5px;
         }
+        QCheckBox::indicator:checked {
+            background-color: #0b68a5;
+            border-radius: 5px;
+        }
     """)
 
     # ... load your windows or widgets

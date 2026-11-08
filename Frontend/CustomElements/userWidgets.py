@@ -107,13 +107,21 @@ class ParameterToolWidget(ParameterErrorMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
 
 
+class UserCheckBox(QCheckBox):
+    focused = Signal() # emitted when the input gets the keyboard focus, e.g. to show a hint
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self.focused.emit()
+
+
 class ParameterCheckboxWidget(QWidget):
     def __init__(self, label_text, parent=None):
         super().__init__(parent)
 
         # Create label and text input
         self.label = UserSmallLabel(label_text)
-        self.input = QCheckBox()
+        self.input = UserCheckBox()
         self.input.setFixedSize(60, 20)
         # Layout for the item
         layout = QHBoxLayout(self)
@@ -121,3 +129,6 @@ class ParameterCheckboxWidget(QWidget):
         layout.addWidget(self.input)
         layout.setContentsMargins(0, 0, 0, 0)
         #layout.setSpacing(0)
+
+    def set_error(self, error):
+        pass # a checkbox is never the reason of an error

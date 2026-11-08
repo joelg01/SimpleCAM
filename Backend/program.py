@@ -3,18 +3,34 @@ import os
 from Backend.cycle import Cycle
 from Backend.cyclehelper import TOOL_RADIUS
 from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
+from Backend.Cycles.cycleStock import CycleStock
 from Backend.stock import COMMENT_PREFIX, Stock
 
 
 class Program:
     def __init__(self, filepath ="default.gcode"):
         super().__init__()
-        self.program_array = []
+        self.program_array = [CycleStock()] # the stock is always the first entry
         self.file_path = filepath
         self.file_name = os.path.basename(self.file_path)
         self.name = self.file_name.removesuffix(".gcode")
-        self.stock = None # Stock set by the user, None: the size comes from the cycles
         self.load()
+
+    @property
+    def stock_cycle(self):
+        return self.program_array[0]
+
+    def label(self, index):
+        # text of a cycle in the list, the cycles are numbered from 1 below the stock
+        cycle = self.program_array[index]
+        return cycle.name if cycle.pinned else f"{index}: {cycle.name}"
+
+    def sync_stock(self, library):
+        # while the size comes from the cycles, the stock parameters show the calculated block
+        if self.stock_cycle.auto():
+            stock = Stock.from_cuts(self.cuts(library))
+            if stock is not None:
+                self.stock_cycle.set_block(stock)
 
     def cuts(self, library):
         # per cycle the material it removes, None if it removes nothing or has unreadable parameters (written by hand)
@@ -27,8 +43,9 @@ class Program:
         return cuts
 
     def stock_block(self, cuts):
-        # the raw material of the 3D view, None without a set stock and without any cuts
-        return self.stock if self.stock is not None else Stock.from_cuts(cuts)
+        # the raw material of the 3D view: the defined stock if it is valid, else the block around the cuts (None without any)
+        stock = self.stock_cycle.stock()
+        return stock if stock is not None and stock.valid() else Stock.from_cuts(cuts)
 
     def active_tool(self, index):
         # tool number selected by the last tool change up to cycle "index", None without a tool change
@@ -58,9 +75,10 @@ class Program:
 
     def save(self):
         lines = ["# " + os.path.basename(self.file_path)]
-        if self.stock is not None:
-            lines.append(self.stock.comment())
-        lines += [cycle.create_gcode() for cycle in self.program_array]
+        stock = self.stock_cycle.stock()
+        if stock is not None:
+            lines.append(stock.comment())
+        lines += [cycle.create_gcode() for cycle in self.program_array[1:]]
         lines += ["# End of Program", "Resting_Position"]
         with open(self.file_path, "w") as f:
             f.write("\n".join(lines))
@@ -76,7 +94,7 @@ class Program:
             if line == "# End of Program":
                 break
             if line.startswith(COMMENT_PREFIX):
-                self.stock = Stock.from_comment(line)
+                self.stock_cycle.read_comment(line)
                 continue
             if line == "" or line.startswith("#"):
                 continue
