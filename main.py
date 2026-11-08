@@ -111,13 +111,17 @@ if __name__ == "__main__":
         QCheckBox {
             color: #62c7dd;
         }
-        QCheckBox::indicator:unchecked {
-            background-color: #62c7dd;
+        QCheckBox::indicator {
+            width: 14px;
+            height: 14px;
+            border: 2px solid #0b68a5;
             border-radius: 5px;
+        }
+        QCheckBox::indicator:unchecked {
+            background-color: #a7e4e6;
         }
         QCheckBox::indicator:checked {
             background-color: #0b68a5;
-            border-radius: 5px;
         }
     """)
 
