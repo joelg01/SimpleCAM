@@ -2,7 +2,7 @@ import os
 
 from PySide6.QtGui import QCursor, Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, \
-    QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox
+    QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox, QStackedWidget
 
 from Backend.cycle import Cycle
 import Backend.Cycles # registers all cycle classes
@@ -15,6 +15,7 @@ from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoIntera
     ParameterToolWidget
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
+from Frontend.CustomElements.view3D import View3D
 from Frontend.CustomElements.visualizationView import VisualizationView
 from Frontend.colors import Colors
 from Frontend.mainPageHandler import MainPageHandler
@@ -71,10 +72,27 @@ class MainPage(QWidget):
         visu_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         self.xy_visualization = VisualizationView(scene_class=XYVisualizationScene)
         self.xz_visualization = VisualizationView(scene_class=XZVisualizationScene)
-        visu_box.addWidget(UserBigLabel("Visualization"))
-        visu_box.addWidget(splitter)
         splitter.addWidget(self.xy_visualization)
         splitter.addWidget(self.xz_visualization)
+
+        # the 2D views or the 3D view, the button in the header switches
+        self.view_3d = View3D()
+        self.visu_stack = QStackedWidget()
+        self.visu_stack.addWidget(splitter)
+        self.visu_stack.addWidget(self.view_3d)
+        self.view_3d_button = QPushButton("3D View")
+        self.stock_button = QPushButton("Stock")
+        self.stock_button.hide() # the stock is only shown in the 3D view
+        visu_header = QHBoxLayout()
+        visu_header.setContentsMargins(0, 0, 0, 0)
+        visu_header.setSpacing(0)
+        visu_header.addWidget(UserBigLabel("Visualization"))
+        for button in (self.stock_button, self.view_3d_button):
+            button.setStyleSheet(f"background-color: {Colors.background_button};")
+            button.setFixedWidth(80)
+            visu_header.addWidget(button)
+        visu_box.addLayout(visu_header)
+        visu_box.addWidget(self.visu_stack)
 
         # Main middle Box
         middle_widget = QWidget()
@@ -148,6 +166,8 @@ class MainPage(QWidget):
         self.save_program_button.clicked.connect(self.save_program_clicked)
         self.load_program_button.clicked.connect(self.load_program_clicked)
         self.create_program_button.clicked.connect(self.create_program_clicked)
+        self.view_3d_button.clicked.connect(self.toggle_3d_view)
+        self.stock_button.clicked.connect(self.stock_clicked)
 
         # Connect Signals
         self.cycles_list.cycle_deleted.connect(self.load_all)
@@ -180,9 +200,25 @@ class MainPage(QWidget):
             self.param_label.setText("Parameters")
             self.show_hint("Add a cycle with \"Add Cycle\" or load a program. Select a cycle to see what it does, "
                            "click into a parameter for an explanation.")
+        self.update_visualization()
+        self.program_label.setText(self.handler.active_program.name)
+
+    def update_visualization(self):
         self.xy_visualization.update_visu(self.handler, self.library)
         self.xz_visualization.update_visu(self.handler, self.library)
-        self.program_label.setText(self.handler.active_program.name)
+        if self.visu_stack.currentWidget() is self.view_3d: # carving is only worth it while it is visible
+            self.view_3d.update_visu(self.handler, self.library)
+
+    def toggle_3d_view(self):
+        show_3d = self.visu_stack.currentWidget() is not self.view_3d
+        self.visu_stack.setCurrentWidget(self.view_3d if show_3d else self.visu_stack.widget(0))
+        self.view_3d_button.setText("2D View" if show_3d else "3D View")
+        self.stock_button.setVisible(show_3d)
+        self.update_visualization()
+
+    def stock_clicked(self):
+        if self.handler.show_stock_menu(self.library):
+            self.update_visualization()
 
     def add_button_clicked(self):
         self.show_add_menu(other=False)
@@ -303,8 +339,7 @@ class MainPage(QWidget):
         self.cycles_list.item(self.handler.active_cycle_index).setText(f"{number}: {self.handler.active_cycle.name}")
         self.param_label.setText(f"{number}: {self.handler.active_cycle.name}")
         self.cycles_list.mark_errors() # a tool change also changes the errors of the following cycles
-        self.xy_visualization.update_visu(self.handler, self.library)
-        self.xz_visualization.update_visu(self.handler, self.library)
+        self.update_visualization()
         if self.hint_key is not None:
             self.show_parameter_hint(self.hint_key) # hints can contain values calculated from the parameters
         else:

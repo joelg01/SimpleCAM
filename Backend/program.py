@@ -3,6 +3,7 @@ import os
 from Backend.cycle import Cycle
 from Backend.cyclehelper import TOOL_RADIUS
 from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
+from Backend.stock import COMMENT_PREFIX, Stock
 
 
 class Program:
@@ -12,7 +13,22 @@ class Program:
         self.file_path = filepath
         self.file_name = os.path.basename(self.file_path)
         self.name = self.file_name.removesuffix(".gcode")
+        self.stock = None # Stock set by the user, None: the size comes from the cycles
         self.load()
+
+    def cuts(self, library):
+        # per cycle the material it removes, None if it removes nothing or has unreadable parameters (written by hand)
+        cuts = []
+        for index, cycle in enumerate(self.program_array):
+            try:
+                cuts.append(cycle.cut(self.tool_radius(index, library)))
+            except (KeyError, ValueError, TypeError):
+                cuts.append(None)
+        return cuts
+
+    def stock_block(self, cuts):
+        # the raw material of the 3D view, None without a set stock and without any cuts
+        return self.stock if self.stock is not None else Stock.from_cuts(cuts)
 
     def active_tool(self, index):
         # tool number selected by the last tool change up to cycle "index", None without a tool change
@@ -42,6 +58,8 @@ class Program:
 
     def save(self):
         lines = ["# " + os.path.basename(self.file_path)]
+        if self.stock is not None:
+            lines.append(self.stock.comment())
         lines += [cycle.create_gcode() for cycle in self.program_array]
         lines += ["# End of Program", "Resting_Position"]
         with open(self.file_path, "w") as f:
@@ -57,6 +75,9 @@ class Program:
             line = line.strip()
             if line == "# End of Program":
                 break
+            if line.startswith(COMMENT_PREFIX):
+                self.stock = Stock.from_comment(line)
+                continue
             if line == "" or line.startswith("#"):
                 continue
             if line == "Resting_Position":

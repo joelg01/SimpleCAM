@@ -2,6 +2,7 @@ import numpy as np
 from PySide6.QtGui import QPen, QColor, QBrush, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
+from Backend.cutShapes import RoundedRect
 from Backend.cycle import Cycle, CycleError
 
 
@@ -44,6 +45,10 @@ class CycleMillOpenRectPocket(Cycle):
         if length < 2 * r_corner:
             errors.append(CycleError(f"Start → End ({length:g}) must be at least 2 × Corner Radius ({2 * r_corner:g}) long."))
         return errors
+
+    def cut_shape(self, tool_radius):
+        return RoundedRect(self.value("X_START"), self.value("Y_START"), self.value("X_END"), self.value("Y_END"),
+                           self.value("STOCK_XY"), self.value("CORNER_RADIUS"))
 
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]

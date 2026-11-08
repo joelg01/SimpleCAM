@@ -1,6 +1,7 @@
 from PySide6.QtGui import QPen, QColor, QBrush, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
+from Backend.cutShapes import RoundedRect
 from Backend.cycle import Cycle, CycleError
 
 
@@ -31,6 +32,10 @@ class CycleMillLine(Cycle):
         if self.value("STOCK_XY") < 0.1:
             errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
         return errors
+
+    def cut_shape(self, tool_radius):
+        return RoundedRect(self.value("X_START"), self.value("Y_START"), self.value("X_END"), self.value("Y_END"),
+                           self.value("STOCK_XY"), tool_radius, extend=tool_radius)
 
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]

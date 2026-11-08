@@ -27,6 +27,7 @@ python -m venv .venv
 ## Using the app
 
 1. **Add Cycle** adds a machining cycle after the selected one, **Add Other** a tool change or a line of custom G-code. Its parameters appear in the middle column, and the top bar explains the selected cycle, or the parameter you clicked into. The XY and XZ views show the selected cycle highlighted, together with all cycles before it.
+   **3D View** switches to a solid view of the part after the selected cycle, with its area in orange (left mouse rotates, Ctrl + left or middle mouse moves, the wheel zooms). It shows the finished shapes, not the toolpaths. The raw material comes from the cycles with a 5 mm margin; **Stock** sets its real size, and **Save Program** keeps it in the file as a `# Stock ...` comment.
 2. Right-click a cycle to move, duplicate, shift, rotate or delete it (tool changes and custom G-code have no position, so they can't be shifted or rotated). **Modify Program** shifts or rotates all cycles at once.
 3. **Save Program** writes the `.gcode` file (programs live in `Gcodes/`). Upload it in Mainsail and start it like a print.
 4. **Define Tools** opens the tool library. Tools are stored in `Tools/tools.json`, separate from the programs, so every program uses the same tools. Changes are saved right away. **Modify Tool** (or a right-click) changes the number (swaps with an existing tool), duplicates or deletes a tool.
@@ -76,6 +77,8 @@ Backend/
   cycle.py           base class: parameters, G-code read/write, shift/rotate
   Cycles/            one class per cycle macro (registered in __init__.py)
   program.py         load/save of .gcode programs
+  cutShapes.py       areas the cycles remove, for the 3D view
+  stock.py           raw material and its height grid for the 3D view
   tool.py            one tool: data of the Tool macro, G-code and JSON conversion
   toolLibrary.py     tool library (Tools/tools.json), export/import
 Frontend/            pages and widgets (PySide6)
@@ -87,5 +90,5 @@ Tools/               tool library
 ### Adding a cycle
 
 1. Write the macro in `Macros/CNC_Mill/` and include it in `Macros/CNC_Mill.cfg`.
-2. Add a `Cycle` subclass in `Backend/Cycles/` with `code` set to the macro name. Its `_default_params` keys must match the macro's `params.<KEY>` names. Set `_points` to the X/Y parameter pairs that shift and rotate should move, implement `paint_xy`/`paint_xz`, and write the hint texts `description` and `_hints` shown in the top bar.
+2. Add a `Cycle` subclass in `Backend/Cycles/` with `code` set to the macro name. Its `_default_params` keys must match the macro's `params.<KEY>` names. Set `_points` to the X/Y parameter pairs that shift and rotate should move, implement `paint_xy`/`paint_xz` and `cut_shape` (the area it removes, for the 3D view), and write the hint texts `description` and `_hints` shown in the top bar.
 3. Import it in `Backend/Cycles/__init__.py`.

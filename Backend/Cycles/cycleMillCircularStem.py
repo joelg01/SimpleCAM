@@ -1,6 +1,7 @@
 from PySide6.QtGui import QPen, QColor, QBrush, QPainterPath, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
+from Backend.cutShapes import Disk
 from Backend.cycle import Cycle, CycleError
 
 
@@ -29,6 +30,10 @@ class CycleMillCircularStem(Cycle):
         if self.value("STOCK_XY") < 0.1:
             errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
         return errors
+
+    def cut_shape(self, tool_radius):
+        r_stem = self.value("DIAMETER") / 2
+        return Disk(self.value("X_START"), self.value("Y_START"), r_stem + self.value("STOCK_XY"), r_stem)
 
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]

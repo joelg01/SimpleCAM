@@ -1,6 +1,7 @@
 from PySide6.QtGui import QBrush, QColor, QPen, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
+from Backend.cutShapes import Disk
 from Backend.cycle import Cycle, CycleError
 
 
@@ -35,6 +36,9 @@ class CycleMillCircularPocket(Cycle):
                                          f"tool radius ({r_helix + r_tool:g}), the diameter at least "
                                          f"{2 * (r_helix + r_tool) + 0.2:g}.", "DIAMETER"))
         return errors
+
+    def cut_shape(self, tool_radius):
+        return Disk(self.value("X_START"), self.value("Y_START"), self.value("DIAMETER") / 2)
 
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]

@@ -3,6 +3,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QPen, QColor, QBrush, QPolygonF, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
+from Backend.cutShapes import Hexagon
 from Backend.cycle import Cycle, CycleError
 
 
@@ -42,6 +43,9 @@ class CycleMillHexagonalPocket(Cycle):
         # the tool center follows a hexagon with its flats one tool radius inside, distance center to its corner
         r_path = max(0, self.params["WIDTH"][1] / 2 - tool_radius)
         return r_path / 0.866025
+
+    def cut_shape(self, tool_radius):
+        return Hexagon(self.value("X_START"), self.value("Y_START"), self.value("WIDTH"), tool_radius)
 
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]

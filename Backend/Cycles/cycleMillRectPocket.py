@@ -3,6 +3,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QPen, QColor, QBrush, QPolygonF, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
+from Backend.cutShapes import RoundedRect
 from Backend.cycle import Cycle, CycleError
 
 
@@ -78,6 +79,11 @@ class CycleMillRectPocket(Cycle):
                 p = p1 + (a + r * np.cos(angle)) * u + (b + r * np.sin(angle)) * n
                 points.append(QPointF(p[0], -p[1]))
         return points
+
+    def cut_shape(self, tool_radius):
+        radius = self.value("CORNER_RADIUS")
+        return RoundedRect(self.value("X_START"), self.value("Y_START"), self.value("X_END"), self.value("Y_END"),
+                           self.value("WIDTH"), radius, radius)
 
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]

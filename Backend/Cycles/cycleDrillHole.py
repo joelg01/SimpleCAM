@@ -1,6 +1,7 @@
 from PySide6.QtGui import QPen, QColor, QBrush, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
+from Backend.cutShapes import Disk
 from Backend.cycle import Cycle
 
 
@@ -22,6 +23,9 @@ class CycleDrillHole(Cycle):
 
     def errors(self, tool):
         return self.stock_z_errors(tool)
+
+    def cut_shape(self, tool_radius):
+        return Disk(self.value("X"), self.value("Y"), tool_radius)
 
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X"][1]

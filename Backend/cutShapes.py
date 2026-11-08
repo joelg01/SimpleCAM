@@ -1,0 +1,108 @@
+import numpy as np
+
+
+# The area a cycle removes, in machine coordinates (Y not flipped).
+# bounds() is (x_min, y_min, x_max, y_max), mask(x, y) tells for arrays of points which ones are inside.
+
+
+class Disk:
+    """Circle, or a ring if inner_radius is set (a stem stays standing inside it)."""
+    def __init__(self, x, y, radius, inner_radius = 0):
+        self.x = x
+        self.y = y
+        self.radius = radius
+        self.inner_radius = inner_radius
+
+    def bounds(self):
+        return self.x - self.radius, self.y - self.radius, self.x + self.radius, self.y + self.radius
+
+    def mask(self, x, y):
+        distance = np.hypot(x - self.x, y - self.y)
+        return (distance >= self.inner_radius) & (distance <= self.radius)
+
+
+class Capsule:
+    """Everything within radius of the line from point 1 to point 2: the path of a tool along a slot."""
+    def __init__(self, x1, y1, x2, y2, radius):
+        self.p1 = np.array([x1, y1], dtype=float)
+        self.p2 = np.array([x2, y2], dtype=float)
+        self.radius = radius
+
+    def bounds(self):
+        low = np.minimum(self.p1, self.p2) - self.radius
+        high = np.maximum(self.p1, self.p2) + self.radius
+        return low[0], low[1], high[0], high[1]
+
+    def mask(self, x, y):
+        dx, dy = self.p2 - self.p1
+        length_squared = dx * dx + dy * dy
+        t = 0.0
+        if length_squared > 0:
+            t = np.clip(((x - self.p1[0]) * dx + (y - self.p1[1]) * dy) / length_squared, 0, 1)
+        return np.hypot(x - self.p1[0] - t * dx, y - self.p1[1] - t * dy) <= self.radius
+
+
+class RoundedRect:
+    """
+    Rectangle with the side wall from point 1 to point 2, extending width to the left of that direction.
+    wall_radius rounds the two corners on the wall, far_radius the two on the opposite side (0: open side, square).
+    extend lengthens the wall on both ends.
+    """
+    def __init__(self, x1, y1, x2, y2, width, wall_radius, far_radius = 0, extend = 0):
+        p1 = np.array([x1, y1], dtype=float)
+        p2 = np.array([x2, y2], dtype=float)
+        length = np.linalg.norm(p2 - p1)
+        self.u = (p2 - p1) / length if length > 0 else np.array([1.0, 0.0])
+        self.n = np.array([-self.u[1], self.u[0]]) # left normal, into the material like v10e in the macros
+        self.origin = p1 - self.u * extend
+        self.length = length + 2 * extend
+        self.width = max(width, 0)
+        limit = min(self.length / 2, self.width / 2 if far_radius > 0 else self.width)
+        self.wall_radius = np.clip(wall_radius, 0, limit)
+        self.far_radius = np.clip(far_radius, 0, limit)
+
+    def bounds(self):
+        corners = np.array([self.origin + a * self.length * self.u + b * self.width * self.n
+                            for a, b in ((0, 0), (1, 0), (0, 1), (1, 1))])
+        low = corners.min(axis=0)
+        high = corners.max(axis=0)
+        return low[0], low[1], high[0], high[1]
+
+    def mask(self, x, y):
+        # local coordinates: along the wall and away from it
+        px = x - self.origin[0]
+        py = y - self.origin[1]
+        along = px * self.u[0] + py * self.u[1]
+        away = px * self.n[0] + py * self.n[1]
+        inside = (along >= 0) & (along <= self.length) & (away >= 0) & (away <= self.width)
+        to_end = np.minimum(along, self.length - along)
+        for radius, to_side in ((self.wall_radius, away), (self.far_radius, self.width - away)):
+            if radius > 0:
+                corner = (to_end < radius) & (to_side < radius)
+                inside &= ~(corner & (np.hypot(radius - to_end, radius - to_side) > radius))
+        return inside
+
+
+class Hexagon:
+    """Hexagon with flats parallel to X, width across flats, its corners rounded with radius (the tool radius)."""
+    def __init__(self, x, y, width, radius):
+        self.x = x
+        self.y = y
+        self.radius = radius
+        self.path_flat = max(0, width / 2 - radius) # the tool center follows a hexagon one radius inside the flats
+
+    def bounds(self):
+        reach_x = self.path_flat / 0.866025404 + self.radius # the corners lie on the X axis
+        reach_y = self.path_flat + self.radius
+        return self.x - reach_x, self.y - reach_y, self.x + reach_x, self.y + reach_y
+
+    def mask(self, x, y):
+        # distance to the hexagon of the tool center: fold the point into one flat (mirror symmetry), then measure
+        px = np.abs(x - self.x)
+        py = np.abs(y - self.y)
+        kx, ky, half_flat = -0.866025404, 0.5, 0.577350269 * self.path_flat
+        fold = 2 * np.minimum(kx * px + ky * py, 0)
+        px = px - fold * kx
+        py = py - fold * ky - self.path_flat
+        px = px - np.clip(px, -half_flat, half_flat)
+        return np.hypot(px, py) * np.sign(py) <= self.radius

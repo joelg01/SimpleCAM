@@ -1,6 +1,7 @@
 from PySide6.QtGui import QPen, QColor, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
+from Backend.cutShapes import Capsule
 from Backend.cycle import Cycle
 
 
@@ -26,6 +27,9 @@ class CycleMillSlot(Cycle):
 
     def errors(self, tool):
         return self.stock_z_errors(tool)
+
+    def cut_shape(self, tool_radius):
+        return Capsule(self.value("X_START"), self.value("Y_START"), self.value("X_END"), self.value("Y_END"), tool_radius)
 
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]

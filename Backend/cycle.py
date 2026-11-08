@@ -8,6 +8,8 @@ from Backend.cyclehelper import CycleHelper
 
 # an error of Cycle.errors(): its text, and the parameter key to change if there is one clear reason, else None
 CycleError = namedtuple("CycleError", ["text", "key"], defaults=[None])
+# material a cycle removes: its area (Backend/cutShapes.py), the floor Z and the top of the material Z + STOCK_Z
+Cut = namedtuple("Cut", ["shape", "z", "top"])
 
 
 class Cycle:
@@ -110,6 +112,17 @@ class Cycle:
 
     def paint_xz(self, scene, tool_radius, highlight = False):
         return
+
+    def cut_shape(self, tool_radius):
+        # area the cycle removes for the 3D view, the same outline as paint_xy. None: removes nothing
+        return None
+
+    def cut(self, tool_radius):
+        shape = self.cut_shape(tool_radius)
+        if shape is None:
+            return None
+        z = self.value("Z")
+        return Cut(shape, z, z + self.value("STOCK_Z"))
 
     def movable(self):
         # shift and rotate only change the _points, a cycle without points has nothing to move
