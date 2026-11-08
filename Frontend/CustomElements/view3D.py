@@ -13,6 +13,41 @@ LIGHT = np.array([0.35, -0.45, 0.82]) # direction to the light, baked into the v
 AMBIENT = 0.40
 # brightness of the outer faces of the block: -Y, +X, +Y, -X
 SIDE_SHADES = (0.72, 0.60, 0.50, 0.55)
+# grid of the planes, the same as in the 2D views (XYVisualizationScene, XZVisualizationScene)
+GRID_STEP = 10
+GRID_XY = 200
+GRID_Z = 100
+GRID_COLOR = (200 / 255, 200 / 255, 200 / 255, 1)
+GRID_WIDTH = 0.75
+AXIS_COLOR = (0, 0, 0, 1)
+
+
+def line_options(depth_range = (0, 1)):
+    # depth range set on every item that shares it, GL state stays set for the items drawn after
+    return {GL.GL_DEPTH_TEST: True, GL.GL_BLEND: False, GL.GL_CULL_FACE: False, "glDepthRange": depth_range}
+
+
+def plane_grid(a_size, b_size):
+    # line ends of a grid in a plane (a, b) around the origin, b flipped like the scene coordinates of the 2D views
+    # the lines through zero are left out, those are the axes
+    a_values = [value for value in range(-a_size, a_size, GRID_STEP) if value != 0]
+    b_values = [value for value in range(-b_size, b_size, GRID_STEP) if value != 0]
+    ends = []
+    for a in a_values:
+        ends += [(a, b_size), (a, -b_size)]
+    for b in b_values:
+        ends += [(-a_size, -b), (a_size, -b)]
+    return np.array(ends, dtype=float)
+
+
+def grid_lines():
+    # line ends of the grids on the XY, XZ and YZ planes
+    xy = plane_grid(GRID_XY, GRID_XY)
+    xz = plane_grid(GRID_XY, GRID_Z)
+    yz = plane_grid(GRID_XY, GRID_Z)
+    return np.vstack((np.column_stack((xy[:, 0], xy[:, 1], np.zeros(len(xy)))),
+                      np.column_stack((xz[:, 0], np.zeros(len(xz)), xz[:, 1])),
+                      np.column_stack((np.zeros(len(yz)), yz[:, 0], yz[:, 1]))))
 
 
 def smoothed(values, radius = 2):
@@ -83,6 +118,14 @@ class View3D(gl.GLViewWidget):
         self.mesh = None
         self.fitted_stock = None # stock the camera was last fitted to
         self.axes = []
+        self.setCameraPosition(distance=800, elevation=40, azimuth=-65) # the grid, until there is a part to fit to
+        axes = np.array([(-GRID_XY, 0, 0), (GRID_XY, 0, 0), (0, -GRID_XY, 0), (0, GRID_XY, 0), (0, 0, -GRID_Z), (0, 0, GRID_Z)],
+                        dtype=float)
+        self.addItem(gl.GLLinePlotItem(pos=grid_lines(), color=GRID_COLOR, width=GRID_WIDTH, mode="lines",
+                                       glOptions=line_options()))
+        # a tiny depth bias, so the axes stay black where grid lines cross them, as in the 2D views
+        self.addItem(gl.GLLinePlotItem(pos=axes, color=AXIS_COLOR, width=1, mode="lines",
+                                       glOptions=line_options(depth_range=(0, 0.999999))))
 
     def orbit(self, azim, elev):
         # the block has no underside, keep the camera above the horizon
@@ -111,7 +154,9 @@ class View3D(gl.GLViewWidget):
                     vertexColors=np.column_stack((np.vstack((colors, side_colors)),
                                                   np.ones(len(vertices) + len(side_vertices)))).astype(np.float32))
         if self.mesh is None:
-            self.mesh = gl.GLMeshItem(smooth=True, computeNormals=False, **data)
+            # pushed back a little in depth: with the zero on top of the stock the XY grid lies exactly on its surface
+            options = {**line_options(), GL.GL_POLYGON_OFFSET_FILL: True, "glPolygonOffset": (1, 2)}
+            self.mesh = gl.GLMeshItem(smooth=True, computeNormals=False, glOptions=options, **data)
             self.addItem(self.mesh)
         else:
             self.mesh.setMeshData(**data)
