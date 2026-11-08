@@ -44,6 +44,9 @@ python -m venv .venv
 | Drill Hole | `Drill_Hole` | A pecked hole at one position |
 | Circular Stem | `Mill_Circular_Stem` | Mills around a round stem so it remains standing |
 | Hexagonal Pocket | `Mill_Hexagonal_Pocket` | A hex pocket (size across flats), flats parallel to X |
+| Grid Pattern | `Pattern_Grid` | Repeats a cycle in a rectangular grid |
+| Circle Pattern | `Pattern_Circle` | Repeats a cycle around a center, over the full circle or a segment |
+| Mirror Pattern | `Pattern_Mirror` | Runs a cycle and a copy mirrored across a line |
 | Tool Change | `M6` | Selects a tool of the tools page (`M6 T<n>`), the following cycles use its data. Only switches the tool data and length offset, the machine doesn't stop for a manual change |
 | Custom Gcode | (any) | One line of free G-code, e.g. `G4 P1000` |
 

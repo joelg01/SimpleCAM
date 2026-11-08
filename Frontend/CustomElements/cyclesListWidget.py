@@ -56,9 +56,9 @@ class CyclesListWidget(QListWidget):
             action_shift_position = menu.addAction("Shift Position")
             action_rotate = menu.addAction("Rotate")
             # e.g. tool change or custom G-code have no position, hide the entries
-            movable = self.handler.get_active_program().program_array[row].movable()
-            action_shift_position.setVisible(movable)
-            action_rotate.setVisible(movable)
+            cycle = self.handler.get_active_program().program_array[row]
+            action_shift_position.setVisible(cycle.movable())
+            action_rotate.setVisible(cycle.movable() and cycle.rotatable())
             action_delete = menu.addAction("Delete")
             action = menu.exec_(self.mapToGlobal(pos))
             if action == action_move_up:

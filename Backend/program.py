@@ -101,8 +101,8 @@ class Program:
             if line == "Resting_Position":
                 continue # written by save() at the end, older files have it without "# End of Program"
             code = line.split()[0]
-            if code in cycle_classes:
+            try:
                 self.program_array.append(cycle_classes[code](line))
-            else:
+            except (KeyError, ValueError): # no such cycle, or a pattern of a cycle the CAM can't repeat
                 self.program_array.append(CycleCustomGcode(line))
 

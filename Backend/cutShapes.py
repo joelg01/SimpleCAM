@@ -5,6 +5,22 @@ import numpy as np
 # bounds() is (x_min, y_min, x_max, y_max), mask(x, y) tells for arrays of points which ones are inside.
 
 
+class Union:
+    """Several shapes that are cut together, the copies of a pattern."""
+    def __init__(self, shapes):
+        self.shapes = shapes
+
+    def bounds(self):
+        bounds = np.array([shape.bounds() for shape in self.shapes])
+        return bounds[:, 0].min(), bounds[:, 1].min(), bounds[:, 2].max(), bounds[:, 3].max()
+
+    def mask(self, x, y):
+        result = np.zeros(np.shape(x), dtype=bool)
+        for shape in self.shapes:
+            result |= shape.mask(x, y)
+        return result
+
+
 class Disk:
     """Circle, or a ring if inner_radius is set (a stem stays standing inside it)."""
     def __init__(self, x, y, radius, inner_radius = 0):

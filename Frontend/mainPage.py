@@ -1,4 +1,5 @@
 import os
+from functools import partial
 
 from PySide6.QtGui import QCursor, Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, \
@@ -239,16 +240,21 @@ class MainPage(QWidget):
         for subclass in Cycle.__subclasses__():
             if subclass.pinned or subclass.other != other:
                 continue
-            action = menu.addAction(subclass.name)
-            action_map[action] = subclass
+            if subclass.pattern:
+                # a pattern repeats another cycle, the submenu asks which one
+                submenu = menu.addMenu(subclass.name)
+                for inner in subclass.inner_classes():
+                    action_map[submenu.addAction(inner.name)] = subclass, partial(subclass, inner_class=inner)
+                continue
+            action_map[menu.addAction(subclass.name)] = subclass, subclass
         selected_action = menu.exec(QCursor.pos())
         if selected_action:
-            subclass = action_map[selected_action]
+            subclass, create_cycle = action_map[selected_action]
             if subclass.tool_params and not self.library.tools:
                 QMessageBox.information(self, subclass.name, "There are no tools yet. "
                                         "Define a tool first with \"Define Tools\".")
                 return
-            self.handler.add_cycle(subclass)
+            self.handler.add_cycle(create_cycle)
             for key in subclass.tool_params:
                 # only existing tools: start with the first tool if the default number doesn't exist
                 if self.library.get(int(self.handler.active_cycle.params[key][1])) is None:
@@ -265,6 +271,10 @@ class MainPage(QWidget):
             self.handler.shift_all_cycles(shift_values)
             self.load_all()
         if action == action_rotate:
+            if not all(cycle.rotatable() for cycle in self.handler.active_program.program_array):
+                QMessageBox.information(self, "Rotate all Cycles", "The program contains a grid pattern. A grid always "
+                                        "runs along X and Y, so the program can't be rotated.")
+                return
             rotate_values = self.handler.show_rotate_menu()
             self.handler.rotate_all_cycles(rotate_values)
             self.load_all()

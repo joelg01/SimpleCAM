@@ -17,6 +17,7 @@ class CycleMillSlot(Cycle):
         "STOCK_Z": ["Stock in Z", 5]
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
+    mirror_keeps_direction = True # the same on both sides, and a mirrored copy has to plunge at its mirrored Start
     description = 'Mills a slot as wide as the tool, with the tool center moving from Start to End. Each pass plunges at Start. The step down is limited further because the full tool width cuts.'
     _hints = {
         'X_START': 'Start of the slot (tool center). The tool plunges here on every pass.',

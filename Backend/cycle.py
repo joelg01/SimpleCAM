@@ -27,6 +27,10 @@ class Cycle:
     other = False
     # True: fixed first entry of every program (the stock), can't be added, moved, duplicated or deleted
     pinned = False
+    # True: repeats another cycle (Backend/Cycles/cyclePattern.py), its menu entry asks which one
+    pattern = False
+    # True: a mirrored copy keeps Start and End instead of swapping them, keep_direction in Pattern_Mirror must match
+    mirror_keeps_direction = False
     # parameters shown as a checkbox, their value is 1 or 0
     bool_params = []
 
@@ -131,6 +135,9 @@ class Cycle:
     def movable(self):
         # shift and rotate only change the _points, a cycle without points has nothing to move
         return bool(self._points)
+
+    def rotatable(self):
+        return True
 
     def shift(self, shift_x, shift_y, shift_z):
         for key_x, key_y in self._points:
