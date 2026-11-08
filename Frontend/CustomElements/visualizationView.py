@@ -84,6 +84,8 @@ class VisualizationView(QGraphicsView):
                     cycles[i].paint_xy(self.scene, tool_radius, highlight)
                 case "xz":
                     cycles[i].paint_xz(self.scene, tool_radius, highlight)
+            if cycles[i].pinned:
+                continue # selecting the stock by a click would hide all cycles, it is drawn below them
             for item in set(self.scene.items()) - painted:
                 item.setData(0, i) # the cycle index, for selecting it with a click
         self.viewport().update()

@@ -200,6 +200,7 @@ class MainPage(QWidget):
         self.program_label.setText(self.handler.active_program.name)
 
     def update_visualization(self):
+        self.handler.active_program.sync_stock(self.library)
         self.xy_visualization.update_visu(self.handler, self.library)
         self.xz_visualization.update_visu(self.handler, self.library)
         if self.visu_stack.currentWidget() is self.view_3d: # carving is only worth it while it is visible
@@ -383,6 +384,8 @@ class MainPage(QWidget):
     def show_parameter_hint(self, key):
         # hint of the parameter, the errors it is the reason of in red above it
         cycle = self.handler.active_cycle
+        if key not in cycle.params:
+            return # focus moved to an input of the previous cycle while the list is rebuilt
         text = cycle.hint(key) or cycle.params[key][0]
         errors = self.cycle_errors()
         error = " ".join(error.text for error in errors if error.key == key)

@@ -26,11 +26,11 @@ class Program:
         return cycle.name if cycle.pinned else f"{index}: {cycle.name}"
 
     def sync_stock(self, library):
-        # while the size comes from the cycles, the stock parameters show the calculated block
-        if self.stock_cycle.auto():
-            stock = Stock.from_cuts(self.cuts(library))
-            if stock is not None:
-                self.stock_cycle.set_block(stock)
+        # updates the block the views show, while the size comes from the cycles the parameters show it too
+        block = self.stock_block(self.cuts(library))
+        self.stock_cycle.block = block
+        if self.stock_cycle.auto() and block is not None:
+            self.stock_cycle.set_block(block)
 
     def cuts(self, library):
         # per cycle the material it removes, None if it removes nothing or has unreadable parameters (written by hand)

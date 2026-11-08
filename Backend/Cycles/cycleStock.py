@@ -1,3 +1,5 @@
+from PySide6.QtGui import QBrush, QColor, QPen, Qt
+
 from Backend.cycle import Cycle, CycleError
 from Backend.stock import COMMENT_PREFIX, Stock
 
@@ -33,6 +35,24 @@ class CycleStock(Cycle):
         "Z_BOTTOM": "Z Bottom: height of the bottom of the stock, negative with the zero on top. "
                     "A cut that reaches it leaves a hole through the stock in the 3D view.",
     }
+
+    block = None # the Stock the views show, set by Program.sync_stock. None: there is no stock to show
+
+    def paint_rect(self, scene, x, y, width, height, highlight):
+        pen = QPen(Qt.black)
+        pen.setCosmetic(True)
+        brush = QBrush(QColor(150, 160, 175, self.helper.set_transparency(highlight))) # gray, like the 3D view
+        scene.addRect(x, y, width, height, pen, brush)
+
+    def paint_xy(self, scene, tool_radius, highlight = False):
+        if self.block is not None:
+            self.paint_rect(scene, self.block.x_min, -(self.block.y_min + self.block.y_size),
+                            self.block.x_size, self.block.y_size, highlight)
+
+    def paint_xz(self, scene, tool_radius, highlight = False):
+        if self.block is not None:
+            self.paint_rect(scene, self.block.x_min, -self.block.z_top, self.block.x_size,
+                            self.block.z_top - self.block.z_bottom, highlight)
 
     def auto(self):
         return bool(self.params["AUTO"][1])
