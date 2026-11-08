@@ -17,7 +17,7 @@ class PatternMixin:
     """
     pattern = True
     short_name = ""
-    extra_points = [] # further points that move with shift/rotate besides those of the repeated cycle
+    extra_points = [] # the reference point of the pattern, it moves with shift/rotate besides the points of the repeated cycle
 
     @staticmethod
     def inner_classes():
@@ -36,7 +36,7 @@ class PatternMixin:
             raise ValueError("A pattern needs a cycle with a position to repeat")
         self.inner = inner_class()
         self.params = {**self.params, **self.inner.params}
-        self._points = list(self.inner._points) + self.extra_points
+        self._points = self.extra_points + list(self.inner._points) # the reference point first, "rotate around start" uses it
         self.name = f"{self.short_name}: {self.inner.name}"
 
     def read_gcode(self, gcode):
