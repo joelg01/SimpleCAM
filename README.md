@@ -56,7 +56,7 @@ The visualization uses a fixed tool radius of 2.5 mm for now.
 
 ## Machine side (Klipper)
 
-`Macros/` is a copy of the Klipper config directory (`~/printer_data/config`). After changing a file there, copy it to the printer and restart Klipper. `printer_CNC.cfg` is the config of the mill, `printer_corexy.cfg` the one of a small test bench. `CNC_Mill.cfg` includes all cycle macros and sets up `[save_variables]` in `CNC_Mill/variables.cfg`.
+`Macros/` is a copy of the Klipper config directory (`~/printer_data/config`). After changing a file there, copy it to the printer and restart Klipper. `printer.cfg` is the config of the mill. `TestBench/` is for a small test bench without rotary motors: copy `Macros/` to the bench and then the contents of `TestBench/` over it, which replaces `printer.cfg` and `CNC_Mill/Rotary.cfg`. `CNC_Mill.cfg` includes all cycle macros and sets up `[save_variables]` in `CNC_Mill/variables.cfg`.
 
 Don't overwrite `CNC_Mill/variables.cfg` on the printer with the repo version: on the machine it also holds the tool table and the saved coordinate systems.
 
@@ -69,6 +69,10 @@ Set_Workpiece_Coordinates X=0 Y=0 Z=0
 ```
 
 `Tool` stores a tool in the tool table (it doesn't select it), `Edit_Tool TOOL_NUMBER=n LENGTH=...` changes single values of an existing tool and keeps the rest, `M6 T<n>` selects it and applies its length offset, and `List_Tools` prints the table. `Save_Current_Coord_Sys DAT=n` and `Load_Saved_Coord_Sys DAT=n` save and restore a workpiece zero.
+
+### Rotary axes
+
+`Rotate_Axes A=.. B=.. C=.. X=.. Y=.. Z=..` retracts, turns the axes and switches to the rotated work coordinate system, turning around the point X Y Z of the work coordinates at all axes 0. The cycles after it are programmed in that system, and `Rotate_Axes A=0 B=0 C=0` brings back the original zero. A turns the table around X, C is mounted on A and turns around Z, B tilts the head around Y. Setup: link `Macros/rotary_frame.py` to `~/klipper/klippy/extras/rotary_frame.py`, add the path to `~/klipper/.git/info/exclude`, define `[manual_stepper axis_b]` (and `axis_a`, `axis_c`), set the positions in `[rotary_frame]` in `printer.cfg` and restart the Klipper service. Axes without their values refuse to turn.
 
 If a cycle gets invalid parameters (for example a pocket deeper than the cutter length), Klipper stops the program with an error before that cycle moves.
 
