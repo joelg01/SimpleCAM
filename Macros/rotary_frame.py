@@ -1,13 +1,17 @@
 # Rotated work coordinate system for indexed rotary axes.
 #
 # A turns the table around X, C is mounted on the A axis and turns the part around Z, B tilts the head around Y.
-# All directions follow the right hand rule. The axes turn, stop, and then the part is milled.
+# Directions follow ISO: a positive angle is the right hand rule for the tool relative to the part. A and C move the
+# part, so the table itself turns the opposite way (+C is clockwise seen from above). The axes turn, stop, and then the part is milled.
 #
 # The Klipper position (G-code position + work zero + tool length) is turned as a whole just before the move:
-#     machine = P_out + v + R_B * (R_C * (position - P_in) - v)
+#     machine = P_out + v + R_B * (position - P_in - v)
+# Only B turns the program axes, so program Z stays along the tool. A and C only move the rotation point with the table,
+# the program stays parallel to the machine axes.
 # P_in   machine position of the rotation point with all axes at 0
 # P_out  where the table puts that point: A_axis + R_A * (C_axis + R_C * (P_in - C_axis) - A_axis)
 # v      tool length zero relative to the head pivot, at B=0
+# R_A, R_C turn the part: right hand rotations by -A and -C
 # The work zero and tool length are not changed, so at A=B=C=0 this is the plain position and the old zero is back.
 #
 # Install: link this file to klippy/extras/rotary_frame.py and restart the Klipper service.
@@ -142,12 +146,11 @@ class RotaryFrame:
         a_axis = [0., self.a_axis[0], self.a_axis[1]] if self.a_axis else [0., 0., 0.]
         c_axis = [self.c_axis[0], self.c_axis[1], 0.] if self.c_axis else [0., 0., 0.]
         v = [self.head_tool_zero[0], 0., self.head_tool_zero[1]] if self.head_tool_zero else [0., 0., 0.]
-        r_a, r_b, r_c = rotation_x(a), rotation_y(b), rotation_z(c)
+        r_a, r_b, r_c = rotation_x(-a), rotation_y(b), rotation_z(-c)
         on_c = add(c_axis, apply(r_c, sub(p_in, c_axis)))
         p_out = add(a_axis, apply(r_a, sub(on_c, a_axis)))
-        matrix = multiply(r_b, r_c)
-        offset = sub(add(sub(p_out, apply(r_b, v)), v), apply(matrix, p_in))
-        return matrix, offset
+        offset = sub(add(sub(p_out, apply(r_b, v)), v), apply(r_b, p_in))
+        return r_b, offset
 
 
 def load_config(config):
