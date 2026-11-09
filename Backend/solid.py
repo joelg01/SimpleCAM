@@ -1,0 +1,69 @@
+from collections import namedtuple
+
+import numpy as np
+from manifold3d import CrossSection, FillRule, Manifold, OpType
+
+
+# triangles of the part after carving: vertices (n, 3), triangles (m, 3) and per triangle the index of the cut that
+# made its surface, -1 for the untouched surface of the stock
+SolidMesh = namedtuple("SolidMesh", ["vertices", "triangles", "cut"])
+
+ABOVE_STOCK = 1 # how far a cut reaches past the stock towards the tool
+MIN_HEIGHT = 0.01 # height of the outline of a cut without stock in Z, a solid needs some
+# from part coordinates to (x, z, -y): projecting along the last axis gives the view of the XZ scene
+XZ_VIEW = [[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0]]
+
+
+def prism(shape, floor, height, frame):
+    # the solid of a shape from the floor upwards along the tool, in part coordinates, one Manifold per piece
+    solids = []
+    for piece in shape.pieces():
+        polygons = piece.outline()
+        if polygons and all(np.isfinite(polygon).all() for polygon in polygons):
+            area = CrossSection(polygons, fillrule=FillRule.EvenOdd)
+            solids.append(Manifold.extrude(area, height).translate((0, 0, floor)).transform(frame.matrix()))
+    return solids
+
+
+def stock_corners(stock):
+    return np.array([(x, y, z) for x in (stock.x_min, stock.x_min + stock.x_size)
+                     for y in (stock.y_min, stock.y_min + stock.y_size) for z in (stock.z_bottom, stock.z_top)], dtype=float)
+
+
+def carve(stock, cuts, active_index):
+    # SolidMesh of the block after the cuts up to active_index (cuts: one Cut or None per cycle).
+    # A cut removes everything from its floor towards the tool, as far as the block reaches
+    block = Manifold.cube((stock.x_size, stock.y_size, stock.z_top - stock.z_bottom)).translate(
+        (stock.x_min, stock.y_min, stock.z_bottom)).as_original()
+    solids = [block]
+    source = {block.original_id(): -1} # id of a solid: index of its cut
+    corners = stock_corners(stock)
+    for index, cut in enumerate(cuts[:active_index + 1]):
+        if cut is None:
+            continue
+        height = cut.frame.to_program(corners)[:, 2].max() + ABOVE_STOCK - cut.z
+        if height <= 0:
+            continue # above the whole stock, it removes nothing
+        for solid in prism(cut.shape, cut.z, height, cut.frame):
+            solid = solid.as_original()
+            source[solid.original_id()] = index
+            solids.append(solid)
+
+    mesh = Manifold.batch_boolean(solids, OpType.Subtract).to_mesh()
+    cut = np.full(len(mesh.tri_verts), -1)
+    # a run is a range of triangles that come from the same solid, run_index counts their corners
+    for first, last, original in zip(mesh.run_index[:-1], mesh.run_index[1:], mesh.run_original_id):
+        cut[first // 3:last // 3] = source.get(original, -1)
+    return SolidMesh(mesh.vert_properties[:, :3], mesh.tri_verts, cut)
+
+
+def silhouette(cut, view):
+    # polygons of the area a cut covers from its floor to the top of its material, seen along Z ("xy") or Y ("xz").
+    # In coordinates of the view (x, y) or (x, z), a polygon inside another one is a hole
+    solids = prism(cut.shape, cut.z, max(cut.top - cut.z, MIN_HEIGHT), cut.frame)
+    if not solids:
+        return []
+    solid = Manifold.batch_boolean(solids, OpType.Add)
+    if view == "xz":
+        solid = solid.transform(XZ_VIEW)
+    return solid.project().to_polygons()

@@ -1,6 +1,12 @@
-from PySide6.QtGui import QPainter
-from PySide6.QtCore import Qt, Signal, QPoint
+from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtCore import Qt, Signal, QPoint, QPointF
 from PySide6.QtWidgets import QGraphicsView
+
+from Backend.solid import silhouette
+
+
+TURNED_COLOR = (190, 120, 255) # cycles milled with the rotary axes turned, seen in the coordinates of the part
+
 
 class VisualizationView(QGraphicsView):
     scaleChanged = Signal(float)  # emit current zoom factor
@@ -90,20 +96,37 @@ class VisualizationView(QGraphicsView):
         if len(cycles) == 0:
             return
 
+        frames = program.frames()
+        cuts = program.cuts(library)
         for i in range(handler.active_cycle_index + 1):
             tool_radius = program.tool_radius(i, library)
             highlight = i == handler.active_cycle_index
             painted = set(self.scene.items())
-            match self.scene.Axes:
-                case "xy":
-                    cycles[i].paint_xy(self.scene, tool_radius, highlight)
-                case "xz":
-                    cycles[i].paint_xz(self.scene, tool_radius, highlight)
+            if frames[i].turned():
+                if cuts[i] is not None: # a tool change or similar has nothing to show
+                    self.paint_turned(cuts[i], cycles[i].helper.set_transparency(highlight))
+            else:
+                match self.scene.Axes:
+                    case "xy":
+                        cycles[i].paint_xy(self.scene, tool_radius, highlight)
+                    case "xz":
+                        cycles[i].paint_xz(self.scene, tool_radius, highlight)
             if cycles[i].pinned:
                 continue # selecting the stock by a click would hide all cycles, it is drawn below them
             for item in set(self.scene.items()) - painted:
                 item.setData(0, i) # the cycle index, for selecting it with a click
         self.viewport().update()
+
+    def paint_turned(self, cut, transparency):
+        # the cut as it lies on the part, the cycles only know how to paint themselves in their own program coordinates
+        path = QPainterPath()
+        path.setFillRule(Qt.OddEvenFill)
+        for polygon in silhouette(cut, self.scene.Axes):
+            path.addPolygon(QPolygonF([QPointF(a, -b) for a, b in polygon.tolist()])) # the scene is flipped
+            path.closeSubpath()
+        pen = QPen(Qt.black)
+        pen.setCosmetic(True)
+        self.scene.addPath(path, pen, QBrush(QColor(*TURNED_COLOR, transparency)))
 
 
 

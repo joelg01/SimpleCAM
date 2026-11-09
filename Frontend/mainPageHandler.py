@@ -4,6 +4,7 @@ from PySide6.QtWidgets import QMessageBox
 
 from Backend.cycle import Cycle
 import Backend.Cycles # registers all cycle classes
+from Backend.Cycles.cycleRotateAxes import CycleRotateAxes
 from Backend.program import Program
 from Frontend.CustomElements.userWidgets import ParameterItemWidget, ParameterCheckboxWidget
 from Frontend.CustomElements.valueDialog import ValueDialog
@@ -75,8 +76,11 @@ class MainPageHandler:
         cycle.shift(val[0], val[1], val[2])
 
     def shift_all_cycles(self, val):
-        for cycle in self.active_program.program_array:
-            cycle.shift(val[0], val[1], val[2])
+        # cycles on a turned part are measured from the rotation point, they follow when it shifts
+        program = self.active_program
+        for cycle, frame in zip(program.program_array, program.frames()):
+            if isinstance(cycle, CycleRotateAxes) or not frame.turned():
+                cycle.shift(val[0], val[1], val[2])
 
     def show_rotate_menu(self):
         widget_aa = ParameterItemWidget("Rotation Angle", 0)

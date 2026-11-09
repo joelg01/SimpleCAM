@@ -25,8 +25,8 @@ class CycleStock(Cycle):
     description = ('The raw material shown in the 3D view, always the first entry of the program. It doesn\'t move the '
                    'machine. Add the machining with "Add Cycle". A defined stock is kept in the file by "Save Program".')
     _hints = {
-        "AUTO": "Size from Cycles: the block around all cycles with a margin of 5 mm. Typing a value below switches it "
-                "off and defines the stock.",
+        "AUTO": "Size from Cycles: the block around all cycles with a margin of 5 mm, cycles after a Rotate Axes don't count. "
+                "Typing a value below switches it off and defines the stock.",
         "X_MIN": "X Start: X position of the corner of the stock, in workpiece coordinates.",
         "Y_MIN": "Y Start: Y position of the corner of the stock, in workpiece coordinates.",
         "X_SIZE": "X Size: length of the stock in X, from X Start in the positive direction.",

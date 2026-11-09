@@ -4,12 +4,14 @@ from collections import namedtuple
 import numpy as np
 
 from Backend.cyclehelper import CycleHelper
+from Backend.rotaryFrame import IDENTITY
 
 
 # an error of Cycle.errors(): its text, and the parameter key to change if there is one clear reason, else None
 CycleError = namedtuple("CycleError", ["text", "key"], defaults=[None])
-# material a cycle removes: its area (Backend/cutShapes.py), the floor Z and the top of the material Z + STOCK_Z
-Cut = namedtuple("Cut", ["shape", "z", "top"])
+# material a cycle removes: its area (Backend/cutShapes.py), the floor Z, the top of the material Z + STOCK_Z,
+# and the Frame that places these program coordinates on the part
+Cut = namedtuple("Cut", ["shape", "z", "top", "frame"], defaults=[IDENTITY])
 
 
 class Cycle:
@@ -116,6 +118,10 @@ class Cycle:
     def tool_after(self, tool_number):
         # active tool for this and the following cycles, only a tool change changes it
         return tool_number
+
+    def frame_after(self, frame):
+        # rotary position (Backend/rotaryFrame.py) for this and the following cycles, only the rotary cycles change it
+        return frame
 
     def paint_xy(self, scene, tool_radius, highlight = False):
         return

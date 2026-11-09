@@ -5,9 +5,11 @@
 # part, so the table itself turns the opposite way (+C is clockwise seen from above). The axes turn, stop, and then the part is milled.
 #
 # The Klipper position (G-code position + work zero + tool length) is turned as a whole just before the move:
-#     machine = P_out + v + R_B * (position - P_in - v)
+#     machine = P_out + v + R_B * (position - zero - v)
+# The rotation point is the new program zero: the program is measured from where the table puts that point.
 # Only B turns the program axes, so program Z stays along the tool. A and C only move the rotation point with the table,
 # the program stays parallel to the machine axes.
+# zero   machine position of the work zero with all axes at 0, without tool length
 # P_in   machine position of the rotation point with all axes at 0
 # P_out  where the table puts that point: A_axis + R_A * (C_axis + R_C * (P_in - C_axis) - A_axis)
 # v      tool length zero relative to the head pivot, at B=0
@@ -127,6 +129,8 @@ class RotaryFrame:
         base[0], base[1], base[2] = self.zero[0], self.zero[1], self.zero[2] + tool
 
         self.angles = [a, b, c]
+        if not self.active():
+            point = [0., 0., 0.] # straight again: the original zero, not a shifted one
         self.matrix, self.offset = self._calculate(point)
         if not self.active():
             self.zero = None
@@ -149,7 +153,7 @@ class RotaryFrame:
         r_a, r_b, r_c = rotation_x(-a), rotation_y(b), rotation_z(-c)
         on_c = add(c_axis, apply(r_c, sub(p_in, c_axis)))
         p_out = add(a_axis, apply(r_a, sub(on_c, a_axis)))
-        offset = sub(add(sub(p_out, apply(r_b, v)), v), apply(r_b, p_in))
+        offset = sub(add(sub(p_out, apply(r_b, v)), v), apply(r_b, self.zero))
         return r_b, offset
 
 

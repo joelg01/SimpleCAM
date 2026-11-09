@@ -72,7 +72,7 @@ Set_Workpiece_Coordinates X=0 Y=0 Z=0
 
 ### Rotary axes
 
-`Rotate_Axes A=.. B=.. C=.. X=.. Y=.. Z=..` retracts, turns the axes and switches to the rotated work coordinate system, turning around the point X Y Z of the work coordinates at all axes 0. The cycles after it are programmed in that system, and `Rotate_Axes A=0 B=0 C=0` brings back the original zero. A turns the table around X, C is mounted on A and turns around Z, B tilts the head around Y. Directions follow ISO: positive is the right hand rule for the tool relative to the part, so a positive A or C turns the table the opposite way (+C is clockwise seen from above, +A moves the +Y side of the table down). Set each `dir_pin` to match. Only B turns the program axes, so program Z stays along the tool. A and C only move the rotation point with the table, so the rest of the program stays parallel to the machine axes and has to be written in those directions. Setup: link `Macros/rotary_frame.py` to `~/klipper/klippy/extras/rotary_frame.py`, add the path to `~/klipper/.git/info/exclude`, define `[manual_stepper axis_b]` (and `axis_a`, `axis_c`), set the positions in `[rotary_frame]` in `printer.cfg` and restart the Klipper service. Axes without their values refuse to turn.
+In the app, "Rotate Axes" and "Reset Rotation" are in "Add Other". The cycles after a Rotate Axes are shown where they land on the part: on the block in the 3D view, and in purple over the stock in the 2D views. `Rotate_Axes A=.. B=.. C=.. X=.. Y=.. Z=..` retracts, turns the axes and switches to the rotated work coordinate system, turning around the point X Y Z of the work coordinates at all axes 0. That point becomes X0 Y0 Z0 of the cycles after it, so a point on the face to mill makes Z0 that surface. The cycles after it are programmed in that system, and `Rotate_Axes A=0 B=0 C=0` brings back the original zero. A turns the table around X, C is mounted on A and turns around Z, B tilts the head around Y. Directions follow ISO: positive is the right hand rule for the tool relative to the part, so a positive A or C turns the table the opposite way (+C is clockwise seen from above, +A moves the +Y side of the table down). Set each `dir_pin` to match. Only B turns the program axes, so program Z stays along the tool. A and C only move the rotation point with the table, so the rest of the program stays parallel to the machine axes and has to be written in those directions. Setup: link `Macros/rotary_frame.py` to `~/klipper/klippy/extras/rotary_frame.py`, add the path to `~/klipper/.git/info/exclude`, define `[manual_stepper axis_b]` (and `axis_a`, `axis_c`), set the positions in `[rotary_frame]` in `printer.cfg` and restart the Klipper service. Axes without their values refuse to turn.
 
 If a cycle gets invalid parameters (for example a pocket deeper than the cutter length), Klipper stops the program with an error before that cycle moves.
 
@@ -85,7 +85,9 @@ Backend/
   Cycles/            one class per cycle macro (registered in __init__.py)
   program.py         load/save of .gcode programs
   cutShapes.py       areas the cycles remove, for the 3D view
-  stock.py           raw material and its height grid for the 3D view
+  stock.py           raw material
+  solid.py           carves the stock with the cuts (Manifold) for the 3D view, outlines of turned cycles for the 2D views
+  rotaryFrame.py     where a cycle lies on the part with the rotary axes turned
   tool.py            one tool: data of the Tool macro, G-code and JSON conversion
   toolLibrary.py     tool library (Tools/tools.json), export/import
 Frontend/            pages and widgets (PySide6)

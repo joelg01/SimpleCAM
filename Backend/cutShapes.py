@@ -1,8 +1,27 @@
 import numpy as np
 
 
-# The area a cycle removes, in machine coordinates (Y not flipped).
-# bounds() is (x_min, y_min, x_max, y_max), mask(x, y) tells for arrays of points which ones are inside.
+# The area a cycle removes, in program coordinates (Y not flipped).
+# bounds() is (x_min, y_min, x_max, y_max). outline() is a list of closed polygons (arrays of x, y), a polygon inside
+# another one is a hole, an empty list means the shape has no area. pieces() are the shapes that are solid on their own.
+
+
+TOLERANCE = 0.01 # largest distance between a curve and its polygon
+MAX_CIRCLE_POINTS = 360
+
+
+def arc(center, radius, start, end):
+    # points of a counter-clockwise arc, from the start to the end angle in radians. A single point for radius 0
+    if radius <= 0:
+        return np.array([center], dtype=float)
+    sweep = end - start
+    step = max(2 * np.arccos(max(1 - TOLERANCE / radius, 0)), 2 * np.pi / MAX_CIRCLE_POINTS)
+    angles = np.linspace(start, end, max(int(np.ceil(sweep / step)), 1) + 1)
+    return np.asarray(center, dtype=float) + radius * np.column_stack((np.cos(angles), np.sin(angles)))
+
+
+def circle(center, radius):
+    return arc(center, radius, 0, 2 * np.pi)[:-1] # the last point would repeat the first
 
 
 class Union:
@@ -14,11 +33,8 @@ class Union:
         bounds = np.array([shape.bounds() for shape in self.shapes])
         return bounds[:, 0].min(), bounds[:, 1].min(), bounds[:, 2].max(), bounds[:, 3].max()
 
-    def mask(self, x, y):
-        result = np.zeros(np.shape(x), dtype=bool)
-        for shape in self.shapes:
-            result |= shape.mask(x, y)
-        return result
+    def pieces(self):
+        return [piece for shape in self.shapes for piece in shape.pieces()]
 
 
 class Disk:
@@ -32,9 +48,16 @@ class Disk:
     def bounds(self):
         return self.x - self.radius, self.y - self.radius, self.x + self.radius, self.y + self.radius
 
-    def mask(self, x, y):
-        distance = np.hypot(x - self.x, y - self.y)
-        return (distance >= self.inner_radius) & (distance <= self.radius)
+    def pieces(self):
+        return [self]
+
+    def outline(self):
+        if self.radius <= 0 or self.inner_radius >= self.radius:
+            return []
+        polygons = [circle((self.x, self.y), self.radius)]
+        if self.inner_radius > 0:
+            polygons.append(circle((self.x, self.y), self.inner_radius))
+        return polygons
 
 
 class Capsule:
@@ -49,13 +72,18 @@ class Capsule:
         high = np.maximum(self.p1, self.p2) + self.radius
         return low[0], low[1], high[0], high[1]
 
-    def mask(self, x, y):
+    def pieces(self):
+        return [self]
+
+    def outline(self):
+        if self.radius <= 0:
+            return []
         dx, dy = self.p2 - self.p1
-        length_squared = dx * dx + dy * dy
-        t = 0.0
-        if length_squared > 0:
-            t = np.clip(((x - self.p1[0]) * dx + (y - self.p1[1]) * dy) / length_squared, 0, 1)
-        return np.hypot(x - self.p1[0] - t * dx, y - self.p1[1] - t * dy) <= self.radius
+        if dx == 0 and dy == 0:
+            return [circle(self.p1, self.radius)]
+        angle = np.arctan2(dy, dx)
+        return [np.vstack((arc(self.p2, self.radius, angle - np.pi / 2, angle + np.pi / 2),
+                           arc(self.p1, self.radius, angle + np.pi / 2, angle + 3 * np.pi / 2)))]
 
 
 class RoundedRect:
@@ -84,19 +112,19 @@ class RoundedRect:
         high = corners.max(axis=0)
         return low[0], low[1], high[0], high[1]
 
-    def mask(self, x, y):
-        # local coordinates: along the wall and away from it
-        px = x - self.origin[0]
-        py = y - self.origin[1]
-        along = px * self.u[0] + py * self.u[1]
-        away = px * self.n[0] + py * self.n[1]
-        inside = (along >= 0) & (along <= self.length) & (away >= 0) & (away <= self.width)
-        to_end = np.minimum(along, self.length - along)
-        for radius, to_side in ((self.wall_radius, away), (self.far_radius, self.width - away)):
-            if radius > 0:
-                corner = (to_end < radius) & (to_side < radius)
-                inside &= ~(corner & (np.hypot(radius - to_end, radius - to_side) > radius))
-        return inside
+    def pieces(self):
+        return [self]
+
+    def outline(self):
+        if self.length <= 0 or self.width <= 0:
+            return []
+        # local coordinates: along the wall and away from it, the corners counter-clockwise
+        length, width, wall, far = self.length, self.width, self.wall_radius, self.far_radius
+        local = np.vstack((arc((length - wall, wall), wall, -np.pi / 2, 0),
+                           arc((length - far, width - far), far, 0, np.pi / 2),
+                           arc((far, width - far), far, np.pi / 2, np.pi),
+                           arc((wall, wall), wall, np.pi, 3 * np.pi / 2)))
+        return [self.origin + local[:, 0, np.newaxis] * self.u + local[:, 1, np.newaxis] * self.n]
 
 
 class RegularPolygon:
@@ -117,15 +145,18 @@ class RegularPolygon:
         return (self.x + xs.min() - self.radius, self.y + ys.min() - self.radius,
                 self.x + xs.max() + self.radius, self.y + ys.max() + self.radius)
 
-    def mask(self, x, y):
-        # distance to the polygon of the tool center: turn the point into the sector of one flat, then measure
-        px = x - self.x
-        py = y - self.y
+    def pieces(self):
+        return [self]
+
+    def outline(self):
+        if self.path_flat <= 0:
+            return [circle((self.x, self.y), self.radius)] if self.radius > 0 else []
+        # around every corner of the tool center's polygon the tool leaves an arc, from flat to flat
+        reach = self.path_flat / np.cos(np.pi / self.corners)
         sector = 2 * np.pi / self.corners
-        angle = np.mod(np.arctan2(py, px) - self.rotation, sector) - sector / 2
-        distance = np.hypot(px, py)
-        along = distance * np.sin(angle)
-        normal = distance * np.cos(angle) - self.path_flat
-        half_flat = self.path_flat * np.tan(np.pi / self.corners)
-        along = along - np.clip(along, -half_flat, half_flat)
-        return np.hypot(along, normal) * np.sign(normal) <= self.radius
+        arcs = []
+        for index in range(int(self.corners)):
+            angle = self.rotation + index * sector
+            corner = (self.x + reach * np.cos(angle), self.y + reach * np.sin(angle))
+            arcs.append(arc(corner, self.radius, angle - sector / 2, angle + sector / 2))
+        return [np.vstack(arcs)]

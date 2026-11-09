@@ -4,6 +4,7 @@ from Backend.cycle import Cycle
 from Backend.cyclehelper import TOOL_RADIUS
 from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
 from Backend.Cycles.cycleStock import CycleStock
+from Backend.rotaryFrame import IDENTITY
 from Backend.stock import COMMENT_PREFIX, Stock
 
 
@@ -32,14 +33,27 @@ class Program:
         if self.stock_cycle.auto() and block is not None:
             self.stock_cycle.set_block(block)
 
+    def frames(self):
+        # per cycle the rotary position it runs in, all axes are at 0 when the program starts
+        frames = []
+        frame = IDENTITY
+        for cycle in self.program_array:
+            try:
+                frame = cycle.frame_after(frame)
+            except (KeyError, ValueError, TypeError):
+                pass # unreadable parameters (written by hand), keep the last position
+            frames.append(frame)
+        return frames
+
     def cuts(self, library):
         # per cycle the material it removes, None if it removes nothing or has unreadable parameters (written by hand)
         cuts = []
-        for index, cycle in enumerate(self.program_array):
+        for index, (cycle, frame) in enumerate(zip(self.program_array, self.frames())):
             try:
-                cuts.append(cycle.cut(self.tool_radius(index, library)))
+                cut = cycle.cut(self.tool_radius(index, library))
             except (KeyError, ValueError, TypeError):
-                cuts.append(None)
+                cut = None
+            cuts.append(None if cut is None else cut._replace(frame=frame))
         return cuts
 
     def stock_block(self, cuts):

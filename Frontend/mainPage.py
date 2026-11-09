@@ -272,8 +272,9 @@ class MainPage(QWidget):
             self.load_all()
         if action == action_rotate:
             if not all(cycle.rotatable() for cycle in self.handler.active_program.program_array):
-                QMessageBox.information(self, "Rotate all Cycles", "The program contains a grid pattern. A grid always "
-                                        "runs along X and Y, so the program can't be rotated.")
+                QMessageBox.information(self, "Rotate all Cycles", "The program contains a grid pattern or a Rotate Axes. "
+                                        "A grid always runs along X and Y and the angles of the axes don't turn with "
+                                        "the program, so it can't be rotated.")
                 return
             rotate_values = self.handler.show_rotate_menu()
             self.handler.rotate_all_cycles(rotate_values)

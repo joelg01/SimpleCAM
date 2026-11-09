@@ -1,0 +1,64 @@
+from Backend.cycle import Cycle
+from Backend.rotaryFrame import Frame
+
+
+class CycleRotateAxes(Cycle):
+    """
+    Turns the rotary axes with the Klipper macro Rotate_Axes (Macros/CNC_Mill/Rotary.cfg). The following cycles are
+    shown on the part in that position. It removes no material itself.
+    """
+    name = "Rotate Axes"
+    code = "Rotate_Axes"
+    ANGLES = ("A", "B", "C")
+    POINT_HINT = ('Rotation Point: a point of the part in the original work coordinates. It becomes X0 Y0 Z0 of the '
+                  'following cycles, so put it on the face to mill: Z0 is then that surface.')
+    _default_params = {
+        "A": ["A Angle", 0.0],
+        "B": ["B Angle", 0.0],
+        "C": ["C Angle", 0.0],
+        "X": ["Rotation Point X", 0.0],
+        "Y": ["Rotation Point Y", 0.0],
+        "Z": ["Rotation Point Z", 0.0],
+    }
+    _points = [("X", "Y")]
+    other = True
+    description = ('Retracts, turns the rotary axes and stops, the following cycles are programmed for the part in that '
+                   'position. Only B turns the program axes, so Z always runs along the tool. A and C keep X, Y and Z '
+                   'parallel to the machine and move the rotation point with the table.')
+    _hints = {
+        'A': 'A Angle: table around X, absolute in degrees. Positive moves the +Y side of the table down.',
+        'B': 'B Angle: head around Y, absolute in degrees. The program axes turn with the head.',
+        'C': 'C Angle: table around Z, absolute in degrees. Positive turns the table clockwise seen from above.',
+        'X': POINT_HINT,
+        'Y': POINT_HINT,
+        'Z': POINT_HINT,
+    }
+
+    def __init__(self, gcode = ""):
+        super().__init__(gcode)
+        self.update_name()
+
+    def read_gcode(self, gcode):
+        super().read_gcode(gcode)
+        # the macro keeps the value of an angle that isn't in the line, saving must not turn that into 0
+        written = {part.split("=", 1)[0] for part in gcode.split()[1:]}
+        for key in self.ANGLES:
+            if key not in written:
+                del self.params[key]
+
+    def update_parameter(self, key, value):
+        super().update_parameter(key, value)
+        self.update_name()
+
+    def update_name(self):
+        # shows the angles in the program list, e.g. "Rotate Axes: A0 B90 C0"
+        angles = " ".join(f"{key}{self.params[key][1]:g}" for key in self.ANGLES if key in self.params)
+        self.name = f"{CycleRotateAxes.name}: {angles}"
+
+    def rotatable(self):
+        return False # turning the program in XY doesn't turn the angles of the machine with it
+
+    def frame_after(self, frame):
+        a, b, c = (self.value(key) if key in self.params else previous
+                   for key, previous in zip(self.ANGLES, (frame.a, frame.b, frame.c)))
+        return Frame(a, b, c, self.value("X"), self.value("Y"), self.value("Z"))
