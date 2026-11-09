@@ -22,8 +22,8 @@ class HintBar(QWidget):
         self.label = QLabel()
         self.label.setWordWrap(True)
         self.label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-        self.label.setStyleSheet(f"background-color: {Colors.background_label}; font-weight: normal; "
-                                 f"padding: {self.PADDING}px 8px;")
+        self.success_shown = False
+        self.set_look(Colors.background_label, "normal")
         layout.addWidget(self.label)
 
         label_height = self.label.fontMetrics().lineSpacing() * self.LINES + 2 * self.PADDING + 4
@@ -31,8 +31,21 @@ class HintBar(QWidget):
         margins = layout.contentsMargins()
         self.setFixedHeight(label_height + margins.top() + margins.bottom())
 
+    def set_look(self, background, weight):
+        self.label.setStyleSheet(f"background-color: {background}; font-weight: {weight}; padding: {self.PADDING}px 8px;")
+
+    def show_success(self, text):
+        # green until the next setText
+        self.success_shown = True
+        self.set_look(Colors.success, "bold")
+        self.label.setTextFormat(Qt.PlainText)
+        self.label.setText(text)
+
     def setText(self, text, error = ""):
         # error: shown in red above the text
+        if self.success_shown:
+            self.success_shown = False
+            self.set_look(Colors.background_label, "normal")
         if not error:
             self.label.setTextFormat(Qt.PlainText)
             self.label.setText(text)

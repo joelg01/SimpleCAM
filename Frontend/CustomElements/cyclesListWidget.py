@@ -5,6 +5,10 @@ from PySide6.QtWidgets import QMenu, QListWidget, QAbstractItemView
 from Frontend.colors import Colors
 
 class CyclesListWidget(QListWidget):
+    # hotkeys of the actions on a cycle, MainPage binds them to the selected cycle, the right-click menu shows them
+    SHORTCUTS = {"up": "Ctrl+Up", "down": "Ctrl+Down", "duplicate": "Ctrl+D", "shift": "Ctrl+T", "rotate": "Ctrl+R",
+                 "delete": "Del"}
+
     cycle_deleted = Signal()
     cycle_moved = Signal()
     cycle_shifted = Signal()
@@ -50,16 +54,17 @@ class CyclesListWidget(QListWidget):
         row = self.row(item)
         if item is not None and not self.handler.get_active_program().program_array[row].pinned:
             menu = QMenu()
-            action_move_up = menu.addAction("Move up")
-            action_move_down = menu.addAction("Move down")
-            action_duplicate = menu.addAction("Duplicate")
-            action_shift_position = menu.addAction("Shift Position")
-            action_rotate = menu.addAction("Rotate")
+            keys = self.SHORTCUTS
+            action_move_up = menu.addAction(f"Move up\t{keys['up']}")
+            action_move_down = menu.addAction(f"Move down\t{keys['down']}")
+            action_duplicate = menu.addAction(f"Duplicate\t{keys['duplicate']}")
+            action_shift_position = menu.addAction(f"Shift Position\t{keys['shift']}")
+            action_rotate = menu.addAction(f"Rotate\t{keys['rotate']}")
             # e.g. tool change or custom G-code have no position, hide the entries
             cycle = self.handler.get_active_program().program_array[row]
             action_shift_position.setVisible(cycle.movable())
             action_rotate.setVisible(cycle.movable() and cycle.rotatable())
-            action_delete = menu.addAction("Delete")
+            action_delete = menu.addAction(f"Delete\t{keys['delete']}")
             action = menu.exec_(self.mapToGlobal(pos))
             if action == action_move_up:
                 self.handler.move_cycle_up(row)

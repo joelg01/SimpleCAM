@@ -8,3 +8,4 @@ class Colors:
     background_panel = "#74cee2" # slightly lighter than the buttons, boxes with lists and views
     background_page = "#0b68a5" # Darker Blue
     error = "#e33d3d" # Red, background of cycles the machine would refuse
+    success = "#2e9e5b" # Green, background of the hint bar after saving

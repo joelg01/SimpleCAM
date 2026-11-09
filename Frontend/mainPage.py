@@ -1,7 +1,9 @@
 import os
+import time
 from functools import partial
 
-from PySide6.QtGui import QCursor, Qt
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QCursor, QKeySequence, QShortcut, Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, \
     QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox, QStackedWidget
 
@@ -21,6 +23,16 @@ from Frontend.CustomElements.visualizationView import VisualizationView
 from Frontend.colors import Colors
 from Frontend.mainPageHandler import MainPageHandler
 from Frontend.CustomElements.userLabels import UserBigLabel
+
+
+ADD_CYCLE_KEY = "Ctrl+Shift+A"
+ADD_OTHER_KEY = "Ctrl+Shift+O"
+SHIFT_ALL_KEY = "Ctrl+Shift+T"
+ROTATE_ALL_KEY = "Ctrl+Shift+R"
+SAVE_KEY = "Ctrl+S"
+LOAD_KEY = "Ctrl+O"
+NEW_KEY = "Ctrl+N"
+SAVED_MESSAGE_MS = 3000 # how long the hint bar confirms a save
 
 
 class MainPage(QWidget):
@@ -162,6 +174,11 @@ class MainPage(QWidget):
         # Apply layout to the widget
         self.setLayout(main_layout)
 
+        for button, key in ((self.add_cycle_button, ADD_CYCLE_KEY), (self.add_other_button, ADD_OTHER_KEY),
+                            (self.save_program_button, SAVE_KEY), (self.load_program_button, LOAD_KEY),
+                            (self.create_program_button, NEW_KEY)):
+            button.setToolTip(key)
+
         # Connect Buttons
         self.cycles_list.itemClicked.connect(self.cycle_selected_clicked)
 
@@ -185,12 +202,75 @@ class MainPage(QWidget):
         self.xz_visualization.hScrollChanged.connect(self.xy_visualization.setHScroll)
         self.xy_visualization.cycleClicked.connect(self.load_all)
         self.xz_visualization.cycleClicked.connect(self.load_all)
+        self.add_shortcuts()
+        self.saved_timer = QTimer(self) # a new save starts it again
+        self.saved_timer.setSingleShot(True)
+        self.saved_timer.setInterval(SAVED_MESSAGE_MS)
+        self.saved_timer.timeout.connect(self.restore_hint)
         # Load Page
         self.load_all()
 
     ################################################################################################################
     ############################### Actions
     ################################################################################################################
+
+    def add_shortcuts(self):
+        # a parameter input keeps its editing keys like Del, QLineEdit claims them before the shortcut. Only the page
+        # that is shown reacts, a shortcut of a hidden widget is off
+        keys = CyclesListWidget.SHORTCUTS
+        for key, action, repeat in ((keys["up"], partial(self.move_selected, True), True),
+                                    (keys["down"], partial(self.move_selected, False), True),
+                                    (keys["duplicate"], self.duplicate_selected, False),
+                                    (keys["shift"], self.shift_selected, False),
+                                    (keys["rotate"], self.rotate_selected, False),
+                                    (keys["delete"], self.delete_selected, False),
+                                    (ADD_CYCLE_KEY, self.add_button_clicked, False),
+                                    (ADD_OTHER_KEY, self.add_other_clicked, False),
+                                    (SHIFT_ALL_KEY, self.shift_all_cycles, False),
+                                    (ROTATE_ALL_KEY, self.rotate_all_cycles, False),
+                                    (SAVE_KEY, self.save_program_clicked, False),
+                                    (LOAD_KEY, self.load_program_clicked, False),
+                                    (NEW_KEY, self.create_program_clicked, False)):
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.setAutoRepeat(repeat) # holding a key must not delete or duplicate a whole row of cycles
+            shortcut.activated.connect(action)
+
+    def selected_row(self):
+        # row of the selected cycle if a cycle action can work on it, else None (nothing selected, or the stock)
+        row = self.handler.active_cycle_index
+        cycles = self.handler.active_program.program_array
+        return row if 0 <= row < len(cycles) and not cycles[row].pinned else None
+
+    def move_selected(self, up):
+        row = self.selected_row()
+        if row is not None:
+            (self.handler.move_cycle_up if up else self.handler.move_cycle_down)(row)
+            self.handler.update_active_cycle_index()
+            self.load_all(self.handler.active_cycle_index)
+
+    def duplicate_selected(self):
+        row = self.selected_row()
+        if row is not None:
+            self.handler.duplicate_cycle(row)
+            self.load_all(row + 1) # the copy, so that it can be edited right away
+
+    def shift_selected(self):
+        row = self.selected_row()
+        if row is not None and self.handler.active_cycle.movable():
+            self.handler.shift_cycle(row, self.handler.show_shift_menu())
+            self.load_all(row)
+
+    def rotate_selected(self):
+        row = self.selected_row()
+        if row is not None and self.handler.active_cycle.movable() and self.handler.active_cycle.rotatable():
+            self.handler.rotate_cycle(row, self.handler.show_rotate_menu())
+            self.load_all(row)
+
+    def delete_selected(self):
+        row = self.selected_row()
+        if row is not None:
+            self.handler.delete_cycle(row)
+            self.load_all(min(row, len(self.handler.active_program.program_array) - 1)) # the next one, not the last
 
     def load_all(self, cycle_index = 9999):
         self.cycles_list.update()
@@ -263,29 +343,47 @@ class MainPage(QWidget):
 
     def modify_program_clicked(self):
         menu = QMenu()
-        action_shift = menu.addAction("Shift all Cycles")
-        action_rotate = menu.addAction("Rotate all Cycles")
+        action_shift = menu.addAction(f"Shift all Cycles\t{SHIFT_ALL_KEY}")
+        action_rotate = menu.addAction(f"Rotate all Cycles\t{ROTATE_ALL_KEY}")
         action = menu.exec(QCursor.pos())
         if action == action_shift:
-            shift_values = self.handler.show_shift_menu()
-            self.handler.shift_all_cycles(shift_values)
-            self.load_all()
+            self.shift_all_cycles()
         if action == action_rotate:
-            if not all(cycle.rotatable() for cycle in self.handler.active_program.program_array):
-                QMessageBox.information(self, "Rotate all Cycles", "The program contains a grid pattern or a Rotate Axes. "
-                                        "A grid always runs along X and Y and the angles of the axes don't turn with "
-                                        "the program, so it can't be rotated.")
-                return
-            rotate_values = self.handler.show_rotate_menu()
-            self.handler.rotate_all_cycles(rotate_values)
-            self.load_all()
+            self.rotate_all_cycles()
+
+    def shift_all_cycles(self):
+        self.handler.shift_all_cycles(self.handler.show_shift_menu())
+        self.load_all()
+
+    def rotate_all_cycles(self):
+        if not all(cycle.rotatable() for cycle in self.handler.active_program.program_array):
+            QMessageBox.information(self, "Rotate all Cycles", "The program contains a grid pattern or a Rotate Axes. "
+                                    "A grid always runs along X and Y and the angles of the axes don't turn with "
+                                    "the program, so it can't be rotated.")
+            return
+        self.handler.rotate_all_cycles(self.handler.show_rotate_menu())
+        self.load_all()
 
     def cycle_selected_clicked(self):
         row = self.cycles_list.currentRow()
         self.load_all(row)
 
     def save_program_clicked(self):
-        self.handler.active_program.save()
+        program = self.handler.active_program
+        try:
+            program.save()
+        except OSError as error:
+            QMessageBox.critical(self, "Save Program", f"Could not save {program.file_path}:\n{error}")
+            return
+        self.hint_label.show_success(f"✓  Saved {program.file_name} at {time.strftime('%H:%M:%S')}")
+        self.saved_timer.start()
+
+    def restore_hint(self):
+        # the hint that was replaced by the save message, also if the selection changed in the meantime
+        if self.hint_key is not None:
+            self.show_parameter_hint(self.hint_key)
+        else:
+            self.show_cycle_hint()
 
     def load_program_clicked(self):
         gcodes_dir = os.path.join(os.path.dirname(__file__), "../Gcodes")
