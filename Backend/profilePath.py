@@ -13,11 +13,15 @@ ARC_TOLERANCE = 0.01 # largest difference between the radius at the start and at
 
 
 class PathError(ValueError):
-    """A path that can't be read or offset. line: number of the line of the path text (1 = first), None if unknown."""
-    def __init__(self, text, line = None):
+    """
+    A path that can't be read or offset. line: number of the line of the path text (1 = first), None if unknown.
+    key: the parameter to change, None for the default of the caller
+    """
+    def __init__(self, text, line = None, key = None):
         super().__init__(text)
         self.text = text
         self.line = line
+        self.key = key
 
 
 def left_normal(vector):
@@ -124,6 +128,9 @@ class Segment:
         i, j = self.center - self.start
         return f"{'G3' if self.ccw else 'G2'} X{number(self.end[0])} Y{number(self.end[1])} I{number(i)} J{number(j)}"
 
+    def reversed(self):
+        return Segment(self.end, self.start, self.center, not self.ccw, self.line)
+
     def transformed(self, function, vector_function):
         # the segment with every point mapped by function, I/J (center - start) by vector_function
         start = function(self.start)
@@ -159,6 +166,10 @@ class Path:
         # the path as it is entered: its start point, then one line per segment
         return "\n".join([f"G1 X{number(self.start[0])} Y{number(self.start[1])}"]
                          + [segment.gcode() for segment in self.segments])
+
+    def reversed(self):
+        # the same path from its end to its start
+        return Path([segment.reversed() for segment in reversed(self.segments)])
 
     def transformed(self, function, vector_function):
         return Path([segment.transformed(function, vector_function) for segment in self.segments])

@@ -11,6 +11,8 @@ from Backend.profilePath import Path, PathError, cross, left_normal, number
 PATH_PREFIX = "; Path:" # comment lines that keep the entered path in the program file (; is a comment for Klipper)
 SAFE_DISTANCE_XY = 2 # safe_distance_xy in the macros: the tool plunges this far beyond the material
 CLEARANCE_Z = 1 # the plunge with the cutting feed starts this far above the depth already cut
+RETURN_LIFT_Z = 0.1 # "Return along Path": the tool goes back this far above the floor of the pass
+RETURN_OFFSET_XY = 0.5 # and this far away from the wall it just cut
 
 
 class CycleMillProfile(Cycle):
@@ -31,7 +33,7 @@ class CycleMillProfile(Cycle):
     code = "Mill_Profile"
     block_end = "Mill_Profile_End"
     text_params = ["PATH"]
-    bool_params = ["RIGHT"]
+    bool_params = ["RIGHT", "RETURN_PATH"]
     _default_params = {
         "PATH": ["Path", "G1 X0 Y0\nG1 X40 Y0\nG3 X50 Y10 I0 J10\nG1 X50 Y30"],
         "RIGHT": ["Material on the Right", 0],
@@ -39,6 +41,7 @@ class CycleMillProfile(Cycle):
         "Z": ["Z Position", 5],
         "STOCK_Z": ["Stock in Z", 5],
         "STOCK_XY": ["Stock in XY", 5],
+        "RETURN_PATH": ["Return along Path", 0],
     }
     description = ('Mills along a path of G1, G2 and G3 lines, the finished wall follows the path at the Offset. The material '
                    '(Stock in XY wide) lies on the left of the path, seen in its direction, or on the right with '
@@ -56,6 +59,10 @@ class CycleMillProfile(Cycle):
                   'tool radius) cuts beyond the path.',
         'STOCK_XY': 'Stock in XY: width of the material beside the path that gets removed, measured from the finished wall. '
                     'It is removed in equal side steps, the last one at the wall.',
+        'RETURN_PATH': f'Return along Path: after each pass the tool lifts {RETURN_LIFT_Z:g} mm, moves {RETURN_OFFSET_XY:g} mm '
+                       'away from the wall and goes back along the path to its start, over the material it has just cut. '
+                       'Shorter than going around above the part, a closed path needs no return. '
+                       'Off: it goes up to the approach height after each pass and back from there.',
     }
 
     def movable(self):
@@ -116,7 +123,8 @@ class CycleMillProfile(Cycle):
         """
         The moves for the machine, the same passes as Mill_Line: for each depth from the top, side steps from the
         outside to the wall, then a finishing pass at the wall at Z. Each pass plunges beside the start of the path
-        (beyond the part cut before), follows the offset path, leaves sideways and retracts to the approach height.
+        (beyond the part cut before) and follows the offset path. Then it leaves sideways and retracts to the
+        approach height, or with Return along Path goes back along the path just above the floor it has cut.
         """
         path = self.path()
         r_tool = tool.values["diameter"] / 2
@@ -135,36 +143,62 @@ class CycleMillProfile(Cycle):
         z_save = max(self.SAFE_DISTANCE_Z, z0 + stock_z + self.SAFE_DISTANCE_Z)
 
         side = self.side()
-        start_out = side * left_normal(path.segments[0].tangent_start()) # towards the material
-        end_out = side * left_normal(path.segments[-1].tangent_end())
         offsets = {} # side step: path of the tool center
         lines = []
+
+        def offset(step, purpose = None):
+            # path of the tool center step further away from the wall. purpose: what it is for, if it isn't a pass
+            if step not in offsets:
+                try:
+                    offsets[step] = path.offset(side * (distance + step))
+                except PathError as error:
+                    if purpose == "return":
+                        raise PathError(f"Return along Path: {error.text} Switch it off to return at the approach "
+                                        f"height.", error.line, "RETURN_PATH")
+                    if purpose == "lead":
+                        raise PathError(f"There is no room for the tool to go down beside the material: the path "
+                                        f"{distance + step:g} away from it doesn't fit ({error.text}) Reduce Stock in XY.",
+                                        error.line, "STOCK_XY")
+                    raise
+            return offsets[step]
 
         def point(p):
             return f"G1 X{number(p[0])} Y{number(p[1])}"
 
-        def cut(step, lead, z, top, feed):
-            if step not in offsets:
-                offsets[step] = path.offset(side * (distance + step))
-            tool_path = offsets[step]
-            reach = distance + step + lead
-            if not lines:
-                lines.append("Mill_Profile_Feed TYPE=TRAVEL") # later passes start at the end of the previous one
-            lines.extend([point(path.start + start_out * reach),
-                          f"G1 Z{number(min(z_save, top + CLEARANCE_Z))}",
-                          f"Mill_Profile_Feed TYPE={feed}",
+        return_path = bool(self.value("RETURN_PATH"))
+        passes = [((passes_xy - 1 - j) * step_xy, step_xy + SAFE_DISTANCE_XY, z0 + (passes_z - 1 - i) * step_z, "ROUGH")
+                  for i in range(passes_z) for j in range(passes_xy)] # (side step, lead, depth, feed)
+        passes.append((0, SAFE_DISTANCE_XY, z0, "FINISH"))
+        lines.append("Mill_Profile_Feed TYPE=TRAVEL")
+        previous_z = None # depth of the previous pass if the tool stayed down after it, None if it is at z_save
+        for index, (step, lead, z, feed) in enumerate(passes):
+            last = index == len(passes) - 1
+            tool_path = offset(step)
+            # the tool goes down and leaves beside the start and the end of the pass, beyond the part already cut at
+            # this depth (or the material). On the offset path, so it is also clear of the walls at a corner
+            lead_path = offset(step + lead, "lead")
+            if previous_z != z:
+                # after Return along Path at the same depth the tool is already beside the start, over the floor it
+                # cut. For a new depth it has to go down beyond the material, not into it
+                lines.append(point(lead_path.start))
+            if previous_z is None:
+                lines.append(f"G1 Z{number(min(z_save, z + step_z + CLEARANCE_Z))}")
+            lines.extend([f"Mill_Profile_Feed TYPE={feed}",
                           f"G1 Z{number(z)}",
                           point(tool_path.start)])
             lines.extend(segment.gcode() for segment in tool_path.segments)
-            lines.extend([point(path.end + end_out * reach),
-                          "Mill_Profile_Feed TYPE=TRAVEL",
-                          f"G1 Z{number(z_save)}"])
-
-        for i in range(passes_z):
-            z = z0 + (passes_z - 1 - i) * step_z
-            for j in range(passes_xy):
-                cut((passes_xy - 1 - j) * step_xy, step_xy + SAFE_DISTANCE_XY, z, z + step_z, "ROUGH")
-        cut(0, SAFE_DISTANCE_XY, z0, z0, "FINISH")
+            if return_path and not last:
+                lines.extend(["Mill_Profile_Feed TYPE=TRAVEL", f"G1 Z{number(z + RETURN_LIFT_Z)}"])
+                if not path.closed(): # a closed path ends at its start
+                    back = offset(step + RETURN_OFFSET_XY, "return").reversed()
+                    lines.append(point(back.start))
+                    lines.extend(segment.gcode() for segment in back.segments)
+                previous_z = z
+            else:
+                lines.extend([point(lead_path.end),
+                              "Mill_Profile_Feed TYPE=TRAVEL",
+                              f"G1 Z{number(z_save)}"])
+                previous_z = None
         return lines
 
     def errors(self, tool):
@@ -188,7 +222,7 @@ class CycleMillProfile(Cycle):
             try:
                 self.toolpath(tool)
             except PathError as error:
-                errors.append(CycleError(error.text, "OFFSET"))
+                errors.append(CycleError(error.text, error.key or "OFFSET"))
         return errors
 
     ############################### shift and rotate
