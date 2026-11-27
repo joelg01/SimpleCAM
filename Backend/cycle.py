@@ -37,6 +37,11 @@ class Cycle:
     mirror_keeps_direction = False
     # parameters shown as a checkbox, their value is 1 or 0
     bool_params = []
+    # text parameters with several lines (e.g. a path), shown as a text box
+    text_params = []
+    # a cycle written as several lines: the line that ends its block. Program.load() passes the lines from the
+    # one starting with code up to this one to the class, program_gcode() writes them
+    block_end = None
 
     SAFE_DISTANCE_Z = 5 # save_distance_z in the macros
 
@@ -75,6 +80,15 @@ class Cycle:
         for key in self.params.keys():
             gcode += " " + key + "=" + str(self.params[key][1])
         return gcode
+
+    def program_gcode(self, tool):
+        # the lines written to the program file, tool: the active Tool of the library (None if unknown).
+        # Only cycles that calculate their moves in the CAM need the tool
+        return self.create_gcode()
+
+    def save_warning(self, tool):
+        # why the saved lines can't run on the machine (e.g. a toolpath the CAM couldn't calculate), None if they can
+        return None
 
     def read_gcode(self, gcode):
         parts = gcode.split()

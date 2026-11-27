@@ -1,6 +1,6 @@
-from PySide6.QtCore import QLocale, Signal
-from PySide6.QtGui import QDoubleValidator
-from PySide6.QtWidgets import QWidget, QLineEdit, QHBoxLayout, QCheckBox, QComboBox
+from PySide6.QtCore import QLocale, QSize, Signal
+from PySide6.QtGui import QDoubleValidator, QFontDatabase
+from PySide6.QtWidgets import QWidget, QLineEdit, QHBoxLayout, QCheckBox, QComboBox, QPlainTextEdit, QVBoxLayout
 
 from Frontend.CustomElements.userLabels import UserSmallLabel
 from Frontend.colors import Colors
@@ -132,3 +132,33 @@ class ParameterCheckboxWidget(QWidget):
 
     def set_error(self, error):
         pass # a checkbox is never the reason of an error
+
+
+class UserPlainTextEdit(QPlainTextEdit):
+    focused = Signal() # emitted when the input gets the keyboard focus, e.g. to show a hint
+
+    def sizeHint(self):
+        # narrow: the row takes the width of the parameter list instead of widening it (that would push the inputs
+        # of the other parameters out of view), long lines scroll inside the box
+        return QSize(100, super().sizeHint().height())
+
+    def focusInEvent(self, event):
+        super().focusInEvent(event)
+        self.focused.emit()
+
+
+class ParameterTextWidget(ParameterErrorMixin, QWidget):
+    """Parameter with several lines of text, e.g. the path of Mill Profile: the label above a text box."""
+    def __init__(self, label_text, value, parent=None):
+        super().__init__(parent)
+        self.label = UserSmallLabel(label_text)
+        self.input = UserPlainTextEdit()
+        self.input.setStyleSheet(f"background-color: {Colors.background_button};")
+        self.input.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
+        self.input.setLineWrapMode(QPlainTextEdit.NoWrap)
+        self.input.setPlainText(str(value))
+        self.input.setFixedHeight(120)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.label)
+        layout.addWidget(self.input)
+        layout.setContentsMargins(0, 0, 0, 0)

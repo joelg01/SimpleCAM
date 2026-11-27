@@ -2,10 +2,10 @@ import os
 import time
 from functools import partial
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QSize, QTimer
 from PySide6.QtGui import QCursor, QKeySequence, QShortcut, Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, \
-    QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox, QStackedWidget
+    QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox, QStackedWidget, QSizePolicy
 
 from Backend.cycle import Cycle
 import Backend.Cycles # registers all cycle classes
@@ -15,7 +15,7 @@ from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 from Frontend.CustomElements.hintBar import HintBar
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget, \
-    ParameterToolWidget, ParameterCheckboxWidget
+    ParameterToolWidget, ParameterCheckboxWidget, ParameterTextWidget
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
 from Frontend.CustomElements.view3D import View3D
@@ -67,12 +67,13 @@ class MainPage(QWidget):
 
         # Parameters Box
         param_widget = UserNoInteractWidget()
-        param_widget.setFixedWidth(200)
+        param_widget.setFixedWidth(240)
         param_box = QVBoxLayout(param_widget)
         param_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         self.param_label = UserBigLabel("Parameters")
         param_box.addWidget(self.param_label)
         self.param_list = QListWidget()
+        self.param_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff) # the rows fit its width
         param_box.addWidget(self.param_list)
 
         # Visualization Box
@@ -371,12 +372,17 @@ class MainPage(QWidget):
     def save_program_clicked(self):
         program = self.handler.active_program
         try:
-            program.save()
+            program.save(self.library)
         except OSError as error:
             QMessageBox.critical(self, "Save Program", f"Could not save {program.file_path}:\n{error}")
             return
         self.hint_label.show_success(f"✓  Saved {program.file_name} at {time.strftime('%H:%M:%S')}")
         self.saved_timer.start()
+        warnings = program.save_warnings(self.library)
+        if warnings:
+            # saved anyway, the geometry and parameters are kept, but the machine would stop at these cycles
+            QMessageBox.warning(self, "Save Program", f"{program.file_name} was saved, but it can't run completely:\n\n"
+                                + "\n\n".join(warnings))
 
     def restore_hint(self):
         # the hint that was replaced by the save message, also if the selection changed in the meantime
@@ -430,6 +436,11 @@ class MainPage(QWidget):
                 widget.input.currentIndexChanged.connect(
                     lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
                 )
+            elif key in cycle.text_params:
+                widget = ParameterTextWidget(para[key][0], para[key][1])
+                widget.input.textChanged.connect(
+                    lambda k=key, w=widget: self.parameter_changed(k, w.input.toPlainText())
+                )
             elif key in cycle.bool_params:
                 widget = ParameterCheckboxWidget(para[key][0])
                 widget.input.setChecked(bool(para[key][1]))
@@ -439,7 +450,11 @@ class MainPage(QWidget):
                 widget.input.textChanged.connect(
                     lambda value, k=key: self.parameter_changed(k, value)
                 )
-            item.setSizeHint(widget.sizeHint())  # make sure the row fits
+            # the row as high as it needs and as wide as the list: the input stays in view on the right,
+            # a label that is too long is cut off (the full text is in the tooltip) instead of making the list scroll
+            widget.label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            widget.label.setToolTip(para[key][0])
+            item.setSizeHint(QSize(1, widget.sizeHint().height()))
             self.param_list.addItem(item)
             self.param_list.setItemWidget(item, widget)
             widget.input.focused.connect(lambda k=key: self.show_parameter_hint(k))
@@ -479,7 +494,7 @@ class MainPage(QWidget):
             widget.input.blockSignals(True)
             if key in cycle.bool_params:
                 widget.input.setChecked(bool(cycle.params[key][1]))
-            elif changed_key in cycle.bool_params:
+            elif changed_key in cycle.bool_params and key not in cycle.text_params:
                 widget.input.setText(str(cycle.params[key][1]))
             widget.input.blockSignals(False)
 

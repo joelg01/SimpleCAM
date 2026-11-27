@@ -87,15 +87,26 @@ class Program:
         except (KeyError, ValueError, TypeError):
             return [] # parameter missing or not a number (written by hand), the machine will tell
 
-    def save(self):
+    def save(self, library):
+        # library: the tool library, cycles that calculate their moves in the CAM (Mill Profile) need the active tool
         lines = ["# " + os.path.basename(self.file_path)]
         stock = self.stock_cycle.stock()
         if stock is not None:
             lines.append(stock.comment())
-        lines += [cycle.create_gcode() for cycle in self.program_array[1:]]
+        lines += [cycle.program_gcode(self.library_tool(index, library))
+                  for index, cycle in enumerate(self.program_array) if index > 0]
         lines += ["# End of Program", "Resting_Position"]
         with open(self.file_path, "w") as f:
             f.write("\n".join(lines))
+
+    def save_warnings(self, library):
+        # per cycle whose saved lines can't run on the machine: "<label>: <reason>"
+        warnings = []
+        for index, cycle in enumerate(self.program_array):
+            warning = cycle.save_warning(self.library_tool(index, library))
+            if warning:
+                warnings.append(f"{self.label(index)}: {warning}")
+        return warnings
 
     def load(self):
         if not os.path.exists(self.file_path):
@@ -104,8 +115,10 @@ class Program:
         cycle_classes.update({subclass.legacy_code: subclass for subclass in Cycle.__subclasses__() if subclass.legacy_code})
         with open(self.file_path) as f:
             lines = f.read().splitlines()
-        for line in lines:
-            line = line.strip()
+        index = 0
+        while index < len(lines):
+            line = lines[index].strip()
+            index += 1
             if line == "# End of Program":
                 break
             if line.startswith(COMMENT_PREFIX):
@@ -116,6 +129,16 @@ class Program:
             if line == "Resting_Position":
                 continue # written by save() at the end, older files have it without "# End of Program"
             code = line.split()[0]
+            block_end = getattr(cycle_classes.get(code), "block_end", None)
+            if block_end:
+                # a cycle of several lines: everything up to its end line belongs to it
+                block = [line]
+                while index < len(lines) and lines[index].strip() not in (block_end, "# End of Program"):
+                    block.append(lines[index].strip())
+                    index += 1
+                if index < len(lines) and lines[index].strip() == block_end:
+                    index += 1
+                line = "\n".join(block)
             try:
                 self.program_array.append(cycle_classes[code](line))
             except (KeyError, ValueError): # no such cycle, or a pattern of a cycle the CAM can't repeat

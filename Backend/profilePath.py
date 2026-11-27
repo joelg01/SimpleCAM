@@ -1,0 +1,317 @@
+import copy
+
+import numpy as np
+
+from Backend.cutShapes import arc
+
+
+# A path of lines and arcs written as G-code (G1, G2, G3 with X Y and I J), and its offset to one side.
+# Program coordinates, Y not flipped. Offsets are signed: positive to the left of the direction of the path.
+
+EPS = 1e-6 # points closer than this are the same point
+ARC_TOLERANCE = 0.01 # largest difference between the radius at the start and at the end of an arc
+
+
+class PathError(ValueError):
+    """A path that can't be read or offset. line: number of the line of the path text (1 = first), None if unknown."""
+    def __init__(self, text, line = None):
+        super().__init__(text)
+        self.text = text
+        self.line = line
+
+
+def left_normal(vector):
+    return np.array([-vector[1], vector[0]])
+
+
+def cross(a, b):
+    return a[0] * b[1] - a[1] * b[0]
+
+
+def unit(vector):
+    return vector / np.linalg.norm(vector)
+
+
+def number(value):
+    # number for G-code: at most 4 decimals, no trailing zeros
+    text = f"{value:.4f}".rstrip("0").rstrip(".")
+    return "0" if text in ("-0", "") else text
+
+
+class Segment:
+    """A line (center None) or an arc around center, counter-clockwise if ccw (G3), else clockwise (G2)."""
+    def __init__(self, start, end, center = None, ccw = True, line = None):
+        self.start = np.asarray(start, dtype=float)
+        self.end = np.asarray(end, dtype=float)
+        self.center = None if center is None else np.asarray(center, dtype=float)
+        self.ccw = ccw
+        self.line = line # line of the path text, for error messages
+
+    def is_arc(self):
+        return self.center is not None
+
+    def radius(self):
+        return np.linalg.norm(self.start - self.center)
+
+    def full_circle(self):
+        return self.is_arc() and np.linalg.norm(self.end - self.start) < EPS
+
+    def angle(self, point):
+        return np.arctan2(point[1] - self.center[1], point[0] - self.center[0])
+
+    def sweep(self):
+        # angle of the arc in its own direction, 0 to 2 pi
+        if self.full_circle():
+            return 2 * np.pi
+        turn = self.angle(self.end) - self.angle(self.start)
+        return (turn if self.ccw else -turn) % (2 * np.pi)
+
+    def length(self):
+        if self.is_arc():
+            return self.radius() * self.sweep()
+        return np.linalg.norm(self.end - self.start)
+
+    def tangent(self, point):
+        # direction of travel at a point of the segment
+        if not self.is_arc():
+            return unit(self.end - self.start)
+        radial = unit(point - self.center)
+        return left_normal(radial) if self.ccw else -left_normal(radial)
+
+    def tangent_start(self):
+        return self.tangent(self.start)
+
+    def tangent_end(self):
+        return self.tangent(self.end)
+
+    def position(self, point, at_end = False):
+        # distance along the segment from its start to a point on it (or on its extension)
+        if not self.is_arc():
+            return np.dot(point - self.start, unit(self.end - self.start))
+        turn = self.angle(point) - self.angle(self.start)
+        turn = (turn if self.ccw else -turn) % (2 * np.pi)
+        if at_end and self.full_circle() and turn < EPS:
+            turn = 2 * np.pi # the end of a full circle is its start
+        return self.radius() * turn
+
+    def offset(self, distance):
+        # the segment moved by distance to the left of its direction (negative: to the right)
+        if not self.is_arc():
+            shift = left_normal(unit(self.end - self.start)) * distance
+            return Segment(self.start + shift, self.end + shift, line=self.line)
+        # left of a counter-clockwise arc is towards its center
+        radius = self.radius() + (-distance if self.ccw else distance)
+        if radius < EPS:
+            raise PathError(f"The arc of path line {self.line} has a radius smaller than the offset "
+                            f"({abs(distance):g}), the tool doesn't fit into it.", self.line)
+        scale = radius / self.radius()
+        return Segment(self.center + (self.start - self.center) * scale, self.center + (self.end - self.center) * scale,
+                       self.center, self.ccw, self.line)
+
+    def points(self):
+        # polygon of the segment for drawing, from start to end
+        if not self.is_arc():
+            return np.array([self.start, self.end])
+        if self.ccw:
+            start = self.angle(self.start)
+            return arc(self.center, self.radius(), start, start + self.sweep())
+        end = self.angle(self.end)
+        return arc(self.center, self.radius(), end, end + self.sweep())[::-1]
+
+    def gcode(self):
+        if not self.is_arc():
+            return f"G1 X{number(self.end[0])} Y{number(self.end[1])}"
+        i, j = self.center - self.start
+        return f"{'G3' if self.ccw else 'G2'} X{number(self.end[0])} Y{number(self.end[1])} I{number(i)} J{number(j)}"
+
+    def transformed(self, function, vector_function):
+        # the segment with every point mapped by function, I/J (center - start) by vector_function
+        start = function(self.start)
+        center = None if self.center is None else start + vector_function(self.center - self.start)
+        return Segment(start, function(self.end), center, self.ccw, self.line)
+
+
+class Path:
+    """A chain of segments, each one starts where the previous one ends. Closed if the end is the start."""
+    def __init__(self, segments):
+        self.segments = segments
+
+    @property
+    def start(self):
+        return self.segments[0].start
+
+    @property
+    def end(self):
+        return self.segments[-1].end
+
+    def closed(self):
+        return np.linalg.norm(self.end - self.start) < EPS
+
+    def points(self):
+        return np.vstack([segment.points() for segment in self.segments])
+
+    def signed_area(self):
+        # positive for a counter-clockwise closed path
+        points = self.points()
+        return 0.5 * np.sum(points[:, 0] * np.roll(points[:, 1], -1) - np.roll(points[:, 0], -1) * points[:, 1])
+
+    def text(self):
+        # the path as it is entered: its start point, then one line per segment
+        return "\n".join([f"G1 X{number(self.start[0])} Y{number(self.start[1])}"]
+                         + [segment.gcode() for segment in self.segments])
+
+    def transformed(self, function, vector_function):
+        return Path([segment.transformed(function, vector_function) for segment in self.segments])
+
+    @staticmethod
+    def parse(text):
+        """
+        Reads a path from G-code lines. The first line (G0 or G1) is the start point, every following line is a
+        G1 line or a G2/G3 arc with its center at I J relative to its start. A missing X or Y keeps the last value,
+        a missing I or J is 0. Empty lines and text after ; are ignored.
+        """
+        position = None
+        segments = []
+        for number_, raw in enumerate(text.splitlines(), start=1):
+            words = raw.split(";", 1)[0].upper().split()
+            if not words:
+                continue
+            command = words[0]
+            if command in ("G00", "G01", "G02", "G03"):
+                command = "G" + command[2]
+            if command not in ("G0", "G1", "G2", "G3"):
+                raise PathError(f"Path line {number_}: \"{words[0]}\" is not G1, G2 or G3.", number_)
+            values = {}
+            for word in words[1:]:
+                try:
+                    values[word[0]] = float(word[1:])
+                except ValueError:
+                    raise PathError(f"Path line {number_}: \"{word}\" is not a letter with a number.", number_)
+                if word[0] not in "XYIJ":
+                    raise PathError(f"Path line {number_}: only X, Y, I and J are allowed, not \"{word}\".", number_)
+            if position is None:
+                if command not in ("G0", "G1") or "X" not in values or "Y" not in values:
+                    raise PathError(f"Path line {number_}: the first line is the start point, e.g. G1 X0 Y0.", number_)
+                position = np.array([values["X"], values["Y"]])
+                continue
+            if command == "G0":
+                raise PathError(f"Path line {number_}: G0 would interrupt the path, only the first line can be a G0.",
+                                number_)
+            end = np.array([values.get("X", position[0]), values.get("Y", position[1])])
+            if command == "G1":
+                if np.linalg.norm(end - position) < EPS:
+                    continue # no movement
+                segments.append(Segment(position, end, line=number_))
+            else:
+                if "I" not in values and "J" not in values:
+                    raise PathError(f"Path line {number_}: an arc needs its center as I and J (relative to its start).",
+                                    number_)
+                center = position + np.array([values.get("I", 0.0), values.get("J", 0.0)])
+                radius = np.linalg.norm(position - center)
+                if radius < EPS:
+                    raise PathError(f"Path line {number_}: the arc has radius 0.", number_)
+                if abs(np.linalg.norm(end - center) - radius) > ARC_TOLERANCE:
+                    raise PathError(f"Path line {number_}: the end point isn't on the circle, its distance to the center "
+                                    f"is {np.linalg.norm(end - center):g} instead of {radius:g}.", number_)
+                # place the end exactly on the circle
+                end = center + (end - center) * radius / max(np.linalg.norm(end - center), EPS)
+                segments.append(Segment(position, end, center, command == "G3", number_))
+            position = end
+        if not segments:
+            raise PathError("The path needs a start point and at least one G1, G2 or G3 move.")
+        return Path(segments)
+
+    def offset(self, distance):
+        """
+        The path moved by distance to the left (negative: right). Where the path turns away from the offset side
+        the gap is closed with an arc around the corner (G2/G3), where it turns towards it the segments are cut
+        where they cross. Raises a PathError if a segment would vanish or turn around: the offset doesn't fit.
+        Places where far apart parts of the path come too close to each other are not detected.
+        """
+        if abs(distance) < EPS:
+            return copy.deepcopy(self)
+        moved = [segment.offset(distance) for segment in self.segments]
+        reference = copy.deepcopy(moved) # the untrimmed segments, to check that trimming doesn't turn them around
+        closed = self.closed()
+        joins = [None] * len(moved) # join arc after segment index
+        count = len(moved) if closed else len(moved) - 1
+        for index in range(count):
+            following = (index + 1) % len(moved)
+            a, b = moved[index], moved[following]
+            corner = self.segments[index].end
+            ta = self.segments[index].tangent_end()
+            tb = self.segments[following].tangent_start()
+            turn = cross(ta, tb)
+            if abs(turn) < 1e-9:
+                if np.dot(ta, tb) < 0:
+                    raise PathError(f"The path turns back on itself at the end of path line {self.segments[index].line}, "
+                                    f"it can't be offset there.", self.segments[index].line)
+                b.start = a.end.copy() # tangent: the offset points are the same
+                continue
+            if turn * distance < 0:
+                # the path turns away from the offset side: arc around the corner, in the direction the path turns
+                joins[index] = Segment(a.end, b.start, corner, turn > 0, self.segments[index].line)
+            else:
+                point = closest_intersection(a, b, corner)
+                if point is None:
+                    raise PathError(f"The offset ({abs(distance):g}) doesn't fit at the end of path line "
+                                    f"{self.segments[index].line}.", self.segments[index].line)
+                a.end = point
+                b.start = point.copy()
+        for segment, original in zip(moved, reference):
+            begin = original.position(segment.start)
+            finish = original.position(segment.end, at_end=True)
+            if not (-EPS <= begin < finish - EPS and finish <= original.length() + EPS):
+                raise PathError(f"The offset ({abs(distance):g}) is too large for path line {segment.line}, "
+                                f"that part of the path would vanish.", segment.line)
+        result = []
+        for segment, join in zip(moved, joins):
+            result.append(segment)
+            if join is not None:
+                result.append(join)
+        return Path(result)
+
+
+def line_circle(point, direction, center, radius):
+    # intersections of the infinite line point + t * direction with a circle
+    offset = point - center
+    b = np.dot(offset, direction)
+    c = np.dot(offset, offset) - radius ** 2
+    discriminant = b * b - c
+    if discriminant < -EPS:
+        return []
+    root = np.sqrt(max(discriminant, 0))
+    return [point + (-b - root) * direction, point + (-b + root) * direction]
+
+
+def circle_circle(center_a, radius_a, center_b, radius_b):
+    distance = np.linalg.norm(center_b - center_a)
+    if distance < EPS:
+        return []
+    along = (radius_a ** 2 - radius_b ** 2 + distance ** 2) / (2 * distance)
+    height_squared = radius_a ** 2 - along ** 2
+    if height_squared < -EPS:
+        return []
+    height = np.sqrt(max(height_squared, 0))
+    direction = (center_b - center_a) / distance
+    base = center_a + along * direction
+    return [base + height * left_normal(direction), base - height * left_normal(direction)]
+
+
+def closest_intersection(a, b, near):
+    # point where segment a crosses segment b (both extended to full lines and circles), the one closest to near
+    if not a.is_arc() and not b.is_arc():
+        da, db = unit(a.end - a.start), unit(b.end - b.start)
+        denominator = cross(da, db)
+        if abs(denominator) < 1e-12:
+            return None
+        t = cross(b.start - a.start, db) / denominator
+        return a.start + t * da
+    if a.is_arc() and b.is_arc():
+        points = circle_circle(a.center, a.radius(), b.center, b.radius())
+    else:
+        line, circle_ = (a, b) if b.is_arc() else (b, a)
+        points = line_circle(line.start, unit(line.end - line.start), circle_.center, circle_.radius())
+    if not points:
+        return None
+    return min(points, key=lambda point: np.linalg.norm(point - near))

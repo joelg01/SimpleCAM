@@ -160,3 +160,21 @@ class RegularPolygon:
             corner = (self.x + reach * np.cos(angle), self.y + reach * np.sin(angle))
             arcs.append(arc(corner, self.radius, angle - sector / 2, angle + sector / 2))
         return [np.vstack(arcs)]
+
+
+class Polygons:
+    """Any area given by its closed polygons (a polygon inside another one is a hole), e.g. the band of a profile."""
+    def __init__(self, polygons):
+        self.polygons = [np.asarray(polygon, dtype=float) for polygon in polygons]
+
+    def bounds(self):
+        points = np.vstack(self.polygons)
+        low = points.min(axis=0)
+        high = points.max(axis=0)
+        return low[0], low[1], high[0], high[1]
+
+    def pieces(self):
+        return [self]
+
+    def outline(self):
+        return self.polygons

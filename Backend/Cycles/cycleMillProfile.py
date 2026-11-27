@@ -1,0 +1,311 @@
+import math
+
+import numpy as np
+from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, Qt
+
+from Backend.cutShapes import Polygons, arc
+from Backend.cycle import Cycle, CycleError
+from Backend.profilePath import Path, PathError, cross, left_normal, number
+
+
+PATH_PREFIX = "; Path:" # comment lines that keep the entered path in the program file (; is a comment for Klipper)
+SAFE_DISTANCE_XY = 2 # safe_distance_xy in the macros: the tool plunges this far beyond the material
+CLEARANCE_Z = 1 # the plunge with the cutting feed starts this far above the depth already cut
+
+
+class CycleMillProfile(Cycle):
+    """
+    Mills along a path of G1/G2/G3 lines, like Mill_Line along any chain of lines and arcs.
+    Unlike the other cycles the CAM calculates the toolpath: the offset of the path by the tool radius can't be done
+    in a Klipper macro. The program gets a block
+
+        Mill_Profile <parameters> TOOL_RADIUS=<radius the path was calculated for>
+        ; Path: <one line of the entered path>        (only for the CAM, it reads the cycle back from these)
+        <G1/G2/G3 moves and Mill_Profile_Feed lines>
+        Mill_Profile_End
+
+    Mill_Profile (Macros/CNC_Mill/Mill_Profile.cfg) checks the active tool and starts the spindle, the moves are
+    plain G-code. Program.load() reads the block up to block_end and recalculates the moves when it is saved.
+    """
+    name = "Mill Profile"
+    code = "Mill_Profile"
+    block_end = "Mill_Profile_End"
+    text_params = ["PATH"]
+    bool_params = ["RIGHT"]
+    _default_params = {
+        "PATH": ["Path", "G1 X0 Y0\nG1 X40 Y0\nG3 X50 Y10 I0 J10\nG1 X50 Y30"],
+        "RIGHT": ["Material on the Right", 0],
+        "OFFSET": ["Offset", 0],
+        "Z": ["Z Position", 5],
+        "STOCK_Z": ["Stock in Z", 5],
+        "STOCK_XY": ["Stock in XY", 5],
+    }
+    description = ('Mills along a path of G1, G2 and G3 lines, the finished wall follows the path at the Offset. The material '
+                   '(Stock in XY wide) lies on the left of the path, seen in its direction, or on the right with '
+                   '"Material on the Right". The toolpath is calculated by the CAM for the tool of the last Tool Change, '
+                   'saving the program calculates it again.')
+    _hints = {
+        'PATH': 'Path: one move per line. The first line is the start point (G1 X0 Y0), then G1 X Y for a line, '
+                'G2 (clockwise) or G3 (counterclockwise) X Y I J for an arc with its center at I J relative to the start '
+                'of the arc. A missing X or Y keeps the last value. Text after ; is ignored. If the path ends at its start '
+                'it is closed and milled all around.',
+        'RIGHT': 'Material on the Right: the material to remove lies on the right of the path, seen in its direction. '
+                 'Off: on the left.',
+        'OFFSET': 'Offset: distance from the path to the finished wall, towards the material. 0 mills the wall exactly '
+                  'on the path, a positive value leaves material for a later pass, a negative value (down to minus the '
+                  'tool radius) cuts beyond the path.',
+        'STOCK_XY': 'Stock in XY: width of the material beside the path that gets removed, measured from the finished wall. '
+                    'It is removed in equal side steps, the last one at the wall.',
+    }
+
+    def movable(self):
+        return True
+
+    def path(self):
+        return Path.parse(str(self.params["PATH"][1]))
+
+    def side(self):
+        # +1: the material and the tool are on the left of the path, -1: on the right
+        return -1 if self.value("RIGHT") else 1
+
+    ############################### program file
+
+    def read_gcode(self, gcode):
+        # the block of Program.load(): the macro line, the path comments, the moves (recalculated, not read)
+        lines = gcode.splitlines()
+        super().read_gcode(lines[0])
+        self.params.pop("TOOL_RADIUS", None) # written for the macro, calculated again on save
+        self.params["PATH"][1] = "\n".join(line.strip()[len(PATH_PREFIX):].strip() for line in lines[1:]
+                                           if line.strip().startswith(PATH_PREFIX))
+
+    def create_gcode(self):
+        return self.program_gcode(None)
+
+    def program_gcode(self, tool):
+        # without a tool (or with a path that doesn't fit) the block has no moves and no TOOL_RADIUS,
+        # then the macro stops the program instead of milling
+        moves = self.saved_moves(tool)
+        header = [self.code] + [f"{key}={value[1]}" for key, value in self.params.items() if key != "PATH"]
+        if moves is not None:
+            header.append(f"TOOL_RADIUS={number(tool.values['diameter'] / 2)}")
+        lines = [" ".join(header)]
+        lines += [f"{PATH_PREFIX} {line}" for line in str(self.params["PATH"][1]).splitlines()]
+        lines += moves or []
+        lines.append(self.block_end)
+        return "\n".join(lines)
+
+    def saved_moves(self, tool):
+        # the moves program_gcode writes, None if they can't be calculated
+        try:
+            return self.toolpath(tool) if tool is not None and not self.errors(tool) else None
+        except (PathError, ValueError, ZeroDivisionError):
+            return None
+
+    def save_warning(self, tool):
+        if self.saved_moves(tool) is not None:
+            return None
+        try:
+            reasons = " ".join(error.text for error in self.errors(tool))
+        except (KeyError, ValueError, TypeError):
+            reasons = "" # parameters written by hand that aren't numbers
+        return "saved without a toolpath, the machine stops the program here. " + (reasons or "The path can't be calculated.")
+
+    ############################### toolpath
+
+    def toolpath(self, tool):
+        """
+        The moves for the machine, the same passes as Mill_Line: for each depth from the top, side steps from the
+        outside to the wall, then a finishing pass at the wall at Z. Each pass plunges beside the start of the path
+        (beyond the part cut before), follows the offset path, leaves sideways and retracts to the approach height.
+        """
+        path = self.path()
+        r_tool = tool.values["diameter"] / 2
+        distance = r_tool + self.value("OFFSET") # from the path to the tool center
+        z0 = self.value("Z")
+        stock_z = self.value("STOCK_Z")
+        stock_xy = self.value("STOCK_XY")
+        if r_tool <= 0 or tool.values["step_z"] <= 0 or tool.values["cutting_area"] <= 0:
+            raise PathError(f"T{tool.number} needs a diameter, Step Z and cutting cross-section above 0.")
+
+        passes_z = math.ceil(stock_z / tool.values["step_z"])
+        step_z = stock_z / passes_z
+        step_xy = min(tool.values["cutting_area"] / min(step_z, stock_z), r_tool * 1.5)
+        passes_xy = math.ceil(stock_xy / step_xy)
+        step_xy = stock_xy / passes_xy
+        z_save = max(self.SAFE_DISTANCE_Z, z0 + stock_z + self.SAFE_DISTANCE_Z)
+
+        side = self.side()
+        start_out = side * left_normal(path.segments[0].tangent_start()) # towards the material
+        end_out = side * left_normal(path.segments[-1].tangent_end())
+        offsets = {} # side step: path of the tool center
+        lines = []
+
+        def point(p):
+            return f"G1 X{number(p[0])} Y{number(p[1])}"
+
+        def cut(step, lead, z, top, feed):
+            if step not in offsets:
+                offsets[step] = path.offset(side * (distance + step))
+            tool_path = offsets[step]
+            reach = distance + step + lead
+            if not lines:
+                lines.append("Mill_Profile_Feed TYPE=TRAVEL") # later passes start at the end of the previous one
+            lines.extend([point(path.start + start_out * reach),
+                          f"G1 Z{number(min(z_save, top + CLEARANCE_Z))}",
+                          f"Mill_Profile_Feed TYPE={feed}",
+                          f"G1 Z{number(z)}",
+                          point(tool_path.start)])
+            lines.extend(segment.gcode() for segment in tool_path.segments)
+            lines.extend([point(path.end + end_out * reach),
+                          "Mill_Profile_Feed TYPE=TRAVEL",
+                          f"G1 Z{number(z_save)}"])
+
+        for i in range(passes_z):
+            z = z0 + (passes_z - 1 - i) * step_z
+            for j in range(passes_xy):
+                cut((passes_xy - 1 - j) * step_xy, step_xy + SAFE_DISTANCE_XY, z, z + step_z, "ROUGH")
+        cut(0, SAFE_DISTANCE_XY, z0, z0, "FINISH")
+        return lines
+
+    def errors(self, tool):
+        errors = self.stock_z_errors(tool)
+        if self.value("STOCK_XY") < 0.1:
+            errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
+        try:
+            self.path()
+        except PathError as error:
+            errors.append(CycleError(error.text, "PATH"))
+            return errors
+        if tool is None:
+            errors.append(CycleError("Needs a Tool Change before it: the toolpath is calculated for the radius of the "
+                                     "tool. Without it the program has no toolpath and the machine stops at this cycle."))
+            return errors
+        r_tool = tool.values["diameter"] / 2
+        if r_tool + self.value("OFFSET") < 0:
+            errors.append(CycleError(f"Offset ({self.value('OFFSET'):g}) must be at least minus the tool radius "
+                                     f"(-{r_tool:g}).", "OFFSET"))
+        elif not errors:
+            try:
+                self.toolpath(tool)
+            except PathError as error:
+                errors.append(CycleError(error.text, "OFFSET"))
+        return errors
+
+    ############################### shift and rotate
+
+    def transform_path(self, function, vector_function):
+        try:
+            path = self.path()
+        except PathError:
+            return # unreadable path, leave it as it was typed
+        self.params["PATH"][1] = path.transformed(function, vector_function).text()
+
+    def shift(self, shift_x, shift_y, shift_z):
+        self.params["Z"][1] += shift_z
+        self.transform_path(lambda p: p + np.array([shift_x, shift_y]), lambda v: v)
+
+    def rotate(self, angle_deg, rotate_start):
+        try:
+            center = self.path().start if rotate_start else np.zeros(2)
+        except PathError:
+            return
+        r = self.helper.create_rot_matrix(angle_deg)
+        self.transform_path(lambda p: center + r.dot(p - center), lambda v: r.dot(v))
+
+    ############################### visualization
+
+    def band(self, tool_radius):
+        # polygons of the area that gets removed: from the wall (Offset from the path) Stock in XY wide.
+        # Open paths also lose the material the tool reaches beyond the start and the end of the path
+        path = self.path()
+        side = self.side()
+        wall_distance = self.value("OFFSET")
+        far_distance = wall_distance + self.value("STOCK_XY")
+        wall = path.offset(side * wall_distance)
+        try:
+            far = path.offset(side * far_distance)
+        except PathError:
+            far = None # the material side is narrower than Stock in XY, e.g. the inside of a small closed path
+        if path.closed():
+            inside = (path.signed_area() > 0) == (side > 0) # the material is inside the closed path
+            if far is None:
+                return [wall.points()] if inside else []
+            return [wall.points(), far.points()]
+        if far is None:
+            return []
+        t_start = path.segments[0].tangent_start()
+        t_end = path.segments[-1].tangent_end()
+        m_start = side * left_normal(t_start)
+        m_end = side * left_normal(t_end)
+        center_end = path.end + m_end * (tool_radius + wall_distance) # tool center at the end of the finishing pass
+        center_start = path.start + m_start * (tool_radius + wall_distance)
+        return [np.vstack([wall.points(),
+                           quarter(center_end, -m_end, t_end, tool_radius),
+                           [far.end + t_end * tool_radius],
+                           far.points()[::-1],
+                           [far.start - t_start * tool_radius],
+                           quarter(center_start, -t_start, -m_start, tool_radius)])]
+
+    def cut_shape(self, tool_radius):
+        try:
+            polygons = self.band(tool_radius)
+        except PathError:
+            return None
+        return Polygons(polygons) if polygons else None
+
+    def paint_xy(self, scene, tool_radius, highlight = False):
+        try:
+            path = self.path()
+        except PathError:
+            return
+        shape = self.cut_shape(tool_radius)
+        if shape is not None:
+            area = QPainterPath()
+            for polygon in shape.outline():
+                area.moveTo(polygon[0][0], -polygon[0][1])
+                for x, y in polygon[1:]:
+                    area.lineTo(x, -y)
+                area.closeSubpath()
+            area.setFillRule(Qt.OddEvenFill)
+            border = QPen(Qt.black)
+            border.setCosmetic(True)
+            scene.addPath(area, border, QBrush(QColor(39, 191, 36, self.helper.set_transparency(highlight)))) # light green
+
+        line = QPainterPath()
+        points = path.points()
+        line.moveTo(points[0][0], -points[0][1])
+        for x, y in points[1:]:
+            line.lineTo(x, -y)
+        # arrow at the end, in the direction of the path
+        direction = path.segments[-1].tangent_end()
+        normal = left_normal(direction)
+        for wing in (normal, -normal):
+            tip = path.end - 2 * direction + wing
+            line.moveTo(path.end[0], -path.end[1])
+            line.lineTo(tip[0], -tip[1])
+        pen = QPen(QColor(255, 0, 0)) # red line
+        pen.setCosmetic(True)
+        pen.setWidth(2)
+        scene.addPath(line, pen)
+
+    def paint_xz(self, scene, tool_radius, highlight = False):
+        shape = None
+        try:
+            shape = self.cut_shape(tool_radius)
+        except (PathError, ValueError):
+            pass
+        if shape is None:
+            return
+        x_min, _, x_max, _ = shape.bounds()
+        pen = QPen(Qt.black)
+        pen.setCosmetic(True)
+        brush = QBrush(QColor(39, 191, 36, self.helper.set_transparency(highlight))) # light green
+        scene.addRect(x_min, -self.value("Z") - self.value("STOCK_Z"), x_max - x_min, self.value("STOCK_Z"), pen, brush)
+
+
+def quarter(center, start_direction, end_direction, radius):
+    # points of the quarter circle around center from start_direction to end_direction (both unit vectors)
+    start = np.arctan2(start_direction[1], start_direction[0])
+    if cross(start_direction, end_direction) >= 0:
+        return arc(center, radius, start, start + np.pi / 2)
+    return arc(center, radius, start - np.pi / 2, start)[::-1]
