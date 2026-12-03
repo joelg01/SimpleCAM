@@ -3,8 +3,8 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
 from Frontend.helpPage import HelpPage
 from Frontend.colors import Colors
 from Frontend.mainPage import MainPage
+from Frontend.preparePage import PreparePage
 from Frontend.stockMaterialPage import StockMaterialPage
-from Frontend.toolsPage import ToolsPage
 from Backend.toolLibrary import ToolLibrary
 
 
@@ -22,13 +22,13 @@ class MainWindow(QMainWindow):
         # Create pages
         self.library = ToolLibrary() # one tool library for all pages
         self.main_page = MainPage(self.switch_page, self.library)
-        self.tools_page = ToolsPage(self.switch_page, self.library)
+        self.prepare_page = PreparePage(self.switch_page, self.library) # tools, DXF import
         self.stock_material_page = StockMaterialPage(self.switch_page)
         self.about_page = HelpPage(self.switch_page)
 
         # Add them to the stack
         self.stack.addWidget(self.main_page)
-        self.stack.addWidget(self.tools_page)
+        self.stack.addWidget(self.prepare_page)
         self.stack.addWidget(self.stock_material_page)
         self.stack.addWidget(self.about_page)
 
@@ -43,7 +43,7 @@ class MainWindow(QMainWindow):
                 self.main_page.load_all(index if index >= 0 else 9999)
                 self.stack.setCurrentWidget(self.main_page)
             case 1:
-                self.stack.setCurrentWidget(self.tools_page)
+                self.stack.setCurrentWidget(self.prepare_page)
             case 2:
                 self.stack.setCurrentWidget(self.stock_material_page)
             case 10:

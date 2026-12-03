@@ -10,6 +10,8 @@ from Backend.cutShapes import arc
 
 EPS = 1e-6 # points closer than this are the same point
 ARC_TOLERANCE = 0.01 # largest difference between the radius at the start and at the end of an arc
+CLOSE_TOLERANCE = 1e-3 # a path that ends in an arc this close to its start is closed (rounding of the G-code)
+TANGENT_TURN = 0.01 # corners with a smaller turn (radians) count as tangent, rounded coordinates never are exactly
 
 
 class PathError(ValueError):
@@ -94,8 +96,13 @@ class Segment:
             return np.dot(point - self.start, unit(self.end - self.start))
         turn = self.angle(point) - self.angle(self.start)
         turn = (turn if self.ccw else -turn) % (2 * np.pi)
-        if at_end and self.full_circle() and turn < EPS:
-            turn = 2 * np.pi # the end of a full circle is its start
+        if self.full_circle(): # its end is its start
+            if at_end and turn < EPS:
+                turn = 2 * np.pi
+            elif not at_end and turn > 2 * np.pi - EPS:
+                turn = 0
+        elif turn > np.pi + self.sweep() / 2:
+            turn -= 2 * np.pi # just before the start
         return self.radius() * turn
 
     def offset(self, distance):
@@ -152,7 +159,7 @@ class Path:
         return self.segments[-1].end
 
     def closed(self):
-        return np.linalg.norm(self.end - self.start) < EPS
+        return bool(np.linalg.norm(self.end - self.start) < EPS)
 
     def points(self):
         return np.vstack([segment.points() for segment in self.segments])
@@ -230,6 +237,9 @@ class Path:
             position = end
         if not segments:
             raise PathError("The path needs a start point and at least one G1, G2 or G3 move.")
+        first, last = segments[0], segments[-1]
+        if last.is_arc() and len(segments) > 1 and np.linalg.norm(last.end - first.start) < CLOSE_TOLERANCE:
+            last.end = first.start.copy()
         return Path(segments)
 
     def offset(self, distance):
@@ -253,11 +263,13 @@ class Path:
             ta = self.segments[index].tangent_end()
             tb = self.segments[following].tangent_start()
             turn = cross(ta, tb)
-            if abs(turn) < 1e-9:
+            if abs(turn) < TANGENT_TURN:
                 if np.dot(ta, tb) < 0:
                     raise PathError(f"The path turns back on itself at the end of path line {self.segments[index].line}, "
                                     f"it can't be offset there.", self.segments[index].line)
-                b.start = a.end.copy() # tangent: the offset points are the same
+                if a is not b: # tangent: the offset points are (nearly) the same
+                    a.end = (a.end + b.start) / 2
+                    b.start = a.end.copy()
                 continue
             if turn * distance < 0:
                 # the path turns away from the offset side: arc around the corner, in the direction the path turns
@@ -269,10 +281,11 @@ class Path:
                                     f"{self.segments[index].line}.", self.segments[index].line)
                 a.end = point
                 b.start = point.copy()
+        slack = EPS + TANGENT_TURN * abs(distance) # how far a tangent corner can move the ends
         for segment, original in zip(moved, reference):
             begin = original.position(segment.start)
             finish = original.position(segment.end, at_end=True)
-            if not (-EPS <= begin < finish - EPS and finish <= original.length() + EPS):
+            if not (-slack <= begin < finish - EPS and finish <= original.length() + slack):
                 raise PathError(f"The offset ({abs(distance):g}) is too large for path line {segment.line}, "
                                 f"that part of the path would vanish.", segment.line)
         result = []

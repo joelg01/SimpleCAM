@@ -51,7 +51,7 @@ class CycleMillProfile(Cycle):
         'PATH': 'Path: one move per line. The first line is the start point (G1 X0 Y0), then G1 X Y for a line, '
                 'G2 (clockwise) or G3 (counterclockwise) X Y I J for an arc with its center at I J relative to the start '
                 'of the arc. A missing X or Y keeps the last value. Text after ; is ignored. If the path ends at its start '
-                'it is closed and milled all around.',
+                'it is closed and milled all around. "Prepare", "DXF Import" makes such a path from a drawing.',
         'RIGHT': 'Material on the Right: the material to remove lies on the right of the path, seen in its direction. '
                  'Off: on the left.',
         'OFFSET': 'Offset: distance from the path to the finished wall, towards the material. 0 mills the wall exactly '

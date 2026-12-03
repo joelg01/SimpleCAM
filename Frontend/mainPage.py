@@ -157,9 +157,9 @@ class MainPage(QWidget):
         save_program_box.addWidget(self.create_program_button)
         bottom_bar.addWidget(save_program_widget)
 
-        tools_button = PushButton("Define Tools")
-        tools_button.clicked.connect(lambda: switch_page(1))
-        bottom_bar.addWidget(tools_button)
+        prepare_button = PushButton("Prepare")
+        prepare_button.clicked.connect(lambda: switch_page(1))
+        bottom_bar.addWidget(prepare_button)
         help_button = PushButton("Help")
         help_button.clicked.connect(lambda: switch_page(10))
         bottom_bar.addWidget(help_button)
@@ -333,7 +333,7 @@ class MainPage(QWidget):
             subclass, create_cycle = action_map[selected_action]
             if subclass.tool_params and not self.library.tools:
                 QMessageBox.information(self, subclass.name, "There are no tools yet. "
-                                        "Define a tool first with \"Define Tools\".")
+                                        "Define a tool first with \"Prepare\".")
                 return
             self.handler.add_cycle(create_cycle)
             for key in subclass.tool_params:

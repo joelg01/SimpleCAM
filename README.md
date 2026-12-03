@@ -30,9 +30,10 @@ python -m venv .venv
    **3D View** switches to a solid view of the part after the selected cycle, with its area in orange (left mouse rotates, Ctrl + left or middle mouse moves, the wheel zooms, **Hide Grid** removes the grid). It shows the finished shapes, not the toolpaths. The raw material is the **Stock** entry at the top of the cycle list: by default its size comes from the cycles with a 5 mm margin, typing a value defines its real size, and **Save Program** keeps a defined stock in the file as a `# Stock ...` comment.
 2. Right-click a cycle to move, duplicate, shift, rotate or delete it (tool changes and custom G-code have no position, so they can't be shifted or rotated). **Modify Program** shifts or rotates all cycles at once. Hotkeys act on the selected cycle: Ctrl+Up / Ctrl+Down move, Ctrl+D duplicates, Ctrl+T shifts, Ctrl+R rotates, Del deletes. Ctrl+Shift+T and Ctrl+Shift+R shift or rotate all cycles, Ctrl+Shift+A adds a cycle, Ctrl+Shift+O opens "Add Other", and Ctrl+S, Ctrl+O and Ctrl+N save, load and create a program.
 3. **Save Program** writes the `.gcode` file (programs live in `Gcodes/`), the top bar turns green for a moment to confirm it. Upload it in Mainsail and start it like a print.
-4. **Define Tools** opens the tool library. Tools are stored in `Tools/tools.json`, separate from the programs, so every program uses the same tools. Changes are saved right away. **Modify Tool** (or a right-click) changes the number (swaps with an existing tool), duplicates or deletes a tool.
+4. **Prepare** opens the preparation pages, the buttons at the top choose one. **Tools** is the tool library. Tools are stored in `Tools/tools.json`, separate from the programs, so every program uses the same tools. Changes are saved right away. **Modify Tool** (or a right-click) changes the number (swaps with an existing tool), duplicates or deletes a tool.
    - **Export to Machine** writes a `.gcode` file with one `Tool ...` line per tool. Run it on the machine to load the tools into its tool table. Tools on the machine that aren't in the file stay unchanged.
    - **Import from Machine** reads the machine's `~/printer_data/config/CNC_Mill/variables.cfg` (download it in Mainsail's config editor) or an exported tools `.gcode`. Tools with the same number are replaced, their names in the CAM are kept.
+5. **Prepare** > **DXF Import** turns a drawing into a path for Mill Profile. **Load DXF** reads an ASCII DXF (lines, arcs, circles, polylines, ellipses, splines and blocks, converted to mm; ellipses and splines become arcs within 0.005 mm). Click an element to select its whole contour, Ctrl + click adds or removes a single element. **Set Zero** (or the inputs) chooses the point that becomes X0 Y0, *Pick Corner or Center* in its menu marks the corners and center points to click one, **Reverse Path** changes the direction and so the material side, **Next Start Point** moves the start of a closed path. **Copy G-Code** copies the path, paste it into *Path* of a Mill Profile cycle.
 
 | Cycle | Macro | What it mills |
 |---|---|---|
@@ -47,6 +48,7 @@ python -m venv .venv
 | Grid Pattern | `Pattern_Grid` | Repeats a cycle in a rectangular grid |
 | Circle Pattern | `Pattern_Circle` | Repeats a cycle around a center, over the full circle or a segment |
 | Mirror Pattern | `Pattern_Mirror` | Runs a cycle and a copy mirrored across a line |
+| Mill Profile | `Mill_Profile` | Mills along a path of `G1`/`G2`/`G3` lines, the CAM calculates its toolpath |
 | Tool Change | `M6` | Selects a tool of the tools page (`M6 T<n>`), the following cycles use its data. Only switches the tool data and length offset, the machine doesn't stop for a manual change |
 | Custom Gcode | (any) | One line of free G-code, e.g. `G4 P1000` |
 
@@ -89,6 +91,9 @@ Backend/
   solid.py           carves the stock with the cuts (Manifold) for the 3D view, outlines of turned cycles for the 2D views
   rotaryFrame.py     where a cycle lies on the part with the rotary axes turned
   tool.py            one tool: data of the Tool macro, G-code and JSON conversion
+  profilePath.py     path of lines and arcs, its offset
+  dxfDrawing.py      reads DXF files, joins elements to a path
+  arcFit.py          splines and ellipses as arcs
   toolLibrary.py     tool library (Tools/tools.json), export/import
 Frontend/            pages and widgets (PySide6)
 Macros/              Klipper config and cycle macros

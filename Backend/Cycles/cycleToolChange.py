@@ -17,7 +17,7 @@ class CycleToolChange(Cycle):
                    'is applied as Z offset. The tool has to be loaded on the machine, export the tools on the tools page '
                    'and run that file once.')
     _hints = {
-        'T': 'Tool: one of the tools on the tools page ("Define Tools"). M6 only switches the tool data and length '
+        'T': 'Tool: one of the tools on the tools page ("Prepare"). M6 only switches the tool data and length '
              'offset, the machine doesn\'t stop for changing the tool in the spindle.',
     }
 
