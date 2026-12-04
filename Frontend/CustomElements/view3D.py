@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 from OpenGL import GL
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QSurfaceFormat, QVector3D
 import pyqtgraph.opengl as gl
 
@@ -23,6 +24,7 @@ GRID_SIZE_MAX = GridScene.SIZE // 2
 GRID_COLOR = (200 / 255, 200 / 255, 200 / 255, 1)
 GRID_WIDTH = 0.75
 AXIS_COLOR = (0, 0, 0, 1)
+ZOOM_PER_DEGREE = 0.999 # of the wheel (120 a notch), like pyqtgraph
 
 
 def line_options(depth_range = (0, 1)):
@@ -50,6 +52,23 @@ def grid_lines(size, step):
 
 def axis_lines(size):
     return np.array([(-size, 0, 0), (size, 0, 0), (0, -size, 0), (0, size, 0), (0, 0, -size), (0, 0, size)], dtype=float)
+
+
+def ray_hit(origin, direction, triangles):
+    # distance along the ray to the nearest triangle in front of it (Moeller-Trumbore), None if it hits none
+    a, b, c = triangles[:, 0], triangles[:, 1], triangles[:, 2]
+    edge1, edge2 = b - a, c - a
+    p = np.cross(direction, edge2)
+    det = np.einsum("ij,ij->i", edge1, p)
+    valid = np.abs(det) > 1e-12
+    inverse = np.where(valid, 1 / np.where(valid, det, 1), 0)
+    s = origin - a
+    u = np.einsum("ij,ij->i", s, p) * inverse
+    q = np.cross(s, edge1)
+    v = (q @ direction) * inverse
+    t = np.einsum("ij,ij->i", edge2, q) * inverse
+    hit = valid & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0)
+    return float(t[hit].min()) if hit.any() else None
 
 
 def depth_along(points, axis, stock):
@@ -96,6 +115,7 @@ class View3D(gl.GLViewWidget):
         self.opts["fov"] = 35
         self.setToolTip("Left mouse: rotate    Ctrl + left or middle mouse: move    Wheel: zoom")
         self.mesh = None
+        self.triangles = None # corners of the shown mesh, for the point under the cursor when zooming
         self.fitted_stock = None # stock the camera was last fitted to
         self.axes = []
         self.setCameraPosition(distance=800, elevation=40, azimuth=-65) # the grid, until there is a part to fit to
@@ -122,6 +142,44 @@ class View3D(gl.GLViewWidget):
         coarser = max(0, math.floor(math.log10(max(distance, 1) / GRID_COARSER_DISTANCE)) + 1)
         return size, min(GRID_STEP * 10 ** coarser, size) # not wider than the grid, it would have no lines
 
+    def wheelEvent(self, event):
+        # zoom on the point under the cursor: the part where the cursor points at it, else the depth of the orbit
+        # center. The camera and the center move toward that point, so it stays under the cursor.
+        # Ctrl + wheel changes the field of view like pyqtgraph
+        delta = event.angleDelta().y() or event.angleDelta().x()
+        if delta == 0 or event.modifiers() & Qt.ControlModifier:
+            super().wheelEvent(event)
+            return
+        factor = ZOOM_PER_DEGREE ** delta
+        anchor = self.point_under(event.position())
+        center = np.array(self.opts["center"].toTuple())
+        self.opts["center"] = QVector3D(*(anchor + (center - anchor) * factor))
+        self.opts["distance"] *= factor
+        self.update()
+
+    def cursor_ray(self, position):
+        # camera position and direction of the line of sight through a point of the widget
+        viewport = self.getViewport()
+        matrix, _ = (self.projectionMatrix(viewport, viewport) * self.viewMatrix()).inverted()
+        x = 2 * position.x() / max(self.width(), 1) - 1
+        y = 1 - 2 * position.y() / max(self.height(), 1)
+        near = np.array(matrix.map(QVector3D(x, y, -1)).toTuple())
+        further = np.array(matrix.map(QVector3D(x, y, 0)).toTuple())
+        direction = further - near
+        return near, direction / np.linalg.norm(direction)
+
+    def point_under(self, position):
+        origin, direction = self.cursor_ray(position)
+        if self.triangles is not None and self.mesh is not None and self.mesh.visible():
+            distance = ray_hit(origin, direction, self.triangles)
+            if distance is not None:
+                return origin + distance * direction
+        # the plane through the orbit center, facing the camera
+        center = np.array(self.opts["center"].toTuple())
+        view = center - np.array(self.cameraPosition().toTuple())
+        view /= np.linalg.norm(view)
+        return origin + direction * ((center - origin) @ view) / (direction @ view)
+
     def paintGL(self):
         grid = self.needed_grid()
         if grid != (self.grid_size, self.grid_step):
@@ -146,9 +204,11 @@ class View3D(gl.GLViewWidget):
 
     def show_mesh(self, vertices, faces, colors):
         if len(faces) == 0: # the cuts removed the whole block
+            self.triangles = None
             if self.mesh is not None:
                 self.mesh.hide()
             return
+        self.triangles = np.asarray(vertices, dtype=float)[faces]
         data = dict(vertexes=vertices.astype(np.float32), faces=faces.astype(np.uint32),
                     vertexColors=np.column_stack((colors, np.ones(len(vertices)))).astype(np.float32))
         if self.mesh is None:

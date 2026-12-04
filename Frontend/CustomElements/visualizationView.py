@@ -23,7 +23,6 @@ class VisualizationView(QGraphicsView):
         # --- View setup ---
         self._zoom = 2.0
         self._press_pos = QPoint()
-        self.scale_factor = 1.0
         self._syncing = False
         self.setRenderHint(QPainter.Antialiasing)
 
@@ -48,17 +47,37 @@ class VisualizationView(QGraphicsView):
             self._centered = True
             self.centerOn(0, 0)
 
-    # --- Mouse-centered zoom ---
+    # --- Zoom on the cursor ---
     def wheelEvent(self, event):
-        self.scale_factor = 1.25 if event.angleDelta().y() > 0 else 0.8
-        self.scaleView(self.scale_factor)
-        self.scaleChanged.emit(self.scale_factor)
+        steps = event.angleDelta().y() / 120 # a notch of the wheel, touchpads send fractions
+        if steps == 0:
+            return
+        # the point under the cursor stays there. The other view zooms by the same factor and then takes the
+        # horizontal position of this one, so X stays aligned in both
+        cursor = event.position().toPoint()
+        anchor = self.mapToScene(cursor)
+        factor = self.scaleView(1.25 ** steps)
+        if factor == 1:
+            return
+        moved = self.mapFromScene(anchor) - cursor
+        self._syncing = True
+        self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() + moved.x())
+        self.verticalScrollBar().setValue(self.verticalScrollBar().value() + moved.y())
+        self._syncing = False
+        self.scaleChanged.emit(factor)
+        self.hScrollChanged.emit(self.horizontalScrollBar().value())
 
     def scaleView(self, factor):
-        new_zoom = self._zoom * factor
-        if 1 <= new_zoom <= 50:
+        # zoom limited to 1..50, returns the factor applied. Around the middle of the view and without syncing the
+        # scroll position, wheelEvent places it
+        new_zoom = min(max(self._zoom * factor, 1), 50)
+        factor = new_zoom / self._zoom
+        if factor != 1:
             self._zoom = new_zoom
+            self._syncing = True
             self.scale(factor, factor)
+            self._syncing = False
+        return factor
 
     def _emit_hscroll(self, value):
         if not self._syncing:
