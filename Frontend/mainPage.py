@@ -5,7 +5,7 @@ from functools import partial
 from PySide6.QtCore import QSize, QTimer
 from PySide6.QtGui import QCursor, QKeySequence, QShortcut, Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, \
-    QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox, QStackedWidget, QSizePolicy
+    QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox, QStackedWidget, QSizePolicy, QListView
 
 from Backend.cycle import Cycle
 import Backend.Cycles # registers all cycle classes
@@ -36,6 +36,8 @@ SAVED_MESSAGE_MS = 3000 # how long the hint bar confirms a save
 
 
 class MainPage(QWidget):
+    CYCLES_MIN_WIDTH = 150 # px, the cycle list grows for longer names
+
     def __init__(self, switch_page, library):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
@@ -57,7 +59,8 @@ class MainPage(QWidget):
         ################################################################################################################
         # Cycles Box
         cycles_widget = UserInteractWidget()
-        cycles_widget.setFixedWidth(150)
+        cycles_widget.setFixedWidth(self.CYCLES_MIN_WIDTH) # wider for long names, fit_cycles_width()
+        self.cycles_widget = cycles_widget
         self.cycles_list = CyclesListWidget(handler=self.handler, library=self.library)
         cycles_box = QVBoxLayout(cycles_widget)
         cycles_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
@@ -74,6 +77,9 @@ class MainPage(QWidget):
         param_box.addWidget(self.param_label)
         self.param_list = QListWidget()
         self.param_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff) # the rows fit its width
+        # lay the rows out again when the list gets its size: the first program is loaded before the window is shown,
+        # then the rows would keep the default width and push the inputs out of view
+        self.param_list.setResizeMode(QListView.Adjust)
         param_box.addWidget(self.param_list)
 
         # Visualization Box
@@ -275,6 +281,7 @@ class MainPage(QWidget):
 
     def load_all(self, cycle_index = 9999):
         self.cycles_list.update()
+        self.fit_cycles_width()
         if cycle_index == 9999:
             cycle_index = self.cycles_list.count() - 1
         if self.cycles_list.count() > cycle_index and cycle_index >= 0:
@@ -288,6 +295,10 @@ class MainPage(QWidget):
                            "click into a parameter for an explanation.")
         self.update_visualization()
         self.program_label.setText(self.handler.active_program.name)
+
+    def fit_cycles_width(self):
+        # the cycle list as wide as its longest name, so that no name is cut off
+        self.cycles_widget.setFixedWidth(max(self.CYCLES_MIN_WIDTH, self.cycles_list.fitting_width()))
 
     def update_visualization(self):
         self.handler.active_program.sync_stock(self.library)
@@ -470,6 +481,7 @@ class MainPage(QWidget):
         self.handler.update_parameter(key, value)
         # some cycles show a parameter in their name, e.g. "Tool Change: T2"
         self.cycles_list.item(self.handler.active_cycle_index).setText(self.active_label())
+        self.fit_cycles_width()
         self.param_label.setText(self.active_label())
         self.refresh_parameter_inputs(key)
         self.cycles_list.mark_errors() # a tool change also changes the errors of the following cycles

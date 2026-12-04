@@ -1,5 +1,5 @@
 from PySide6.QtCore import Qt, QPoint, Signal
-from PySide6.QtGui import QColor, QBrush
+from PySide6.QtGui import QColor, QBrush, QFont, QFontMetrics
 from PySide6.QtWidgets import QMenu, QListWidget, QAbstractItemView
 
 from Frontend.colors import Colors
@@ -99,6 +99,15 @@ class CyclesListWidget(QListWidget):
                 font = item.font()
                 font.setBold(bold)
                 item.setFont(font)
+
+    def fitting_width(self):
+        # width that shows the longest entry completely: bold like the selected one, the item padding (4 px each side),
+        # the frame and a vertical scroll bar
+        font = QFont(self.font())
+        font.setBold(True)
+        metrics = QFontMetrics(font)
+        text = max((metrics.horizontalAdvance(self.item(i).text()) for i in range(self.count())), default=0)
+        return text + 2 * 4 + 2 * self.frameWidth() + self.verticalScrollBar().sizeHint().width() + 4
 
     def update(self):
         self.clear()
