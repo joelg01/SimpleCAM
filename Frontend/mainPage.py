@@ -13,6 +13,7 @@ from Backend.program import Program
 from Backend.expression import evaluate
 import Backend.Cycles # registers all cycle classes
 from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
+from Frontend.CustomElements.cycleIcon import cycle_icon
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 from Frontend.CustomElements.hintBar import HintBar
 
@@ -435,18 +436,22 @@ class MainPage(QWidget):
 
     def show_add_menu(self, other):
         # "Add Cycle" lists the machining cycles, "Add Other" the cycles with Cycle.other set (tool change, G-code)
+        # each entry with the icon of the cycle list, a pattern with the icon of the pattern of that cycle
         menu = QMenu()
         action_map = {}
+        ratio = self.devicePixelRatioF()
         for subclass in Cycle.__subclasses__():
             if subclass.pinned or subclass.other != other:
                 continue
             if subclass.pattern:
                 # a pattern repeats another cycle, the submenu asks which one
-                submenu = menu.addMenu(subclass.name)
-                for inner in subclass.inner_classes():
-                    action_map[submenu.addAction(inner.name)] = subclass, partial(subclass, inner_class=inner)
+                inners = subclass.inner_classes()
+                submenu = menu.addMenu(cycle_icon(subclass(inner_class=inners[0]), pixel_ratio=ratio), subclass.name)
+                for inner in inners:
+                    action = submenu.addAction(cycle_icon(subclass(inner_class=inner), pixel_ratio=ratio), inner.name)
+                    action_map[action] = subclass, partial(subclass, inner_class=inner)
                 continue
-            action_map[menu.addAction(subclass.name)] = subclass, subclass
+            action_map[menu.addAction(cycle_icon(subclass(), pixel_ratio=ratio), subclass.name)] = subclass, subclass
         selected_action = menu.exec(QCursor.pos())
         if selected_action:
             subclass, create_cycle = action_map[selected_action]
