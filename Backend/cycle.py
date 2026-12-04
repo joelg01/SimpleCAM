@@ -3,6 +3,7 @@ from collections import namedtuple
 
 import numpy as np
 
+from Backend import sketch
 from Backend.cyclehelper import CycleHelper
 from Backend.rotaryFrame import IDENTITY
 
@@ -50,14 +51,29 @@ class Cycle:
             return self._hints[key]
         if key == "Z":
             return ("Z Position: height of the finished floor, the bottom of the last pass. "
-                    "With the zero on top of the stock it is negative, e.g. -5 for a 5 mm deep cut.\n"
+                    "**With the zero on top of the stock it is negative**, e.g. -5 for a 5 mm deep cut.\n"
                     + self.z_summary())
         if key == "STOCK_Z":
-            return ("Stock in Z: material above Z that gets removed. The cut starts at Z + Stock in Z (the top of the material) "
+            return ("Stock in Z: **material above Z that gets removed**. The cut starts at Z + Stock in Z (the top of the material) "
                     "and goes down to Z in equal passes, each at most the Step Z of the tool. "
                     "The tool approaches at Z + Stock in Z + " + str(self.SAFE_DISTANCE_Z) + " mm, but not lower than Z = "
                     + str(self.SAFE_DISTANCE_Z) + ".\n" + self.z_summary())
         return ""
+
+    def sketches(self, key):
+        # schematic pictures for the hint bar (Backend/sketch.py), key: the parameter with focus or None
+        return [sketch for sketch in (self.sketch_xy(), self.sketch_xz()) if sketch]
+
+    def selected_sketch(self, key):
+        # index of the picture of sketches(key) that shows the current value (e.g. Off and On of a checkbox), else None
+        return None
+
+    def sketch_xy(self):
+        return [] # top view
+
+    def sketch_xz(self):
+        # side view, the shared picture of Z and Stock in Z for a pocket
+        return sketch.side_view("pocket") if "Z" in self._default_params and "STOCK_Z" in self._default_params else []
 
     def z_summary(self):
         try:

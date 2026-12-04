@@ -14,11 +14,11 @@ class CycleToolChange(Cycle):
     tool_params = ["T"]
     other = True
     description = ('Selects a tool with M6 T<n>: the following cycles use its diameter and cutting data, and its length '
-                   'is applied as Z offset. The tool has to be loaded on the machine, export the tools on the tools page '
+                   'is applied as Z offset. **The tool has to be loaded on the machine**, export the tools on the tools page '
                    'and run that file once.')
     _hints = {
         'T': 'Tool: one of the tools on the tools page ("Prepare"). M6 only switches the tool data and length '
-             'offset, the machine doesn\'t stop for changing the tool in the spindle.',
+             'offset, **the machine doesn\'t stop for changing the tool in the spindle.**',
     }
 
     def __init__(self, gcode = ""):

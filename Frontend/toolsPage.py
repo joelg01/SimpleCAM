@@ -1,4 +1,5 @@
 import os
+import re
 
 from PySide6.QtCore import Qt, QPoint
 from PySide6.QtGui import QCursor
@@ -183,7 +184,9 @@ class ToolsPage(QWidget):
         self.hint_label.setText(text)
 
     def show_parameter_hint(self, key):
-        self.hint_label.setText(Tool.hints[key] + "\n" + self.calculated_values())
+        # the name in front of the first ":" bold, like the parameter hints of the cycles
+        hint = re.sub(r"^([^:.]{1,30}):", r"**\1:**", Tool.hints[key])
+        self.hint_label.setText(hint + "\n" + self.calculated_values())
         self.hint_key = key
 
     def show_tool_summary(self):

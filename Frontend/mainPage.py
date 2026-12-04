@@ -501,16 +501,17 @@ class MainPage(QWidget):
     def cycle_errors(self):
         return self.handler.active_program.errors(self.handler.active_cycle_index, self.library)
 
-    def show_hint(self, text, error = ""):
+    def show_hint(self, text, error = "", sketches = ()):
         self.hint_key = None
         self.hint_label.setText(text, error)
+        self.hint_label.set_sketches(sketches)
 
     def show_cycle_hint(self):
-        # description of the selected cycle, its errors in red above it
+        # description of the selected cycle, its errors in red above it, its pictures left of it
         cycle = self.handler.active_cycle
         errors = self.cycle_errors()
         error = ("Error: " + " ".join(error.text for error in errors)) if errors else ""
-        self.show_hint(cycle.name + ": " + cycle.description, error)
+        self.show_hint(f"**{cycle.name}:** {cycle.description}", error, cycle.sketches(None))
         self.mark_error_parameters(errors)
 
     def mark_error_parameters(self, errors):
@@ -524,10 +525,15 @@ class MainPage(QWidget):
         cycle = self.handler.active_cycle
         if key not in cycle.params:
             return # focus moved to an input of the previous cycle while the list is rebuilt
-        text = cycle.hint(key) or cycle.params[key][0]
+        # the parameter name bold in front, hints start with "Name: " or without it
+        label = cycle.params[key][0]
+        text = cycle.hint(key).removeprefix(label + ":").strip()
+        text = f"**{label}:** {text}" if text else f"**{label}**"
         errors = self.cycle_errors()
         error = " ".join(error.text for error in errors if error.key == key)
         self.hint_label.setText(text, ("Error: " + error) if error else "")
+        # the parameter highlighted in the pictures, the one of its current value framed
+        self.hint_label.set_sketches(cycle.sketches(key), key, cycle.selected_sketch(key))
         self.hint_key = key
         self.mark_error_parameters(errors)
 

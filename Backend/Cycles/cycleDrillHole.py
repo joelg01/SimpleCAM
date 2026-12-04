@@ -2,6 +2,7 @@ from PySide6.QtGui import QPen, QColor, QBrush, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Disk
+from Backend import sketch
 from Backend.cycle import Cycle
 
 
@@ -20,6 +21,16 @@ class CycleDrillHole(Cycle):
         'X': 'Position of the hole center.',
         'Y': 'Position of the hole center.',
     }
+
+    def sketch_xy(self):
+        hole = sketch.circle(0, 0, 6)
+        return [sketch.Area([(-15, -15), (15, -15), (15, 15), (-15, 15)], "stock"),
+                sketch.Area(hole, "cut"),
+                sketch.Line(hole, "wall"),
+                sketch.Point((0, 0), ("X", "Y"))]
+
+    def sketch_xz(self):
+        return sketch.side_view("drill")
 
     def errors(self, tool):
         return self.stock_z_errors(tool)

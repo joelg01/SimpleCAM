@@ -1,3 +1,6 @@
+import numpy as np
+
+from Backend import sketch
 from Backend.cycle import Cycle
 from Backend.rotaryFrame import Frame
 
@@ -10,8 +13,8 @@ class CycleRotateAxes(Cycle):
     name = "Rotate Axes"
     code = "Rotate_Axes"
     ANGLES = ("A", "B", "C")
-    POINT_HINT = ('Rotation Point: a point of the part in the original work coordinates. It becomes X0 Y0 Z0 of the '
-                  'following cycles, so put it on the face to mill: Z0 is then that surface.')
+    POINT_HINT = ('A point of the part in the original work coordinates. **It becomes X0 Y0 Z0 of the '
+                  'following cycles**, so put it on the face to mill: Z0 is then that surface.')
     _default_params = {
         "A": ["A Angle", 0.0],
         "B": ["B Angle", 0.0],
@@ -23,16 +26,35 @@ class CycleRotateAxes(Cycle):
     _points = [("X", "Y")]
     other = True
     description = ('Retracts, turns the rotary axes and stops, the following cycles are programmed for the part in that '
-                   'position. Only B turns the program axes, so Z always runs along the tool. A and C keep X, Y and Z '
+                   'position. **Only B turns the program axes**, so Z always runs along the tool. A and C keep X, Y and Z '
                    'parallel to the machine and move the rotation point with the table.')
     _hints = {
-        'A': 'A Angle: table around X, absolute in degrees. Positive moves the +Y side of the table down.',
-        'B': 'B Angle: head around Y, absolute in degrees. The program axes turn with the head.',
-        'C': 'C Angle: table around Z, absolute in degrees. Positive turns the table clockwise seen from above.',
+        'A': 'A Angle: table around X, **absolute** in degrees. Positive moves the +Y side of the table down.',
+        'B': 'B Angle: head around Y, **absolute** in degrees. The program axes turn with the head.',
+        'C': 'C Angle: table around Z, **absolute** in degrees. Positive turns the table clockwise seen from above.',
         'X': POINT_HINT,
         'Y': POINT_HINT,
         'Z': POINT_HINT,
     }
+
+    def sketch_xy(self):
+        # oblique view of the axes, each arc turns positive (right hand rule)
+        def point(x, y, z):
+            return x + 0.5 * y, 0.4 * y + z
+
+        def turn(center, u, v, keys):
+            # arc around the axis u x v
+            angles = np.deg2rad(np.linspace(-40, 250, 24))
+            return sketch.Line([point(*(np.array(center) + 8 * np.cos(a) * np.array(u) + 8 * np.sin(a) * np.array(v)))
+                                for a in angles], "edge", keys, True)
+
+        return [sketch.Line([point(0, 0, 0), point(44, 0, 0)], "axis"), sketch.Text(point(49, 0, 0), "X"),
+                sketch.Line([point(0, 0, 0), point(0, 44, 0)], "axis"), sketch.Text(point(0, 49, 0), "Y"),
+                sketch.Line([point(0, 0, 0), point(0, 0, 44)], "axis"), sketch.Text(point(0, 0, 49), "Z"),
+                turn((32, 0, 0), (0, 1, 0), (0, 0, 1), ("A",)),
+                turn((0, 24, 0), (0, 0, 1), (1, 0, 0), ("B",)),
+                turn((0, 0, 32), (1, 0, 0), (0, 1, 0), ("C",)),
+                sketch.Point(point(0, 0, 0), ("X", "Y", "Z"))]
 
     def __init__(self, gcode = ""):
         super().__init__(gcode)

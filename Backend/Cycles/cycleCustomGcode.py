@@ -13,7 +13,7 @@ class CycleCustomGcode(Cycle):
     _default_params = {
         "GCODE": ["G-Code", ""]
     }
-    description = 'One line of free G-code, sent to the machine unchanged, e.g. G4 P1000 to wait or PAUSE to stop until RESUME. Not shown in the visualization and not moved by shift or rotate.'
+    description = 'One line of free G-code, **sent to the machine unchanged**, e.g. G4 P1000 to wait or PAUSE to stop until RESUME. **Not shown in the visualization** and not moved by shift or rotate.'
     _hints = {
         'GCODE': 'G-Code: the command line exactly as Klipper should receive it, e.g. G4 P1000 or a macro call with parameters.',
     }

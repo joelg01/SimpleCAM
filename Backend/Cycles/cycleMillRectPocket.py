@@ -4,6 +4,7 @@ from PySide6.QtGui import QPen, QColor, QBrush, QPolygonF, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import RoundedRect
+from Backend import sketch
 from Backend.cycle import Cycle, CycleError
 
 
@@ -23,19 +24,29 @@ class CycleMillRectPocket(Cycle):
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
     description = ('Mills a closed rectangular pocket with rounded corners. The line Start → End is one side wall, the pocket '
-                   'extends Width to its left (seen in the direction Start → End). Each pass plunges in a helix at the center, '
+                   '**extends Width to its left** (seen in the direction Start → End). Each pass plunges in a helix at the center, '
                    'spirals out to the full width, clears the long side with half circles, then the corners and the contour.')
     _hints = {
         'X_START': 'First corner of the pocket, on the side wall Start → End.',
         'Y_START': 'First corner of the pocket, on the side wall Start → End.',
         'X_END': 'Second corner of the pocket, on the side wall Start → End.',
         'Y_END': 'Second corner of the pocket, on the side wall Start → End.',
-        'WIDTH': 'Width: size of the pocket perpendicular to Start → End, it lies to the left of the direction Start → End.',
-        'CORNER_RADIUS': 'Corner Radius: radius of all four corners. Must be at least 1 mm larger than the tool radius, '
-                         'and Start → End and Width must be at least 2 × Corner Radius.',
+        'WIDTH': 'Width: size of the pocket perpendicular to Start → End, it lies **to the left of the direction Start → End**.',
+        'CORNER_RADIUS': 'Corner Radius: radius of all four corners. **Must be at least 1 mm larger than the tool radius, '
+                         'and Start → End and Width must be at least 2 × Corner Radius.**',
         'HELIX_RATIO': 'Helix Ratio: radius of the helix entry at the center as a fraction of the tool radius '
-                       '(helix radius = tool radius × ratio). The shorter side must be at least 2 × (helix radius + tool radius) + 0.2.',
+                       '(helix radius = tool radius × ratio). **The shorter side must be at least 2 × (helix radius + tool radius) + 0.2.**',
     }
+
+    def sketch_xy(self):
+        cut = sketch.rounded_rect(10, 10, 70, 40, 6)
+        return [sketch.Area([(0, 0), (80, 0), (80, 50), (0, 50)], "stock"),
+                sketch.Area(cut, "cut"),
+                sketch.Line(cut + cut[:1], "wall"),
+                sketch.Line(sketch.circle(40, 25, 4), "path", ("HELIX_RATIO",)),
+                *sketch.start_end((10, 10), (70, 10)),
+                sketch.radius(16, 34, 6, 135, ("CORNER_RADIUS",)),
+                sketch.Dim((70, 10), (70, 40), ("WIDTH",), -5)]
 
     def errors(self, tool):
         errors = []

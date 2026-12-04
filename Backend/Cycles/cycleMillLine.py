@@ -2,6 +2,7 @@ from PySide6.QtGui import QPen, QColor, QBrush, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import RoundedRect
+from Backend import sketch
 from Backend.cycle import Cycle, CycleError
 
 
@@ -18,14 +19,25 @@ class CycleMillLine(Cycle):
         "STOCK_Z": ["Stock in Z", 5]
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
-    description = 'Faces away material along a line. The line Start → End is the finished wall, the material (Stock in XY wide) lies on its left side, seen in the direction Start → End.'
+    description = 'Faces away material along a line. The line Start → End is the finished wall, the material (Stock in XY wide) **lies on its left side**, seen in the direction Start → End.'
     _hints = {
-        'X_START': 'Start point of the finished wall. The material to remove lies to the left of the direction Start → End.',
-        'Y_START': 'Start point of the finished wall. The material to remove lies to the left of the direction Start → End.',
+        'X_START': 'Start point of the finished wall. **The material to remove lies to the left of the direction Start → End.**',
+        'Y_START': 'Start point of the finished wall. **The material to remove lies to the left of the direction Start → End.**',
         'X_END': 'End point of the finished wall.',
         'Y_END': 'End point of the finished wall.',
-        'STOCK_XY': 'Stock in XY: width of the material left of the line that gets removed, measured perpendicular to the line. It is removed in equal side steps.',
+        'STOCK_XY': 'Stock in XY: width of the material **left of the line** that gets removed, measured perpendicular to the line. It is removed in equal side steps.',
     }
+
+    def sketch_xy(self):
+        start, end = (10, 10), (70, 10)
+        return [sketch.Area([(0, -10), (80, -10), (80, 10), (0, 10)], "stock"),
+                sketch.Area([(10, 10), (70, 10), (70, 30), (10, 30)], "cut", ("STOCK_XY",)),
+                sketch.Line([start, end], "wall"),
+                *sketch.start_end(start, end),
+                sketch.Dim((70, 10), (70, 30), ("STOCK_XY",), -6)]
+
+    def sketch_xz(self):
+        return sketch.side_view("step")
 
     def errors(self, tool):
         errors = self.stock_z_errors(tool)

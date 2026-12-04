@@ -2,6 +2,7 @@ from PySide6.QtGui import QBrush, QColor, QPen, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Disk
+from Backend import sketch
 from Backend.cycle import Cycle, CycleError
 
 
@@ -21,9 +22,18 @@ class CycleMillCircularPocket(Cycle):
     _hints = {
         'X_START': 'Center of the pocket.',
         'Y_START': 'Center of the pocket.',
-        'DIAMETER': 'Diameter of the finished pocket. Must be larger than 2 × (helix radius + tool radius).',
+        'DIAMETER': 'Diameter: diameter of the finished pocket. **Must be larger than 2 × (helix radius + tool radius).**',
         'HELIX_RATIO': 'Helix Ratio: radius of the helix entry as a fraction of the tool radius (helix radius = tool radius × ratio). Larger values plunge more gently but need a larger pocket.',
     }
+
+    def sketch_xy(self):
+        cut = sketch.circle(0, 0, 20)
+        return [sketch.Area([(-30, -30), (30, -30), (30, 30), (-30, 30)], "stock"),
+                sketch.Area(cut, "cut"),
+                sketch.Line(cut, "wall"),
+                sketch.Line(sketch.circle(0, 0, 5), "path", ("HELIX_RATIO",)),
+                sketch.Point((0, 0), ("X_START", "Y_START")),
+                sketch.Dim((-20, 0), (20, 0), ("DIAMETER",), -26)]
 
     def errors(self, tool):
         errors = self.stock_z_errors(tool, minimum=False)

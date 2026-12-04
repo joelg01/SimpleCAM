@@ -5,6 +5,7 @@ from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, Qt
 
 from Backend.closedProfile import closed_toolpath
 from Backend.cutShapes import Polygons, arc
+from Backend import sketch
 from Backend.cycle import Cycle, CycleError
 from Backend.profilePath import Path, PathError, closed_polygons, cross, left_normal, number
 
@@ -46,30 +47,130 @@ class CycleMillProfile(Cycle):
         "FREE": ["Free beyond Stock", 0],
     }
     description = ('Mills along a path of G1, G2 and G3 lines, the finished wall follows the path at the Offset. The material '
-                   '(Stock in XY wide) lies on the left of the path, or on the right with "Material on the Right". '
-                   'A closed path is entered on a ramp and cut in rings. The CAM calculates the toolpath for the tool of '
-                   'the last Tool Change when saving.')
+                   '(Stock in XY wide) lies **on the left of the path**, or on the right with "Material on the Right". '
+                   'A closed path is entered on a ramp and cut in rings. **The CAM calculates the toolpath for the tool of '
+                   'the last Tool Change when saving.**')
     _hints = {
         'PATH': 'Path: one move per line. The first line is the start point (G1 X0 Y0), then G1 X Y for a line, '
                 'G2 (clockwise) or G3 (counterclockwise) X Y I J for an arc with its center at I J relative to the start '
-                'of the arc. A missing X or Y keeps the last value. Text after ; is ignored. If the path ends at its start '
-                'it is closed and milled all around. "Prepare", "DXF Import" makes such a path from a drawing.',
-        'RIGHT': 'Material on the Right: the material to remove lies on the right of the path, seen in its direction. '
+                'of the arc. A missing X or Y keeps the last value. Text after ; is ignored. **If the path ends at its start '
+                'it is closed and milled all around.** "Prepare", "DXF Import" makes such a path from a drawing.',
+        'RIGHT': 'Material on the Right: the material to remove lies **on the right of the path**, seen in its direction. '
                  'Off: on the left.',
-        'OFFSET': 'Offset: distance from the path to the finished wall, towards the material. 0 mills the wall exactly '
+        'OFFSET': 'Offset: distance from the path to the finished wall, **towards the material**. 0 mills the wall exactly '
                   'on the path, a positive value leaves material for a later pass, a negative value (down to minus the '
                   'tool radius) cuts beyond the path.',
         'STOCK_XY': 'Stock in XY: width of the material beside the path that gets removed, measured from the finished wall. '
-                    'It is removed in equal side steps, the last one at the wall. On a closed path at least the tool '
-                    'diameter, unless "Free beyond Stock" is on. On the inside a large value clears the whole pocket.',
+                    'It is removed in equal side steps, the last one at the wall. **On a closed path at least the tool '
+                    'diameter, unless "Free beyond Stock" is on.** On the inside a large value clears the whole pocket.',
         'RETURN_PATH': f'Return along Path: after each pass the tool lifts {RETURN_LIFT_Z:g} mm, moves {RETURN_OFFSET_XY:g} mm '
                        'away from the wall and goes back along the path to its start, over the material it has just cut. '
-                       'Shorter than going around above the part. A closed path needs no return, there it has no effect. '
+                       'Shorter than going around above the part. **A closed path needs no return, there it has no effect.** '
                        'Off: it goes up to the approach height after each pass and back from there.',
-        'FREE': 'Free beyond Stock: only for a closed path. On: there is no material beyond Stock in XY (e.g. a pocket that '
+        'FREE': 'Free beyond Stock: **only for a closed path**. On: there is no material beyond Stock in XY (e.g. a pocket that '
                 'is already roughed), so the tool takes the full depth steps. Off: the material is solid, the tool cuts with '
                 'its full width and takes smaller depth steps, like Mill Slot.',
     }
+
+    def sketch_xy(self):
+        def offset(d):
+            # the example path G1 X0 Y0, G1 X40 Y0, G3 X60 Y20 I0 J20, G1 X60 Y50 moved d to the left
+            return [(0, d), (40, d)] + sketch.arc(40, 20, 20 - d, -90, 0)[1:-1] + [(60 - d, 20), (60 - d, 50)]
+        wall = offset(4)
+        return [sketch.Area(wall + [(72, 50), (72, -12), (0, -12)], "stock"),
+                sketch.Area(wall + offset(14)[::-1], "cut", ("RIGHT", "STOCK_XY")),
+                sketch.Line(wall, "wall"),
+                sketch.Line(offset(0), "path", ("PATH",), True),
+                sketch.Point((0, 0), ("PATH",)),
+                sketch.Dim((12, 0), (12, 4), ("OFFSET",)),
+                sketch.Dim((26, 4), (26, 14), ("STOCK_XY",))]
+
+    def sketch_xz(self):
+        return sketch.side_view("step")
+
+    def sketches(self, key):
+        # the path text gets its own pictures: the default path with its commands, and how an arc is entered.
+        # The switches show Off and On side by side
+        if key == "PATH":
+            return [self.sketch_path_example(), self.sketch_path_arc()]
+        switches = {"RIGHT": self.sketch_right, "RETURN_PATH": self.sketch_return, "FREE": self.sketch_free}
+        if key in switches:
+            return [switches[key](False), switches[key](True)]
+        return super().sketches(key)
+
+    def selected_sketch(self, key):
+        # the switches show Off (0) and On (1)
+        return int(bool(self.value(key))) if key in self.bool_params else None
+
+    @staticmethod
+    def sketch_right(on):
+        # top view of a straight path: the material to remove on its left (Off) or right (On)
+        side = -1 if on else 1
+        return [sketch.Area([(0, 0), (50, 0), (50, -12 * side), (0, -12 * side)], "stock"),
+                sketch.Area([(0, 0), (50, 0), (50, 12 * side), (0, 12 * side)], "cut", ("RIGHT",)),
+                sketch.Line([(0, 0), (50, 0)], "wall"),
+                sketch.Line([(0, 0), (50, 0)], "path", (), True),
+                sketch.Point((0, 0)),
+                sketch.Text((25, 18), "On: material right" if on else "Off: material left")]
+
+    @staticmethod
+    def sketch_return(on):
+        # section along the path: after a pass the tool goes back over the top (Off) or just above the floor (On)
+        back = [(60, -8), (60, -4), (0, -4)] if on else [(60, -8), (60, 8), (0, 8)] # the small lift exaggerated
+        return [sketch.Area([(0, -16), (60, -16), (60, -8), (0, -8)], "stock"),
+                sketch.Area([(0, -8), (60, -8), (60, 0), (0, 0)], "cut"),
+                sketch.Line([(0, -8), (60, -8)], "wall", (), True),
+                sketch.Text((30, -12), "pass"),
+                sketch.Line(back, "path", ("RETURN_PATH",), True),
+                sketch.Line([(-4, 8), (64, 8)], "axis"),
+                sketch.Text((30, 14), "On: back along the path" if on else "Off: back over the top")]
+
+    @staticmethod
+    def sketch_free(on):
+        # section across the wall of a closed path: solid material beyond Stock in XY takes smaller depth steps
+        steps = [-8] if on else [-4, -8, -12]
+        elements = [sketch.Area([(-20, -24), (34, -24), (34, -16), (-20, -16)], "stock"),
+                    sketch.Area([(-20, -16), (0, -16), (0, 0), (-20, 0)], "stock"),
+                    sketch.Area([(0, -16), (14, -16), (14, 0), (0, 0)], "cut", ("FREE",))]
+        if not on:
+            elements.append(sketch.Area([(14, -16), (34, -16), (34, 0), (14, 0)], "stock"))
+        elements += [sketch.Line([(0, z), (14, z)], "path") for z in steps]
+        elements += [sketch.Line([(0, 0), (0, -16), (14, -16)], "wall"),
+                     sketch.Text((24, -8), "solid" if not on else "free"),
+                     sketch.Text((7, 6), "On: full depth steps" if on else "Off: smaller steps")]
+        return elements
+
+    @staticmethod
+    def sketch_path_example():
+        # the default path: G1 X0 Y0, G1 X40 Y0, G3 X50 Y10 I0 J10, G1 X50 Y30
+        return [sketch.Line([(0, 0), (40, 0)], "edge", (), True),
+                sketch.Line(sketch.arc(40, 10, 10, -90, 0), "edge", (), True),
+                sketch.Line([(50, 10), (50, 30)], "edge", (), True),
+                sketch.Point((0, 0), ("PATH",)), sketch.Text((0, -6), "X0 Y0"),
+                sketch.Point((40, 0), ("PATH",)), sketch.Text((40, -6), "X40 Y0"),
+                sketch.Point((50, 10), ("PATH",)), sketch.Text((62, 10), "X50 Y10"),
+                sketch.Point((50, 30), ("PATH",)), sketch.Text((62, 30), "X50 Y30"),
+                sketch.Text((20, 4), "G1"), sketch.Text((43, 7), "G3"), sketch.Text((46, 20), "G1"),
+                sketch.Text((0, 6), "Start")]
+
+    @staticmethod
+    def sketch_path_arc():
+        # an arc from Start around the center at I J (relative to Start): G2 clockwise, G3 counterclockwise
+        center_x, center_y = 20, 10
+        r = math.hypot(center_x, center_y)
+        start_deg = math.degrees(math.atan2(-center_y, -center_x))
+
+        def at(angle_deg, distance):
+            a = math.radians(angle_deg)
+            return center_x + distance * math.cos(a), center_y + distance * math.sin(a)
+
+        return [sketch.Line(sketch.arc(center_x, center_y, r, start_deg, start_deg + 100), "edge", (), True),
+                sketch.Line(sketch.arc(center_x, center_y, r, start_deg, start_deg - 100), "edge", (), True),
+                sketch.Text(at(start_deg + 50, r + 6), "G3"), sketch.Text(at(start_deg - 50, r + 6), "G2"),
+                sketch.Dim((0, 0), (center_x, 0), ("PATH",)), sketch.Text((center_x / 2, 3), "I"),
+                sketch.Dim((center_x, 0), (center_x, center_y), ("PATH",)), sketch.Text((center_x + 3, center_y / 2), "J"),
+                sketch.Point((0, 0), ("PATH",)), sketch.Text((-6, -4), "Start"),
+                sketch.Point((center_x, center_y)), sketch.Text((center_x, center_y + 5), "Center")]
 
     def movable(self):
         return True

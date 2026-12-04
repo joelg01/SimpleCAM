@@ -2,6 +2,7 @@ import copy
 
 import numpy as np
 
+from Backend import sketch
 from Backend.cutShapes import Union
 from Backend.cycle import Cycle, CycleError
 
@@ -52,6 +53,12 @@ class PatternMixin:
     def hint(self, key):
         return self._hints.get(key) or self.inner.hint(key)
 
+    def sketches(self, key):
+        # the pattern's own parameters show the pattern (sketch_xy), the others the repeated cycle
+        if key is not None and key not in type(self)._default_params:
+            return self.inner.sketches(key)
+        return [self.sketch_xy()]
+
     def errors(self, tool):
         return self.pattern_errors() + self.inner.errors(tool)
 
@@ -97,16 +104,27 @@ class CyclePatternGrid(PatternMixin, Cycle):
         "STEP_X": ["Spacing in X", 20],
         "STEP_Y": ["Spacing in Y", 20],
     }
-    description = ('Repeats the cycle in a rectangular grid. The position below is the first copy, the others follow in '
+    description = ('Repeats the cycle in a rectangular grid. **The position below is the first copy**, the others follow in '
                    'the positive direction of X and Y (negative spacing: the other way). Each copy runs the whole cycle.')
     _hints = {
-        'COUNT_X': 'Count in X: number of copies in X, at least 1.',
-        'COUNT_Y': 'Count in Y: number of copies in Y, at least 1.',
+        'COUNT_X': 'Count in X: number of copies in X, **at least 1**.',
+        'COUNT_Y': 'Count in Y: number of copies in Y, **at least 1**.',
         'STEP_X': 'Spacing in X: distance from one copy to the next, measured between the same points of the copies. '
                   'Negative goes in the other direction.',
         'STEP_Y': 'Spacing in Y: distance from one copy to the next, measured between the same points of the copies. '
                   'Negative goes in the other direction.',
     }
+
+    def sketch_xy(self):
+        # the current counts, at least 2 so that the spacing can be seen
+        count_x, count_y = (min(max(count, 2), 4) for count in self.counts())
+        step = 20
+        elements = [sketch.stock_rect(-6, -6, (count_x - 1) * step + 6, (count_y - 1) * step + 6)]
+        elements += [sketch.motif(col * step, row * step, ("COUNT_X",) * (row == 0) + ("COUNT_Y",) * (col == 0))
+                    for row in range(count_y) for col in range(count_x)]
+        return elements + [sketch.Point((0, 0), ()),
+                           sketch.Dim((0, 0), (step, 0), ("STEP_X",), -9),
+                           sketch.Dim((0, step), (0, 0), ("STEP_Y",), -9)]
 
     def rotatable(self):
         return False # the macro's grid always runs along X and Y
@@ -143,17 +161,30 @@ class CyclePatternMirror(PatternMixin, Cycle):
         "LINE_Y": ["Line Y", 0],
         "ANGLE": ["Line Angle", 90],
     }
-    description = ('Runs the cycle and then a copy mirrored across a line. The position below is the original, the line '
+    description = ('Runs the cycle and then a copy mirrored across a line. **The position below is the original**, the line '
                    'is set by a point on it and its direction.')
     _hints = {
         'LINE_X': 'Line X: X position of a point on the mirror line.',
         'LINE_Y': 'Line Y: Y position of a point on the mirror line.',
-        'ANGLE': 'Line Angle: direction of the mirror line in degrees. 90 is parallel to Y (mirrors left and right), '
-                 '0 is parallel to X (mirrors front and back).',
+        'ANGLE': 'Line Angle: direction of the mirror line in degrees. **90 is parallel to Y** (mirrors left and right), '
+                 '**0 is parallel to X** (mirrors front and back).',
     }
 
     def copy_count(self):
         return 2
+
+    def sketch_xy(self):
+        # the current angle of the line, the original on its right
+        a = np.deg2rad(self.value("ANGLE"))
+        along, normal = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+        original, mirrored = 12 * along - 18 * normal, 12 * along + 18 * normal
+        return [sketch.stock_rect(-30, -30, 30, 30),
+                sketch.Line([tuple(-34 * along), tuple(34 * along)], "axis", ("ANGLE",)),
+                sketch.Line([(0, 0), (22, 0)], "edge"),
+                sketch.angle(0, 0, 14, 0, self.value("ANGLE"), ("ANGLE",)),
+                sketch.motif(*original), sketch.Text(tuple(original + (0, 9)), "1"),
+                sketch.motif(*mirrored), sketch.Text(tuple(mirrored + (0, 9)), "2"),
+                sketch.Point((0, 0), ("LINE_X", "LINE_Y"))]
 
     def move_point(self, x, y, index):
         if index == 0:
@@ -197,18 +228,34 @@ class CyclePatternCircle(PatternMixin, Cycle):
         "CENTER_Y": ["Center Y", 0],
         "SEGMENT": ["Segment Angle", 360],
     }
-    description = 'Repeats the cycle around a center point, the cycle turns with the pattern. The position below is the first copy.'
+    description = 'Repeats the cycle around a center point, **the cycle turns with the pattern**. **The position below is the first copy**.'
     _hints = {
-        'COUNT': 'Count: number of copies including the first one, at least 1.',
+        'COUNT': 'Count: number of copies **including the first one**, at least 1.',
         'CENTER_X': 'Center X: center of the circle the copies are spread around.',
         'CENTER_Y': 'Center Y: center of the circle the copies are spread around.',
         'SEGMENT': 'Segment Angle: part of the circle the copies are spread over, counterclockwise, negative is '
-                   'clockwise. 360 spreads them evenly around the full circle. Less puts the first and the last copy '
+                   'clockwise. **360 spreads them evenly around the full circle.** Less puts the first and the last copy '
                    'at the two ends of the segment, e.g. 3 copies over 90 are at 0, 45 and 90 degrees.',
     }
 
     def count(self):
         return max(int(self.value("COUNT")), 1)
+
+    def sketch_xy(self):
+        # the current count (2 to 8) and segment
+        segment = self.value("SEGMENT")
+        segment = min(max(segment, -360), 360) if segment else 360
+        count = min(max(self.count(), 2), 8)
+        divisions = count if abs(segment) >= 360 else count - 1
+        r = 25
+        copies = [(r * np.cos(np.deg2rad(i * segment / divisions)), r * np.sin(np.deg2rad(i * segment / divisions)))
+                  for i in range(count)]
+        return [sketch.stock_rect(-r - 9, -r - 9, r + 9, r + 9),
+                sketch.Line(sketch.circle(0, 0, r), "axis"),
+                sketch.Line([(0, 0), copies[0]], "edge"), # to the first copy
+                sketch.angle(0, 0, r + 6, 0, segment, ("SEGMENT",)),
+                *[sketch.motif(x, y, ("COUNT",)) for x, y in copies],
+                sketch.Point((0, 0), ("CENTER_X", "CENTER_Y"))]
 
     def copy_count(self):
         return self.count()

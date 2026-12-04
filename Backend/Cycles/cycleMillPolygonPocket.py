@@ -4,6 +4,7 @@ from PySide6.QtGui import QPen, QColor, QBrush, QPolygonF, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import RegularPolygon
+from Backend import sketch
 from Backend.cycle import Cycle, CycleError
 
 
@@ -26,11 +27,30 @@ class CycleMillPolygonPocket(Cycle):
     _hints = {
         'X_START': 'Center of the polygon.',
         'Y_START': 'Center of the polygon.',
-        'CORNERS': 'Corners: number of corners, at least 3. With Rotation 0 the first corner is in X+: 6 has its flats parallel to X, 4 is a diamond.',
-        'ROTATION': 'Rotation: angle of the first corner in degrees from X+, counterclockwise. E.g. 45 turns a square with 4 corners so that its sides are parallel to X and Y.',
-        'WIDTH': 'Incircle Diameter: diameter of the circle touching all flats. For an even number of corners this is the width across flats, e.g. 13 for an M8 nut.',
-        'HELIX_RATIO': 'Helix Ratio of the circular pocket that clears the center: helix radius = tool radius × ratio.',
+        'CORNERS': 'Corners: number of corners, **at least 3**. With Rotation 0 the first corner is in X+: 6 has its flats parallel to X, 4 is a diamond.',
+        'ROTATION': 'Rotation: angle of the first corner in degrees from X+, **counterclockwise**. E.g. 45 turns a square with 4 corners so that its sides are parallel to X and Y.',
+        'WIDTH': 'Incircle Diameter: diameter of the circle touching all flats. For an even number of corners this is the **width across flats**, e.g. 13 for an M8 nut.',
+        'HELIX_RATIO': 'Helix Ratio: radius of the helix entry of the circular pocket that clears the center, as a fraction of the tool radius (helix radius = tool radius × ratio).',
     }
+
+    def sketch_xy(self):
+        # the current number of corners, the rotation larger than 0 so that its angle can be seen
+        corners = min(max(int(self.value("CORNERS")), 3), 12)
+        width, rotation = 36, 25
+        cut = sketch.polygon(0, 0, corners, width, rotation)
+        size = width / 2 / np.cos(np.pi / corners) + 5
+        flat = np.deg2rad(rotation + 180 / corners)
+        across = (width / 2 * np.cos(flat), width / 2 * np.sin(flat))
+        return [sketch.Area([(-size, -size), (size, -size), (size, size), (-size, size)], "stock"),
+                sketch.Area(cut, "cut"),
+                sketch.Line(cut + cut[:1], "wall"),
+                *[sketch.Point(corner, ("CORNERS",)) for corner in cut],
+                sketch.Line([(0, 0), (size, 0)], "axis"),
+                sketch.Line([(0, 0), cut[0]], "edge", ("ROTATION",)),
+                sketch.angle(0, 0, 12, 0, rotation, ("ROTATION",)),
+                sketch.Line(sketch.circle(0, 0, 4), "path", ("HELIX_RATIO",)),
+                sketch.Point((0, 0), ("X_START", "Y_START")),
+                sketch.Dim((-across[0], -across[1]), across, ("WIDTH",))]
 
     def corners(self):
         return max(int(self.value("CORNERS")), 3)

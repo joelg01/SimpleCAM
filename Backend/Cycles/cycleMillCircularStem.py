@@ -2,6 +2,7 @@ from PySide6.QtGui import QPen, QColor, QBrush, QPainterPath, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Disk
+from Backend import sketch
 from Backend.cycle import Cycle, CycleError
 
 
@@ -21,9 +22,22 @@ class CycleMillCircularStem(Cycle):
     _hints = {
         'X_START': 'Center of the stem.',
         'Y_START': 'Center of the stem.',
-        'DIAMETER': 'Diameter of the finished stem.',
-        'STOCK_XY': 'Stock in XY: width of the ring around the stem that gets removed, measured from the stem outwards.',
+        'DIAMETER': 'Stem Diameter: diameter of the finished stem.',
+        'STOCK_XY': 'Stock in XY: width of the ring around the stem that gets removed, **measured from the stem outwards**.',
     }
+
+    def sketch_xy(self):
+        stem = sketch.circle(0, 0, 10)
+        return [sketch.Area([(-30, -30), (30, -30), (30, 30), (-30, 30)], "stock"),
+                sketch.Area(sketch.circle(0, 0, 22), "cut", ("STOCK_XY",)),
+                sketch.Area(stem, "stock"),
+                sketch.Line(stem, "wall"),
+                sketch.Point((0, 0), ("X_START", "Y_START")),
+                sketch.Dim((-10, 0), (10, 0), ("DIAMETER",), -26),
+                sketch.Dim((10, 0), (22, 0), ("STOCK_XY",))]
+
+    def sketch_xz(self):
+        return sketch.side_view("stem")
 
     def errors(self, tool):
         errors = self.stock_z_errors(tool, minimum=False)

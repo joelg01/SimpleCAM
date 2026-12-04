@@ -105,5 +105,5 @@ Tools/               tool library
 ### Adding a cycle
 
 1. Write the macro in `Macros/CNC_Mill/` and include it in `Macros/CNC_Mill.cfg`.
-2. Add a `Cycle` subclass in `Backend/Cycles/` with `code` set to the macro name. Its `_default_params` keys must match the macro's `params.<KEY>` names. Set `_points` to the X/Y parameter pairs that shift and rotate should move, implement `paint_xy`/`paint_xz` and `cut_shape` (the area it removes, for the 3D view), and write the hint texts `description` and `_hints` shown in the top bar.
+2. Add a `Cycle` subclass in `Backend/Cycles/` with `code` set to the macro name. Its `_default_params` keys must match the macro's `params.<KEY>` names. Set `_points` to the X/Y parameter pairs that shift and rotate should move, implement `paint_xy`/`paint_xz` and `cut_shape` (the area it removes, for the 3D view), and write the hint texts `description` and `_hints` shown in the top bar, plus a schematic `sketch_xy` (and `sketch_xz` if the shared pocket section doesn't fit) from `Backend/sketch.py` whose elements name the parameters they show.
 3. Import it in `Backend/Cycles/__init__.py`.

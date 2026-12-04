@@ -2,6 +2,7 @@ from PySide6.QtGui import QPen, QColor, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Capsule
+from Backend import sketch
 from Backend.cycle import Cycle
 
 
@@ -18,13 +19,20 @@ class CycleMillSlot(Cycle):
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
     mirror_keeps_direction = True # the same on both sides, and a mirrored copy has to plunge at its mirrored Start
-    description = 'Mills a slot as wide as the tool, with the tool center moving from Start to End. Each pass plunges at Start. The step down is limited further because the full tool width cuts.'
+    description = 'Mills a slot **as wide as the tool**, with the tool center moving from Start to End. Each pass plunges at Start. The step down is limited further because the full tool width cuts.'
     _hints = {
-        'X_START': 'Start of the slot (tool center). The tool plunges here on every pass.',
-        'Y_START': 'Start of the slot (tool center). The tool plunges here on every pass.',
+        'X_START': 'Start of the slot (tool center). **The tool plunges here on every pass.**',
+        'Y_START': 'Start of the slot (tool center). **The tool plunges here on every pass.**',
         'X_END': 'End of the slot (tool center).',
         'Y_END': 'End of the slot (tool center).',
     }
+
+    def sketch_xy(self):
+        cut = sketch.rounded_rect(4, 4, 66, 16, 6)
+        return [sketch.Area([(0, 0), (70, 0), (70, 20), (0, 20)], "stock"),
+                sketch.Area(cut, "cut"),
+                sketch.Line(cut + cut[:1], "wall"),
+                *sketch.start_end((10, 10), (60, 10))]
 
     def errors(self, tool):
         return self.stock_z_errors(tool)

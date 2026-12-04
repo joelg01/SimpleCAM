@@ -1,5 +1,6 @@
 from PySide6.QtGui import QBrush, QColor, QPen, Qt
 
+from Backend import sketch
 from Backend.cycle import Cycle, CycleError
 from Backend.stock import COMMENT_PREFIX, Stock
 
@@ -22,11 +23,11 @@ class CycleStock(Cycle):
         "Z_TOP": ["Z Top", 0.0],
         "Z_BOTTOM": ["Z Bottom", -20.0],
     }
-    description = ('The raw material shown in the 3D view, always the first entry of the program. It doesn\'t move the '
-                   'machine. Add the machining with "Add Cycle". A defined stock is kept in the file by "Save Program".')
+    description = ('The raw material shown in the 3D view, always the first entry of the program. **It doesn\'t move the '
+                   'machine.** Add the machining with "Add Cycle". A defined stock is kept in the file by "Save Program".')
     _hints = {
         "AUTO": "Size from Cycles: the block around all cycles with a margin of 5 mm, cycles after a Rotate Axes don't count. "
-                "Typing a value below switches it off and defines the stock.",
+                "**Typing a value below switches it off** and defines the stock.",
         "X_MIN": "X Start: X position of the corner of the stock, in workpiece coordinates.",
         "Y_MIN": "Y Start: Y position of the corner of the stock, in workpiece coordinates.",
         "X_SIZE": "X Size: length of the stock in X, from X Start in the positive direction.",
@@ -37,6 +38,21 @@ class CycleStock(Cycle):
     }
 
     block = None # the Stock the views show, set by Program.sync_stock. None: there is no stock to show
+
+    def sketch_xy(self):
+        return [sketch.Line([(-4, 0), (100, 0)], "axis"), sketch.Line([(0, -4), (0, 66)], "axis"),
+                sketch.Text((105, 0), "X"), sketch.Text((0, 71), "Y"),
+                sketch.Area([(10, 10), (90, 10), (90, 60), (10, 60)], "stock", ("AUTO",)),
+                sketch.Point((10, 10), ("X_MIN", "Y_MIN")),
+                sketch.Dim((10, 10), (90, 10), ("X_SIZE",), -6),
+                sketch.Dim((90, 10), (90, 60), ("Y_SIZE",), -6)]
+
+    def sketch_xz(self):
+        return [sketch.Area([(10, -30), (90, -30), (90, 0), (10, 0)], "stock", ("AUTO",)),
+                sketch.Line([(-4, 0), (100, 0)], "axis"), sketch.Text((2, 7), "Z0"),
+                sketch.Line([(10, 0), (90, 0)], "edge", ("Z_TOP",)),
+                sketch.Line([(10, -30), (90, -30)], "edge", ("Z_BOTTOM",)),
+                sketch.Dim((96, 0), (96, -30), ("Z_BOTTOM",))]
 
     def paint_rect(self, scene, x, y, width, height, highlight):
         pen = QPen(Qt.black)

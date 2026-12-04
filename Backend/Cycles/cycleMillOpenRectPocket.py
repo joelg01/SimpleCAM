@@ -3,6 +3,7 @@ from PySide6.QtGui import QPen, QColor, QBrush, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import RoundedRect
+from Backend import sketch
 from Backend.cycle import Cycle, CycleError
 
 
@@ -20,15 +21,27 @@ class CycleMillOpenRectPocket(Cycle):
         "STOCK_Z": ["Stock in Z", 10]
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
-    description = 'Mills a pocket that is open on one side. The line Start → End is the closed side wall, the pocket extends Stock in XY to its left (seen in the direction Start → End) and is limited by the perpendicular lines through Start and End.'
+    description = 'Mills a pocket that is open on one side. The line Start → End is the closed side wall, the pocket **extends Stock in XY to its left** (seen in the direction Start → End) and is limited by the perpendicular lines through Start and End.'
     _hints = {
         'X_START': 'First corner of the pocket, on the closed side wall.',
         'Y_START': 'First corner of the pocket, on the closed side wall.',
         'X_END': 'Second corner of the pocket, on the closed side wall.',
         'Y_END': 'Second corner of the pocket, on the closed side wall.',
-        'CORNER_RADIUS': 'Corner Radius: radius of the two inner corners at Start and End. Must be at least 1 mm larger than the tool radius, and Start → End must be at least 2 × Corner Radius long.',
+        'CORNER_RADIUS': 'Corner Radius: radius of the two inner corners at Start and End. **Must be at least 1 mm larger than the tool radius, and Start → End must be at least 2 × Corner Radius long.**',
         'STOCK_XY': 'Stock in XY: depth of the pocket away from the wall, measured perpendicular to Start → End.',
     }
+
+    def sketch_xy(self):
+        cut = sketch.rounded_rect(20, 0, 70, 30, 8, (True, True, False, False))
+        return [sketch.Area([(0, -15), (90, -15), (90, 30), (0, 30)], "stock"),
+                sketch.Area(cut, "cut", ("STOCK_XY",)),
+                sketch.Line(cut[-1:] + cut[:-1], "wall"),
+                *sketch.start_end((20, 0), (70, 0)),
+                sketch.radius(28, 8, 8, 225, ("CORNER_RADIUS",)),
+                sketch.Dim((70, 0), (70, 30), ("STOCK_XY",), -10)]
+
+    def sketch_xz(self):
+        return sketch.side_view("step")
 
     def errors(self, tool):
         errors = []
