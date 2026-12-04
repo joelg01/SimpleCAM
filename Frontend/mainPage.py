@@ -5,7 +5,7 @@ from functools import partial
 from PySide6.QtCore import QSize, QTimer
 from PySide6.QtGui import QCursor, QKeySequence, QShortcut, Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, \
-    QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox, QStackedWidget, QSizePolicy, QListView
+    QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox, QStackedWidget, QSizePolicy, QListView, QApplication
 
 from Backend.cycle import Cycle
 import Backend.Cycles # registers all cycle classes
@@ -469,8 +469,17 @@ class MainPage(QWidget):
             self.param_list.addItem(item)
             self.param_list.setItemWidget(item, widget)
             widget.input.focused.connect(lambda k=key: self.show_parameter_hint(k))
+            widget.label.clicked.connect(lambda k=key: self.parameter_label_clicked(k))
             self.parameter_widgets[key] = widget
         self.show_cycle_hint()
+
+    def parameter_label_clicked(self, key):
+        # the hint and pictures of the parameter without editing it. An input of the list loses the focus,
+        # so a click into it shows its own hint again
+        focused = QApplication.focusWidget()
+        if focused is not None and self.param_list.isAncestorOf(focused):
+            focused.clearFocus()
+        self.show_parameter_hint(key)
 
     def parameter_changed(self, key, value):
         if not isinstance(self.handler.active_cycle.params[key][1], str):

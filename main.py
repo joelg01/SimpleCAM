@@ -1,3 +1,5 @@
+import os
+
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
 
 from Frontend.helpPage import HelpPage
@@ -122,8 +124,10 @@ if __name__ == "__main__":
         }
         QCheckBox::indicator:checked {
             background-color: #0b68a5;
+            image: url("CHECK_ICON"); /* the styled indicator replaces the tick Qt draws */
         }
-    """)
+    """.replace("CHECK_ICON", os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                          "Frontend", "icons", "check.svg").replace("\\", "/")))
 
     # ... load your windows or widgets
     window = MainWindow()
