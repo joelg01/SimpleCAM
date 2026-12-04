@@ -1,6 +1,7 @@
 import copy
 
 import numpy as np
+from manifold3d import CrossSection, FillRule
 
 from Backend.cutShapes import arc
 
@@ -129,6 +130,31 @@ class Segment:
         end = self.angle(self.end)
         return arc(self.center, self.radius(), end, end + self.sweep())[::-1]
 
+    def samples(self, step):
+        # points on the segment, at most step apart (fewer on a very long one)
+        count = int(min(max(np.ceil(self.length() / step), 1), 1000))
+        if not self.is_arc():
+            return np.linspace(self.start, self.end, count + 1)
+        start = self.angle(self.start)
+        angles = np.linspace(start, start + (self.sweep() if self.ccw else -self.sweep()), count + 1)
+        return self.center + self.radius() * np.column_stack((np.cos(angles), np.sin(angles)))
+
+    def nearest(self, points):
+        # the point of the segment closest to each of the points
+        points = np.atleast_2d(points)
+        if not self.is_arc():
+            along = self.end - self.start
+            part = np.clip((points - self.start).dot(along) / np.dot(along, along), 0, 1)
+            return self.start + part[:, None] * along
+        radial = points - self.center
+        turn = np.arctan2(radial[:, 1], radial[:, 0]) - self.angle(self.start)
+        turn = (turn if self.ccw else -turn) % (2 * np.pi)
+        sweep = self.sweep()
+        # beyond the arc its closer end
+        turn = np.where(turn <= sweep, turn, np.where(turn - sweep < 2 * np.pi - turn, sweep, 0))
+        angle = self.angle(self.start) + (turn if self.ccw else -turn)
+        return self.center + self.radius() * np.column_stack((np.cos(angle), np.sin(angle)))
+
     def gcode(self):
         if not self.is_arc():
             return f"G1 X{number(self.end[0])} Y{number(self.end[1])}"
@@ -168,6 +194,28 @@ class Path:
         # positive for a counter-clockwise closed path
         points = self.points()
         return 0.5 * np.sum(points[:, 0] * np.roll(points[:, 1], -1) - np.roll(points[:, 0], -1) * points[:, 1])
+
+    def samples(self, step):
+        return np.vstack([segment.samples(step) for segment in self.segments])
+
+    def distances(self, points):
+        # distance of each point to the path
+        return np.min([np.linalg.norm(segment.nearest(points) - points, axis=1) for segment in self.segments], axis=0)
+
+    def started_at(self, point):
+        # a closed path that starts at its point closest to point
+        candidates = [segment.nearest(point)[0] for segment in self.segments]
+        index = int(np.argmin([np.linalg.norm(candidate - point) for candidate in candidates]))
+        segment, start = self.segments[index], candidates[index]
+        if segment.full_circle():
+            return Path([Segment(start, start, segment.center, segment.ccw, segment.line)])
+        before, after = self.segments[:index], self.segments[index + 1:]
+        if np.linalg.norm(start - segment.start) < 1e-3:
+            return Path([segment] + after + before)
+        if np.linalg.norm(start - segment.end) < 1e-3:
+            return Path(after + before + [segment])
+        return Path([Segment(start, segment.end, segment.center, segment.ccw, segment.line)] + after + before
+                    + [Segment(segment.start, start, segment.center, segment.ccw, segment.line)])
 
     def text(self):
         # the path as it is entered: its start point, then one line per segment
@@ -294,6 +342,30 @@ class Path:
             if join is not None:
                 result.append(join)
         return Path(result)
+
+
+def closed_polygons(path, distance):
+    """
+    The closed path moved by distance to the left as polygons. Unlike Path.offset parts of it can vanish or split up.
+    They run in the direction of the path, holes against it.
+    """
+    ccw = path.signed_area() > 0
+    area = CrossSection([path.points()], fillrule=FillRule.EvenOdd)
+    area = area.offset(-distance if ccw else distance, circular_segments=180).simplify(0.002)
+    return [polygon if ccw else polygon[::-1] for polygon in area.to_polygons()]
+
+
+def closed_offset(path, distance):
+    # closed_polygons as paths of lines
+    paths = []
+    for polygon in closed_polygons(path, distance):
+        points = [polygon[0]]
+        for point in polygon[1:]:
+            if np.linalg.norm(point - points[-1]) > 1e-3 and np.linalg.norm(point - points[0]) > 1e-3:
+                points.append(point)
+        if len(points) > 2:
+            paths.append(Path([Segment(a, b) for a, b in zip(points, points[1:] + points[:1])]))
+    return paths
 
 
 def line_circle(point, direction, center, radius):

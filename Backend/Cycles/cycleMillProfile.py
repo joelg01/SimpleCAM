@@ -3,9 +3,10 @@ import math
 import numpy as np
 from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, Qt
 
+from Backend.closedProfile import closed_toolpath
 from Backend.cutShapes import Polygons, arc
 from Backend.cycle import Cycle, CycleError
-from Backend.profilePath import Path, PathError, cross, left_normal, number
+from Backend.profilePath import Path, PathError, closed_polygons, cross, left_normal, number
 
 
 PATH_PREFIX = "; Path:" # comment lines that keep the entered path in the program file (; is a comment for Klipper)
@@ -33,7 +34,7 @@ class CycleMillProfile(Cycle):
     code = "Mill_Profile"
     block_end = "Mill_Profile_End"
     text_params = ["PATH"]
-    bool_params = ["RIGHT", "RETURN_PATH"]
+    bool_params = ["RIGHT", "RETURN_PATH", "FREE"]
     _default_params = {
         "PATH": ["Path", "G1 X0 Y0\nG1 X40 Y0\nG3 X50 Y10 I0 J10\nG1 X50 Y30"],
         "RIGHT": ["Material on the Right", 0],
@@ -42,11 +43,12 @@ class CycleMillProfile(Cycle):
         "STOCK_Z": ["Stock in Z", 5],
         "STOCK_XY": ["Stock in XY", 5],
         "RETURN_PATH": ["Return along Path", 0],
+        "FREE": ["Free beyond Stock", 0],
     }
     description = ('Mills along a path of G1, G2 and G3 lines, the finished wall follows the path at the Offset. The material '
-                   '(Stock in XY wide) lies on the left of the path, seen in its direction, or on the right with '
-                   '"Material on the Right". The toolpath is calculated by the CAM for the tool of the last Tool Change, '
-                   'saving the program calculates it again.')
+                   '(Stock in XY wide) lies on the left of the path, or on the right with "Material on the Right". '
+                   'A closed path is entered on a ramp and cut in rings. The CAM calculates the toolpath for the tool of '
+                   'the last Tool Change when saving.')
     _hints = {
         'PATH': 'Path: one move per line. The first line is the start point (G1 X0 Y0), then G1 X Y for a line, '
                 'G2 (clockwise) or G3 (counterclockwise) X Y I J for an arc with its center at I J relative to the start '
@@ -58,11 +60,15 @@ class CycleMillProfile(Cycle):
                   'on the path, a positive value leaves material for a later pass, a negative value (down to minus the '
                   'tool radius) cuts beyond the path.',
         'STOCK_XY': 'Stock in XY: width of the material beside the path that gets removed, measured from the finished wall. '
-                    'It is removed in equal side steps, the last one at the wall.',
+                    'It is removed in equal side steps, the last one at the wall. On a closed path at least the tool '
+                    'diameter, unless "Free beyond Stock" is on. On the inside a large value clears the whole pocket.',
         'RETURN_PATH': f'Return along Path: after each pass the tool lifts {RETURN_LIFT_Z:g} mm, moves {RETURN_OFFSET_XY:g} mm '
                        'away from the wall and goes back along the path to its start, over the material it has just cut. '
-                       'Shorter than going around above the part, a closed path needs no return. '
+                       'Shorter than going around above the part. A closed path needs no return, there it has no effect. '
                        'Off: it goes up to the approach height after each pass and back from there.',
+        'FREE': 'Free beyond Stock: only for a closed path. On: there is no material beyond Stock in XY (e.g. a pocket that '
+                'is already roughed), so the tool takes the full depth steps. Off: the material is solid, the tool cuts with '
+                'its full width and takes smaller depth steps, like Mill Slot.',
     }
 
     def movable(self):
@@ -125,6 +131,7 @@ class CycleMillProfile(Cycle):
         outside to the wall, then a finishing pass at the wall at Z. Each pass plunges beside the start of the path
         (beyond the part cut before) and follows the offset path. Then it leaves sideways and retracts to the
         approach height, or with Return along Path goes back along the path just above the floor it has cut.
+        A closed path has its own passes, see Backend/closedProfile.py.
         """
         path = self.path()
         r_tool = tool.values["diameter"] / 2
@@ -135,12 +142,16 @@ class CycleMillProfile(Cycle):
         if r_tool <= 0 or tool.values["step_z"] <= 0 or tool.values["cutting_area"] <= 0:
             raise PathError(f"T{tool.number} needs a diameter, Step Z and cutting cross-section above 0.")
 
+        z_save = max(self.SAFE_DISTANCE_Z, z0 + stock_z + self.SAFE_DISTANCE_Z)
+        if path.closed():
+            return closed_toolpath(path, self.side(), distance, z0, stock_z, stock_xy, bool(self.value("FREE")), tool,
+                                   z_save, CLEARANCE_Z)
+
         passes_z = math.ceil(stock_z / tool.values["step_z"])
         step_z = stock_z / passes_z
         step_xy = min(tool.values["cutting_area"] / min(step_z, stock_z), r_tool * 1.5)
         passes_xy = math.ceil(stock_xy / step_xy)
         step_xy = stock_xy / passes_xy
-        z_save = max(self.SAFE_DISTANCE_Z, z0 + stock_z + self.SAFE_DISTANCE_Z)
 
         side = self.side()
         offsets = {} # side step: path of the tool center
@@ -189,10 +200,9 @@ class CycleMillProfile(Cycle):
             lines.extend(segment.gcode() for segment in tool_path.segments)
             if return_path and not last:
                 lines.extend(["Mill_Profile_Feed TYPE=TRAVEL", f"G1 Z{number(z + RETURN_LIFT_Z)}"])
-                if not path.closed(): # a closed path ends at its start
-                    back = offset(step + RETURN_OFFSET_XY, "return").reversed()
-                    lines.append(point(back.start))
-                    lines.extend(segment.gcode() for segment in back.segments)
+                back = offset(step + RETURN_OFFSET_XY, "return").reversed()
+                lines.append(point(back.start))
+                lines.extend(segment.gcode() for segment in back.segments)
                 previous_z = z
             else:
                 lines.extend([point(lead_path.end),
@@ -255,16 +265,15 @@ class CycleMillProfile(Cycle):
         side = self.side()
         wall_distance = self.value("OFFSET")
         far_distance = wall_distance + self.value("STOCK_XY")
+        if path.closed():
+            if not self.value("FREE"):
+                far_distance = wall_distance + max(self.value("STOCK_XY"), 2 * tool_radius) # at least a slot
+            return closed_polygons(path, side * wall_distance) + closed_polygons(path, side * far_distance)
         wall = path.offset(side * wall_distance)
         try:
             far = path.offset(side * far_distance)
         except PathError:
-            far = None # the material side is narrower than Stock in XY, e.g. the inside of a small closed path
-        if path.closed():
-            inside = (path.signed_area() > 0) == (side > 0) # the material is inside the closed path
-            if far is None:
-                return [wall.points()] if inside else []
-            return [wall.points(), far.points()]
+            far = None # the material side is narrower than Stock in XY
         if far is None:
             return []
         t_start = path.segments[0].tangent_start()

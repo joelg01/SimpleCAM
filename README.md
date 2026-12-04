@@ -48,7 +48,7 @@ python -m venv .venv
 | Grid Pattern | `Pattern_Grid` | Repeats a cycle in a rectangular grid |
 | Circle Pattern | `Pattern_Circle` | Repeats a cycle around a center, over the full circle or a segment |
 | Mirror Pattern | `Pattern_Mirror` | Runs a cycle and a copy mirrored across a line |
-| Mill Profile | `Mill_Profile` | Mills along a path of `G1`/`G2`/`G3` lines, the CAM calculates its toolpath |
+| Mill Profile | `Mill_Profile` | Mills along a path of `G1`/`G2`/`G3` lines, the CAM calculates its toolpath. A closed path is entered on a ramp and can be milled inside (up to the whole pocket) or outside |
 | Tool Change | `M6` | Selects a tool of the tools page (`M6 T<n>`), the following cycles use its data. Only switches the tool data and length offset, the machine doesn't stop for a manual change |
 | Custom Gcode | (any) | One line of free G-code, e.g. `G4 P1000` |
 
@@ -92,6 +92,7 @@ Backend/
   rotaryFrame.py     where a cycle lies on the part with the rotary axes turned
   tool.py            one tool: data of the Tool macro, G-code and JSON conversion
   profilePath.py     path of lines and arcs, its offset
+  closedProfile.py   toolpath of Mill Profile along a closed path
   dxfDrawing.py      reads DXF files, joins elements to a path
   arcFit.py          splines and ellipses as arcs
   toolLibrary.py     tool library (Tools/tools.json), export/import
