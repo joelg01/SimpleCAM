@@ -1,6 +1,6 @@
 from PySide6.QtGui import QBrush, QColor, QPen, Qt
 
-from Backend import sketch
+from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
 from Backend.stock import COMMENT_PREFIX, Stock
 
@@ -12,6 +12,7 @@ class CycleStock(Cycle):
     """
     name = "Stock"
     code = COMMENT_PREFIX.strip()
+    color = (150, 160, 175) # gray, like the 3D view
     pinned = True
     bool_params = ["AUTO"]
     _default_params = {
@@ -57,8 +58,17 @@ class CycleStock(Cycle):
     def paint_rect(self, scene, x, y, width, height, highlight):
         pen = QPen(Qt.black)
         pen.setCosmetic(True)
-        brush = QBrush(QColor(150, 160, 175, self.helper.set_transparency(highlight))) # gray, like the 3D view
+        brush = QBrush(QColor(*self.color, self.helper.set_transparency(highlight)))
         scene.addRect(x, y, width, height, pen, brush)
+
+    def paint_icon(self, painter):
+        # a block: front, top and side face
+        painter.setPen(cycleIcon.pen(cycleIcon.OUTLINE, 0.8))
+        for points, light in (([(1, 5), (11, 5), (11, 15), (1, 15)], 100),
+                              ([(1, 5), (5, 1), (15, 1), (11, 5)], 125),
+                              ([(11, 5), (15, 1), (15, 11), (11, 15)], 85)):
+            painter.setBrush(QColor(*self.color).lighter(light))
+            painter.drawPolygon(cycleIcon.polygon(points))
 
     def paint_xy(self, scene, tool_radius, highlight = False):
         if self.block is not None:

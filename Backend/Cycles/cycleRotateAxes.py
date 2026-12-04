@@ -1,6 +1,7 @@
 import numpy as np
+from PySide6.QtGui import QColor
 
-from Backend import sketch
+from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle
 from Backend.rotaryFrame import Frame
 
@@ -12,6 +13,7 @@ class CycleRotateAxes(Cycle):
     """
     name = "Rotate Axes"
     code = "Rotate_Axes"
+    color = (190, 120, 255) # purple like the cycles milled turned in the 2D views
     ANGLES = ("A", "B", "C")
     POINT_HINT = ('A point of the part in the original work coordinates. **It becomes X0 Y0 Z0 of the '
                   'following cycles**, so put it on the face to mill: Z0 is then that surface.')
@@ -84,3 +86,6 @@ class CycleRotateAxes(Cycle):
         a, b, c = (self.value(key) if key in self.params else previous
                    for key, previous in zip(self.ANGLES, (frame.a, frame.b, frame.c)))
         return Frame(a, b, c, self.value("X"), self.value("Y"), self.value("Z"))
+
+    def paint_icon(self, painter):
+        cycleIcon.turn_arrow(painter, QColor(*self.color).darker(115))

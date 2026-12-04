@@ -1,14 +1,16 @@
+from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtGui import QPen, QColor, QBrush, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import RoundedRect
-from Backend import sketch
+from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillLine(Cycle):
     name = "Mill Line"
     code = "Mill_Line"
+    color = (39, 191, 36) # light green
     _default_params  = {
         "X_START": ["X Start Position", 0],
         "Y_START": ["Y Start Position", 0],
@@ -49,6 +51,13 @@ class CycleMillLine(Cycle):
         return RoundedRect(self.value("X_START"), self.value("Y_START"), self.value("X_END"), self.value("Y_END"),
                            self.value("STOCK_XY"), tool_radius, extend=tool_radius)
 
+    def paint_icon(self, painter):
+        # a straight band, the wall along one side
+        cycleIcon.area(painter, self.color, None)
+        painter.drawRect(QRectF(1, 4, 14, 7))
+        painter.setPen(cycleIcon.pen(cycleIcon.WALL, 1.6))
+        painter.drawLine(QPointF(1, 11), QPointF(15, 11))
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
@@ -57,7 +66,7 @@ class CycleMillLine(Cycle):
         stock_xy = self.params["STOCK_XY"][1]
         start, end, dir, perp = self.helper.start_end(self.params, tool_radius)
         transparency = self.helper.set_transparency(highlight)
-        brush = QBrush(QColor(39, 191, 36, transparency)) # light Green
+        brush = QBrush(QColor(*self.color, transparency))
         scene.paint_rectangle(start[0], start[1], end[0], end[1], -stock_xy, brush, tool_radius)
         pen = QPen(QColor(255, 0, 0))  # red line
         pen.setCosmetic(True)
@@ -80,7 +89,7 @@ class CycleMillLine(Cycle):
         rect = QGraphicsRectItem(0, 0, x_max - x_min, stock_z)
         rect.setPos(x_min, z)
 
-        brush = QBrush(QColor(39, 191, 36, transparency)) # light Green
+        brush = QBrush(QColor(*self.color, transparency))
         rect.setBrush(brush)
 
         pen  = QPen(Qt.black)

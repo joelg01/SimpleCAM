@@ -1,14 +1,16 @@
+from PySide6.QtCore import QPointF
 from PySide6.QtGui import QBrush, QColor, QPen, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Disk
-from Backend import sketch
+from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillCircularPocket(Cycle):
     name = "Circular Pocket"
     code = "Mill_Circular_Pocket"
+    color = (38, 255, 202) # bright turquoise
     _default_params = {
         "X_START": ["X Middle Position", 0],
         "Y_START": ["Y Middle Position", 0],
@@ -50,13 +52,17 @@ class CycleMillCircularPocket(Cycle):
     def cut_shape(self, tool_radius):
         return Disk(self.value("X_START"), self.value("Y_START"), self.value("DIAMETER") / 2)
 
+    def paint_icon(self, painter):
+        cycleIcon.area(painter, self.color)
+        painter.drawEllipse(QPointF(cycleIcon.CENTER, cycleIcon.CENTER), 6.5, 6.5)
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
         d = self.params["DIAMETER"][1]
         transparency = self.helper.set_transparency(highlight)
         circle = scene.addEllipse(-0.5 * d,-0.5 * d, d, d)
-        brush = QBrush(QColor(38, 255, 202, transparency)) #Bright Turquoise
+        brush = QBrush(QColor(*self.color, transparency))
         pen  = QPen(Qt.red)
         pen.setCosmetic(True)
         pen.setWidth(2)
@@ -73,7 +79,7 @@ class CycleMillCircularPocket(Cycle):
         rect = QGraphicsRectItem(0, 0, d, stock_z)
         rect.setPos(x - 0.5 * d, z)
 
-        brush = QBrush(QColor(38, 255, 202, transparency)) #Bright Turquoise
+        brush = QBrush(QColor(*self.color, transparency))
         rect.setBrush(brush)
 
         pen  = QPen(Qt.black)

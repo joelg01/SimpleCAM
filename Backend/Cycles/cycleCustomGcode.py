@@ -1,3 +1,7 @@
+from PySide6.QtCore import QRectF
+from PySide6.QtGui import QColor, QFont, Qt
+
+from Backend import cycleIcon
 from Backend.cycle import Cycle
 
 
@@ -9,6 +13,7 @@ class CycleCustomGcode(Cycle):
     """
     name = "Custom Gcode"
     code = "Custom_Gcode"
+    color = (30, 45, 60) # dark, not visualized
     other = True
     _default_params = {
         "GCODE": ["G-Code", ""]
@@ -33,3 +38,12 @@ class CycleCustomGcode(Cycle):
         parts = self.params["GCODE"][1].split()
         # show the command in the program list, e.g. "Custom: M6"
         self.name = "Custom: " + parts[0] if parts else CycleCustomGcode.name
+
+    def paint_icon(self, painter):
+        # a "G" for a free G-code line
+        font = QFont()
+        font.setPixelSize(14)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor(*self.color))
+        painter.drawText(QRectF(0, 0, cycleIcon.ICON_BOX, cycleIcon.ICON_BOX), Qt.AlignCenter, "G")

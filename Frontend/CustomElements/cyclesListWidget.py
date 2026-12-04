@@ -1,8 +1,9 @@
-from PySide6.QtCore import Qt, QPoint, Signal
+from PySide6.QtCore import Qt, QPoint, QSize, Signal
 from PySide6.QtGui import QColor, QBrush, QFont, QFontMetrics
 from PySide6.QtWidgets import QMenu, QListWidget, QAbstractItemView
 
 from Frontend.colors import Colors
+from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
 
 class CyclesListWidget(QListWidget):
     # hotkeys of the actions on a cycle, MainPage binds them to the selected cycle, the right-click menu shows them
@@ -31,6 +32,7 @@ class CyclesListWidget(QListWidget):
         # reorder by drag and drop, Qt draws a line where the cycle will land
         self.setDragDropMode(QAbstractItemView.InternalMove)
         self.setDropIndicatorShown(True)
+        self.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
 
     def dropEvent(self, event):
         source = self.currentRow()
@@ -101,19 +103,21 @@ class CyclesListWidget(QListWidget):
                 item.setFont(font)
 
     def fitting_width(self):
-        # width that shows the longest entry completely: bold like the selected one, the item padding (4 px each side),
-        # the frame and a vertical scroll bar
+        # width that shows the longest entry completely: bold like the selected one, the icon with its gap, the item
+        # padding (4 px each side), the frame and a vertical scroll bar
         font = QFont(self.font())
         font.setBold(True)
         metrics = QFontMetrics(font)
         text = max((metrics.horizontalAdvance(self.item(i).text()) for i in range(self.count())), default=0)
-        return text + 2 * 4 + 2 * self.frameWidth() + self.verticalScrollBar().sizeHint().width() + 4
+        return (text + self.iconSize().width() + 6 + 2 * 4 + 2 * self.frameWidth()
+                + self.verticalScrollBar().sizeHint().width() + 4)
 
     def update(self):
         self.clear()
         active_program = self.handler.get_active_program()
         for i in range(len(active_program.program_array)):
             self.addItem(active_program.label(i))
+            self.item(i).setIcon(cycle_icon(active_program.program_array[i], pixel_ratio=self.devicePixelRatioF()))
             if active_program.program_array[i].pinned:
                 self.item(i).setFlags(self.item(i).flags() & ~Qt.ItemIsDragEnabled)
         self.mark_errors()

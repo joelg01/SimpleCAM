@@ -4,13 +4,14 @@ from PySide6.QtGui import QPen, QColor, QBrush, QPolygonF, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import RegularPolygon
-from Backend import sketch
+from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillPolygonPocket(Cycle):
     name = "Polygon Pocket"
     code = "Mill_Polygon_Pocket"
+    color = (255, 90, 160) # pink
     legacy_code = "Mill_Hexagonal_Pocket"
     _default_params = {
         "X_START": ["X Middle Position", 0],
@@ -85,10 +86,14 @@ class CycleMillPolygonPocket(Cycle):
                                self.params["Y_START"][1] + s * np.sin(angle) + tool_radius * np.sin(a)))
         return points
 
+    def paint_icon(self, painter):
+        cycleIcon.area(painter, self.color)
+        painter.drawPolygon(cycleIcon.polygon(sketch.polygon(cycleIcon.CENTER, cycleIcon.CENTER, 6, 12, 0)))
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         transparency = self.helper.set_transparency(highlight)
         item = scene.addPolygon(QPolygonF([QPointF(x, -y) for x, y in self.outline(tool_radius)]))
-        item.setBrush(QBrush(QColor(255, 90, 160, transparency))) # pink
+        item.setBrush(QBrush(QColor(*self.color, transparency)))
         pen = QPen(Qt.red)
         pen.setCosmetic(True)
         pen.setWidth(2)
@@ -102,7 +107,7 @@ class CycleMillPolygonPocket(Cycle):
 
         rect = QGraphicsRectItem(0, 0, max(xs) - min(xs), stock_z)
         rect.setPos(min(xs), z)
-        rect.setBrush(QBrush(QColor(255, 90, 160, transparency))) # pink
+        rect.setBrush(QBrush(QColor(*self.color, transparency)))
 
         pen  = QPen(Qt.black)
         pen.setCosmetic(True)

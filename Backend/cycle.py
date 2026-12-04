@@ -43,6 +43,8 @@ class Cycle:
     # a cycle written as several lines: the line that ends its block. Program.load() passes the lines from the
     # one starting with code up to this one to the class, program_gcode() writes them
     block_end = None
+    # RGB of the area the cycle paints in the 2D views, also the color of its icon in the cycle list
+    color = (120, 130, 140)
 
     SAFE_DISTANCE_Z = 5 # save_distance_z in the macros
 
@@ -157,6 +159,10 @@ class Cycle:
         return
 
     def paint_xz(self, scene, tool_radius, highlight = False):
+        return
+
+    def paint_icon(self, painter):
+        # symbol of the cycle in the cycle list, in a box of cycleIcon.ICON_BOX (Backend/cycleIcon.py has helpers)
         return
 
     def cut_shape(self, tool_radius):

@@ -1,16 +1,17 @@
 import numpy as np
-from PySide6.QtCore import QPointF
+from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtGui import QPen, QColor, QBrush, QPolygonF, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import RoundedRect
-from Backend import sketch
+from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillRectPocket(Cycle):
     name = "Rect Pocket"
     code = "Mill_Rect_Pocket"
+    color = (255, 140, 38) # orange
     _default_params = {
         "X_START": ["X Start Position", 0],
         "Y_START": ["Y Start Position", 0],
@@ -96,6 +97,10 @@ class CycleMillRectPocket(Cycle):
         return RoundedRect(self.value("X_START"), self.value("Y_START"), self.value("X_END"), self.value("Y_END"),
                            self.value("WIDTH"), radius, radius)
 
+    def paint_icon(self, painter):
+        cycleIcon.area(painter, self.color)
+        painter.drawRoundedRect(QRectF(1.5, 3.5, 13, 9), 2.5, 2.5)
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
@@ -104,7 +109,7 @@ class CycleMillRectPocket(Cycle):
         transparency = self.helper.set_transparency(highlight)
 
         item = scene.addPolygon(QPolygonF(self.contour()))
-        item.setBrush(QBrush(QColor(255, 140, 38, transparency))) # orange
+        item.setBrush(QBrush(QColor(*self.color, transparency)))
         outline = QPen(Qt.black)
         outline.setCosmetic(True)
         item.setPen(outline)
@@ -128,7 +133,7 @@ class CycleMillRectPocket(Cycle):
         transparency = self.helper.set_transparency(highlight)
         rect = QGraphicsRectItem(0, 0, x_max - x_min, stock_z)
         rect.setPos(x_min, z)
-        rect.setBrush(QBrush(QColor(255, 140, 38, transparency))) # orange
+        rect.setBrush(QBrush(QColor(*self.color, transparency)))
 
         pen  = QPen(Qt.black)
         pen.setCosmetic(True)

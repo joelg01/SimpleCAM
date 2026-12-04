@@ -1,14 +1,16 @@
+from PySide6.QtCore import QPointF
 from PySide6.QtGui import QPen, QColor, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Capsule
-from Backend import sketch
+from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle
 
 
 class CycleMillSlot(Cycle):
     name = "Mill Slot"
     code = "Mill_Slot"
+    color = (236, 66, 245) # pink
     _default_params = {
         "X_START": ["X Start Position", 0],
         "Y_START": ["Y Start Position", 0],
@@ -40,6 +42,11 @@ class CycleMillSlot(Cycle):
     def cut_shape(self, tool_radius):
         return Capsule(self.value("X_START"), self.value("Y_START"), self.value("X_END"), self.value("Y_END"), tool_radius)
 
+    def paint_icon(self, painter):
+        # a line as wide as the tool with round ends, like the views
+        cycleIcon.stroke(painter, self.color, 6)
+        painter.drawLine(QPointF(4, 11), QPointF(12, 5))
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
@@ -48,7 +55,7 @@ class CycleMillSlot(Cycle):
         transparency = min(255, self.helper.set_transparency(highlight) + 60) # the narrow slot needs more contrast
 
         # slot = line with the tool diameter as width and round ends
-        slot_pen = QPen(QColor(236, 66, 245, transparency)) # pink
+        slot_pen = QPen(QColor(*self.color, transparency))
         slot_pen.setWidthF(2 * tool_radius)
         slot_pen.setCapStyle(Qt.RoundCap)
         scene.addLine(x, y, x2, y2, slot_pen)
@@ -72,7 +79,7 @@ class CycleMillSlot(Cycle):
         transparency = min(255, self.helper.set_transparency(highlight) + 60) # the narrow slot needs more contrast
         rect = QGraphicsRectItem(0, 0, x_max - x_min, stock_z)
         rect.setPos(x_min, z)
-        rect.setBrush(QColor(236, 66, 245, transparency)) # pink
+        rect.setBrush(QColor(*self.color, transparency))
 
         pen  = QPen(Qt.black)
         pen.setCosmetic(True)

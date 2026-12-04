@@ -1,3 +1,7 @@
+from PySide6.QtCore import QPointF, QRectF
+from PySide6.QtGui import QColor
+
+from Backend import cycleIcon
 from Backend.cycle import Cycle, CycleError
 
 
@@ -8,6 +12,7 @@ class CycleToolChange(Cycle):
     """
     name = "Tool Change"
     code = "M6"
+    color = (140, 143, 148) # gray like the shank on the tools page
     _default_params = {
         "T": ["Tool", 1]
     }
@@ -57,3 +62,14 @@ class CycleToolChange(Cycle):
     def update_name(self):
         # show the tool in the program list, e.g. "Tool Change: T1"
         self.name = f"{CycleToolChange.name}: T{self.tool_number()}"
+
+    def paint_icon(self, painter):
+        # an end mill: shank and fluted cutter, gray like the tool on the tools page
+        painter.setPen(cycleIcon.pen(cycleIcon.OUTLINE, 0.8))
+        painter.setBrush(QColor(*self.color))
+        painter.drawRect(QRectF(5.5, 0.5, 5, 7))
+        painter.setBrush(QColor(*self.color).darker(140))
+        painter.drawRect(QRectF(5.5, 7.5, 5, 8))
+        painter.setPen(cycleIcon.pen(QColor(230, 232, 235), 1))
+        for y in (9, 12):
+            painter.drawLine(QPointF(6, y + 2), QPointF(10, y))

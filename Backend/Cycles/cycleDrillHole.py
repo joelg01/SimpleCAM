@@ -1,14 +1,16 @@
+from PySide6.QtCore import QPointF
 from PySide6.QtGui import QPen, QColor, QBrush, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Disk
-from Backend import sketch
+from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle
 
 
 class CycleDrillHole(Cycle):
     name = "Drill Hole"
     code = "Drill_Hole"
+    color = (180, 120, 255) # light purple
     _default_params = {
         "X": ["X Position", 0],
         "Y": ["Y Position", 0],
@@ -38,13 +40,22 @@ class CycleDrillHole(Cycle):
     def cut_shape(self, tool_radius):
         return Disk(self.value("X"), self.value("Y"), tool_radius)
 
+    def paint_icon(self, painter):
+        # a small hole with its center cross
+        c = cycleIcon.CENTER
+        cycleIcon.area(painter, self.color)
+        painter.drawEllipse(QPointF(c, c), 4.5, 4.5)
+        painter.setPen(cycleIcon.pen(cycleIcon.OUTLINE, 1))
+        painter.drawLine(QPointF(c - 7, c), QPointF(c + 7, c))
+        painter.drawLine(QPointF(c, c - 7), QPointF(c, c + 7))
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X"][1]
         y = -self.params["Y"][1]
         transparency = self.helper.set_transparency(highlight)
 
         circle = scene.addEllipse(-tool_radius, -tool_radius, 2 * tool_radius, 2 * tool_radius)
-        circle.setBrush(QBrush(QColor(180, 120, 255, transparency))) # light purple
+        circle.setBrush(QBrush(QColor(*self.color, transparency)))
         pen = QPen(Qt.red)
         pen.setCosmetic(True)
         pen.setWidth(2)
@@ -64,7 +75,7 @@ class CycleDrillHole(Cycle):
         transparency = self.helper.set_transparency(highlight)
         rect = QGraphicsRectItem(0, 0, 2 * tool_radius, stock_z)
         rect.setPos(x - tool_radius, z)
-        rect.setBrush(QBrush(QColor(180, 120, 255, transparency))) # light purple
+        rect.setBrush(QBrush(QColor(*self.color, transparency)))
 
         pen  = QPen(Qt.black)
         pen.setCosmetic(True)

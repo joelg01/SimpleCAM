@@ -1,8 +1,10 @@
 import copy
 
 import numpy as np
+from PySide6.QtCore import QPointF
+from PySide6.QtGui import Qt
 
-from Backend import sketch
+from Backend import cycleIcon, sketch
 from Backend.cutShapes import Union
 from Backend.cycle import Cycle, CycleError
 
@@ -85,6 +87,17 @@ class PatternMixin:
         shapes = [moved.cut_shape(tool_radius) for moved in self.copies()]
         return Union(shapes) if shapes else None
 
+    def paint_icon(self, painter):
+        self.inner.paint_icon(painter)
+
+    def paint_inner_icon(self, painter, x, y, scale, mirrored = False):
+        # the icon of the repeated cycle, smaller, its top left corner at x, y (the top right one if mirrored)
+        painter.save()
+        painter.translate(x, y)
+        painter.scale(-scale if mirrored else scale, scale)
+        self.inner.paint_icon(painter)
+        painter.restore()
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         for moved in self.copies():
             moved.paint_xy(scene, tool_radius, highlight)
@@ -149,6 +162,11 @@ class CyclePatternGrid(PatternMixin, Cycle):
             if count > 1 and self.value("STEP_" + axis) == 0:
                 errors.append(CycleError(f"Spacing in {axis} must not be 0 with more than one copy.", "STEP_" + axis))
         return errors
+
+    def paint_icon(self, painter):
+        # four copies of the repeated cycle in rows and columns
+        for x, y in ((0, 0), (8.5, 0), (0, 8.5), (8.5, 8.5)):
+            self.paint_inner_icon(painter, x, y, 0.47)
 
 
 class CyclePatternMirror(PatternMixin, Cycle):
@@ -215,6 +233,16 @@ class CyclePatternMirror(PatternMixin, Cycle):
 
     def pattern_errors(self):
         return []
+
+    def paint_icon(self, painter):
+        # the repeated cycle and its mirror image on both sides of the axis
+        self.paint_inner_icon(painter, 0, 4.25, 0.47)
+        self.paint_inner_icon(painter, 16, 4.25, 0.47, mirrored = True)
+        axis = cycleIcon.pen(cycleIcon.OUTLINE, 1)
+        axis.setStyle(Qt.DashLine)
+        axis.setCapStyle(Qt.FlatCap)
+        painter.setPen(axis)
+        painter.drawLine(QPointF(8, 0), QPointF(8, 16))
 
 
 class CyclePatternCircle(PatternMixin, Cycle):
@@ -288,3 +316,15 @@ class CyclePatternCircle(PatternMixin, Cycle):
         if abs(segment) > 360:
             errors.append(CycleError(f"Segment Angle ({segment:g}) must not be more than 360 degrees.", "SEGMENT"))
         return errors
+
+    def paint_icon(self, painter):
+        # three copies of the repeated cycle on a circle
+        c = cycleIcon.CENTER
+        painter.setPen(cycleIcon.pen(cycleIcon.OUTLINE, 0.8))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawEllipse(QPointF(c, c), 5, 5)
+        size = 0.4 * cycleIcon.ICON_BOX
+        for angle in (90, 210, 330):
+            x = c + 5 * np.cos(np.deg2rad(angle)) - size / 2
+            y = c - 5 * np.sin(np.deg2rad(angle)) - size / 2
+            self.paint_inner_icon(painter, x, y, 0.4)

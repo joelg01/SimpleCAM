@@ -5,7 +5,7 @@ from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, Qt
 
 from Backend.closedProfile import closed_toolpath
 from Backend.cutShapes import Polygons, arc
-from Backend import sketch
+from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
 from Backend.profilePath import Path, PathError, closed_polygons, cross, left_normal, number
 
@@ -33,6 +33,7 @@ class CycleMillProfile(Cycle):
     """
     name = "Mill Profile"
     code = "Mill_Profile"
+    color = (39, 191, 36) # light green
     block_end = "Mill_Profile_End"
     text_params = ["PATH"]
     bool_params = ["RIGHT", "RETURN_PATH", "FREE"]
@@ -397,6 +398,18 @@ class CycleMillProfile(Cycle):
             return None
         return Polygons(polygons) if polygons else None
 
+    def paint_icon(self, painter):
+        # a band along a path of lines and an arc
+        path = QPainterPath()
+        path.moveTo(3, 14)
+        path.lineTo(3, 9)
+        path.arcTo(3, 3, 12, 12, 180, -90)
+        path.lineTo(14, 3)
+        cycleIcon.stroke(painter, self.color, 4.5)
+        painter.drawPath(path)
+        painter.setPen(cycleIcon.pen(cycleIcon.WALL, 1))
+        painter.drawPath(path)
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         try:
             path = self.path()
@@ -413,7 +426,7 @@ class CycleMillProfile(Cycle):
             area.setFillRule(Qt.OddEvenFill)
             border = QPen(Qt.black)
             border.setCosmetic(True)
-            scene.addPath(area, border, QBrush(QColor(39, 191, 36, self.helper.set_transparency(highlight)))) # light green
+            scene.addPath(area, border, QBrush(QColor(*self.color, self.helper.set_transparency(highlight))))
 
         line = QPainterPath()
         points = path.points()
@@ -443,7 +456,7 @@ class CycleMillProfile(Cycle):
         x_min, _, x_max, _ = shape.bounds()
         pen = QPen(Qt.black)
         pen.setCosmetic(True)
-        brush = QBrush(QColor(39, 191, 36, self.helper.set_transparency(highlight))) # light green
+        brush = QBrush(QColor(*self.color, self.helper.set_transparency(highlight)))
         scene.addRect(x_min, -self.value("Z") - self.value("STOCK_Z"), x_max - x_min, self.value("STOCK_Z"), pen, brush)
 
 

@@ -1,14 +1,16 @@
+from PySide6.QtCore import QPointF
 from PySide6.QtGui import QPen, QColor, QBrush, QPainterPath, Qt
 from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Disk
-from Backend import sketch
+from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillCircularStem(Cycle):
     name = "Circular Stem"
     code = "Mill_Circular_Stem"
+    color = (38, 160, 255) # light blue
     _default_params = {
         "X_START": ["X Middle Position", 0],
         "Y_START": ["Y Middle Position", 0],
@@ -49,6 +51,15 @@ class CycleMillCircularStem(Cycle):
         r_stem = self.value("DIAMETER") / 2
         return Disk(self.value("X_START"), self.value("Y_START"), r_stem + self.value("STOCK_XY"), r_stem)
 
+    def paint_icon(self, painter):
+        # a ring of removed material around the stem that stays
+        c = cycleIcon.CENTER
+        cycleIcon.area(painter, self.color, None)
+        painter.drawEllipse(QPointF(c, c), 7, 7)
+        painter.setBrush(QColor(150, 160, 175)) # the stock gray
+        painter.setPen(cycleIcon.pen(cycleIcon.WALL))
+        painter.drawEllipse(QPointF(c, c), 3.5, 3.5)
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]
@@ -61,7 +72,7 @@ class CycleMillCircularStem(Cycle):
         ring.addEllipse(x - r_out, y - r_out, 2 * r_out, 2 * r_out)
         ring.addEllipse(x - r_stem, y - r_stem, 2 * r_stem, 2 * r_stem)
         ring_item = scene.addPath(ring)
-        ring_item.setBrush(QBrush(QColor(38, 160, 255, transparency))) # light blue
+        ring_item.setBrush(QBrush(QColor(*self.color, transparency)))
         ring_pen = QPen(Qt.black)
         ring_pen.setCosmetic(True)
         ring_item.setPen(ring_pen)
@@ -86,6 +97,6 @@ class CycleMillCircularStem(Cycle):
         for x_left in (x - r_stem - stock_xy, x + r_stem):
             rect = QGraphicsRectItem(0, 0, stock_xy, stock_z)
             rect.setPos(x_left, z)
-            rect.setBrush(QBrush(QColor(38, 160, 255, transparency))) # light blue
+            rect.setBrush(QBrush(QColor(*self.color, transparency)))
             rect.setPen(pen)
             scene.addItem(rect)
