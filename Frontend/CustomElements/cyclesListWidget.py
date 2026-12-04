@@ -14,6 +14,7 @@ class CyclesListWidget(QListWidget):
     cycle_moved = Signal()
     cycle_shifted = Signal()
     cycle_dropped = Signal(int) # new index of the dragged cycle
+    cycleHovered = Signal(int) # row under the mouse, -1 for none
 
     def __init__(self, handler, library):
         super().__init__()
@@ -33,6 +34,43 @@ class CyclesListWidget(QListWidget):
         self.setDragDropMode(QAbstractItemView.InternalMove)
         self.setDropIndicatorShown(True)
         self.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        self.setMouseTracking(True) # the row under the mouse is shown in the views
+        self._hovered = -1 # row under the mouse, as last emitted
+        self._highlighted = -1 # row highlighted for the cycle under the mouse in a view
+        self._error_rows = set()
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        if not event.buttons():
+            self.emit_hovered(self.indexAt(event.position().toPoint()).row())
+
+    def leaveEvent(self, event):
+        self.emit_hovered(-1)
+        super().leaveEvent(event)
+
+    def emit_hovered(self, row):
+        if row != self._hovered:
+            self._hovered = row
+            self.cycleHovered.emit(row)
+
+    def set_highlighted(self, row):
+        # the row of the cycle under the mouse in a view, with the hover color, and scrolled into sight
+        if row == self._highlighted:
+            return
+        previous, self._highlighted = self._highlighted, row
+        self.paint_row(previous)
+        self.paint_row(row)
+        if 0 <= row < self.count() and row != self._hovered:
+            self.scrollToItem(self.item(row))
+
+    def paint_row(self, row):
+        item = self.item(row) if 0 <= row < self.count() else None
+        if item is None:
+            return
+        if row == self._highlighted:
+            item.setBackground(QColor(Colors.background_light))
+        else:
+            item.setBackground(QColor(Colors.error) if row in self._error_rows else QBrush())
 
     def dropEvent(self, event):
         source = self.currentRow()
@@ -125,9 +163,11 @@ class CyclesListWidget(QListWidget):
     def mark_errors(self):
         # cycles the machine would refuse get a red background, the tooltip lists the errors
         program = self.handler.get_active_program()
+        self._error_rows = set()
         for i in range(self.count()):
             errors = program.errors(i, self.library)
-            item = self.item(i)
-            item.setBackground(QColor(Colors.error) if errors else QBrush())
-            item.setToolTip("\n".join(error.text for error in errors))
+            if errors:
+                self._error_rows.add(i)
+            self.item(i).setToolTip("\n".join(error.text for error in errors))
+            self.paint_row(i)
 

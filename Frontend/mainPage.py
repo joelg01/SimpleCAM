@@ -4,7 +4,7 @@ from functools import partial
 
 from PySide6.QtCore import QSize, QTimer
 from PySide6.QtGui import QCursor, QKeySequence, QShortcut, Qt
-from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, \
+from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, QCheckBox, QButtonGroup, \
     QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox, QStackedWidget, QSizePolicy, QListView, QApplication
 
 from Backend.cycle import Cycle
@@ -105,18 +105,37 @@ class MainPage(QWidget):
         self.visu_stack = QStackedWidget()
         self.visu_stack.addWidget(splitter)
         self.visu_stack.addWidget(self.view_3d)
-        self.view_3d_button = QPushButton("3D View")
-        self.grid_button = QPushButton("Hide Grid")
-        self.grid_button.hide() # only for the 3D view
-        for button in (self.grid_button, self.view_3d_button):
-            button.setStyleSheet(f"background-color: {Colors.background_button};")
-            button.setFixedWidth(80)
+        # 2D or 3D as two tabs, the active one highlighted (a single button would have to name the other one)
+        self.view_2d_tab = QPushButton("2D")
+        self.view_3d_tab = QPushButton("3D")
+        view_tabs = QButtonGroup(self)
+        for tab in (self.view_2d_tab, self.view_3d_tab):
+            tab.setCheckable(True)
+            tab.setFixedWidth(50)
+            tab.setStyleSheet(f"QPushButton {{ background-color: {Colors.background_button}; }}"
+                              f"QPushButton:checked {{ background-color: {Colors.background_page}; color: white; }}")
+            view_tabs.addButton(tab)
+        self.view_2d_tab.setChecked(True)
+        self.grid_box = QCheckBox("Grid")
+        self.grid_box.setChecked(True)
+        self.grid_box.setToolTip("Ticked: the 3D view shows the grid and the axes")
+        self.grid_box.hide() # only for the 3D view
+        # the views show the cycles up to the selected one (stepping through the program) or all of them
+        # a checkbox, its tick shows the state (a button would have to name the other one)
+        self.show_all_box = QCheckBox("Show all cycles")
+        self.show_all_box.setToolTip("Ticked: the views show the whole program. "
+                                     "Not ticked: only the cycles up to the selected one, to step through the program")
+        for box in (self.show_all_box, self.grid_box):
+            box.setStyleSheet(f"QCheckBox {{ background-color: {Colors.background_button}; color: black; "
+                              f"font-weight: bold; padding: 0px 8px; }}")
         visu_header = QHBoxLayout()
         visu_header.setContentsMargins(0, 0, 0, 0)
         visu_header.setSpacing(0)
         visu_header.addWidget(UserBigLabel("Visualization"))
-        visu_header.addWidget(self.grid_button)
-        visu_header.addWidget(self.view_3d_button)
+        visu_header.addWidget(self.grid_box)
+        visu_header.addWidget(self.show_all_box)
+        visu_header.addWidget(self.view_2d_tab)
+        visu_header.addWidget(self.view_3d_tab)
         visu_box.addLayout(visu_header)
         visu_box.addWidget(self.visu_stack)
 
@@ -197,8 +216,9 @@ class MainPage(QWidget):
         self.save_program_button.clicked.connect(self.save_program_clicked)
         self.load_program_button.clicked.connect(self.load_program_clicked)
         self.create_program_button.clicked.connect(self.create_program_clicked)
-        self.view_3d_button.clicked.connect(self.toggle_3d_view)
-        self.grid_button.clicked.connect(self.toggle_3d_grid)
+        self.view_3d_tab.toggled.connect(self.set_3d_view)
+        self.grid_box.toggled.connect(self.view_3d.set_grid_visible)
+        self.show_all_box.toggled.connect(self.set_show_all)
 
         # Connect Signals
         self.cycles_list.cycle_deleted.connect(self.load_all)
@@ -211,6 +231,9 @@ class MainPage(QWidget):
         self.xz_visualization.hScrollChanged.connect(self.xy_visualization.setHScroll)
         self.xy_visualization.cycleClicked.connect(self.load_all)
         self.xz_visualization.cycleClicked.connect(self.load_all)
+        # the cycle under the mouse in the list or a 2D view is highlighted in all of them and in the 3D view
+        for source in (self.cycles_list, self.xy_visualization, self.xz_visualization):
+            source.cycleHovered.connect(self.set_hovered_cycle)
         for view, side in ((self.xy_visualization, False), (self.xz_visualization, True)):
             view.pointDragStarted.connect(partial(self.point_drag_started, side))
             view.pointDragged.connect(partial(self.point_dragged, side))
@@ -339,17 +362,23 @@ class MainPage(QWidget):
         if self.visu_stack.currentWidget() is self.view_3d: # carving is only worth it while it is visible
             self.view_3d.update_visu(self.handler, self.library)
 
-    def toggle_3d_view(self):
-        show_3d = self.visu_stack.currentWidget() is not self.view_3d
+    def set_3d_view(self, show_3d):
         self.visu_stack.setCurrentWidget(self.view_3d if show_3d else self.visu_stack.widget(0))
-        self.view_3d_button.setText("2D View" if show_3d else "3D View")
-        self.grid_button.setVisible(show_3d)
+        self.grid_box.setVisible(show_3d)
         self.update_visualization()
 
-    def toggle_3d_grid(self):
-        show_grid = not self.view_3d.grid.visible()
-        self.view_3d.set_grid_visible(show_grid)
-        self.grid_button.setText("Hide Grid" if show_grid else "Show Grid")
+    def set_show_all(self, show_all):
+        self.handler.show_all_cycles = show_all
+        self.update_visualization()
+
+    def set_hovered_cycle(self, index):
+        # -1 for none. The stock isn't highlighted, it is the whole block
+        cycles = self.handler.active_program.program_array
+        if 0 <= index < len(cycles) and cycles[index].pinned:
+            index = -1
+        self.cycles_list.set_highlighted(index)
+        for view in (self.xy_visualization, self.xz_visualization, self.view_3d):
+            view.set_highlighted(index)
 
     def add_button_clicked(self):
         self.show_add_menu(other=False)

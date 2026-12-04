@@ -2,7 +2,7 @@ import math
 
 from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtCore import Qt, Signal, QPoint, QPointF
-from PySide6.QtWidgets import QGraphicsItem, QGraphicsRectItem, QGraphicsView
+from PySide6.QtWidgets import QGraphicsItem, QGraphicsPathItem, QGraphicsRectItem, QGraphicsView
 
 from Backend.solid import silhouette
 
@@ -14,12 +14,14 @@ DRAG_START = 3 # px the mouse has to move before a handle moves, a click must no
 SNAP_DISTANCE = 8 # px to another point that snaps to it
 GRID_SNAPS = (0.1, 0.5, 1, 5, 10, 50, 100) # mm, the finest one that is at least GRID_SNAP_PIXELS on screen
 GRID_SNAP_PIXELS = 6
+HOVER_COLOR = (255, 110, 0) # outline of the cycle under the mouse here or in the cycle list, orange like the sketches
 
 
 class VisualizationView(QGraphicsView):
     scaleChanged = Signal(float)  # emit current zoom factor
     hScrollChanged = Signal(int)
     cycleClicked = Signal(int) # index of the cycle clicked in the view (a click, not a pan)
+    cycleHovered = Signal(int) # index of the cycle under the mouse, -1 for none
     # dragging a handle of the selected cycle: the index of the handle, its new X and Y (XY view) or X and Z
     # (XZ view, only Z changes), and True if the whole cycle moves with it (Shift)
     pointDragStarted = Signal()
@@ -48,10 +50,15 @@ class VisualizationView(QGraphicsView):
         self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
         self._centered = False
         self.viewport().setCursor(Qt.OpenHandCursor)
+        # moves without a pressed button too: the cursor over a handle and the cycle under the mouse
+        self.viewport().setMouseTracking(True)
         self._drag = None # the handle being dragged: point index, its start in program coordinates, press position
         self._snap_points = [] # (x, y, cycle index, point index) of the shown cycles, for snapping
         self._handle_points = [] # (x, y) of the handles of the selected cycle, by point index
         self._active_index = -1
+        self._hovered = -1 # the cycle under the mouse in this view, as last emitted
+        self._highlighted = -1 # the cycle outlined, hovered here or in the cycle list
+        self._highlight_item = None
         self.horizontalScrollBar().valueChanged.connect(self._emit_hscroll)
 
     def resizeEvent(self, event):
@@ -153,7 +160,66 @@ class VisualizationView(QGraphicsView):
         if not event.buttons():
             # the cursor tells whether a press would move a point or pan the view
             self.viewport().setCursor(Qt.CrossCursor if self.handle_at(pos) is not None else Qt.OpenHandCursor)
+            self.emit_hovered(self.cycle_at(pos))
         super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        self.emit_hovered(-1)
+        super().leaveEvent(event)
+
+    def cycle_at(self, pos):
+        # the topmost cycle painted under a viewport position, -1 for none (the stock can't be picked)
+        for item in self.items(pos):
+            if item.data(0) is not None:
+                return item.data(0)
+        return -1
+
+    def emit_hovered(self, index):
+        if index != self._hovered:
+            self._hovered = index
+            self.cycleHovered.emit(index)
+
+    def set_highlighted(self, index):
+        # outline a cycle, -1 for none
+        if index != self._highlighted:
+            self._highlighted = index
+            self.paint_highlight()
+
+    @staticmethod
+    def has_area(item):
+        # the parts of a cycle the outline goes around: filled areas and wide strokes (a slot as wide as the tool),
+        # not the thin lines of its walls and arrows, they would add a second outline
+        brush = getattr(item, "brush", None)
+        brush = brush() if callable(brush) else brush
+        if brush is not None and brush.style() != Qt.NoBrush:
+            return True
+        pen = getattr(item, "pen", None)
+        return callable(pen) and not pen().isCosmetic()
+
+    def paint_highlight(self):
+        # the outline over the shapes of the highlighted cycle, again after every repaint of the scene
+        if self._highlight_item is not None:
+            self.scene.removeItem(self._highlight_item)
+            self._highlight_item = None
+        if self._highlighted < 0:
+            return
+        outline = QPainterPath()
+        outline.setFillRule(Qt.WindingFill)
+        for item in self.scene.items():
+            if item.data(0) == self._highlighted and self.has_area(item):
+                outline.addPath(item.mapToScene(item.shape()))
+        if outline.isEmpty():
+            return # not shown, e.g. after the selected cycle
+        outline = outline.simplified() # one outline around all its shapes instead of one per shape
+        pen = QPen(QColor(*HOVER_COLOR))
+        pen.setCosmetic(True)
+        pen.setWidthF(2.5)
+        self._highlight_item = QGraphicsPathItem(outline)
+        self._highlight_item.setPen(pen)
+        self._highlight_item.setBrush(QColor(*HOVER_COLOR, 50))
+        self._highlight_item.setZValue(900) # above the cycles, below the handles
+        self._highlight_item.setAcceptedMouseButtons(Qt.NoButton)
+        self.scene.addItem(self._highlight_item)
 
     def keyPressEvent(self, event):
         if self._drag is not None and event.key() == Qt.Key_Escape:
@@ -198,6 +264,7 @@ class VisualizationView(QGraphicsView):
 
     def update_visu(self, handler, library):
         self.scene.clear()
+        self._highlight_item = None # deleted with the scene
         program = handler.get_active_program()
         cycles = program.program_array
         if len(cycles) == 0:
@@ -205,7 +272,7 @@ class VisualizationView(QGraphicsView):
 
         frames = program.frames()
         cuts = program.cuts(library)
-        for i in range(handler.active_cycle_index + 1):
+        for i in range(handler.last_shown_index() + 1):
             tool_radius = program.tool_radius(i, library)
             highlight = i == handler.active_cycle_index
             painted = set(self.scene.items())
@@ -222,10 +289,11 @@ class VisualizationView(QGraphicsView):
                 continue # selecting the stock by a click would hide all cycles, it is drawn below them
             for item in set(self.scene.items()) - painted:
                 item.setData(0, i) # the cycle index, for selecting it with a click
-        self.add_handles(program, frames, handler.active_cycle_index)
+        self.add_handles(program, frames, handler.active_cycle_index, handler.last_shown_index())
+        self.paint_highlight()
         self.viewport().update()
 
-    def add_handles(self, program, frames, active_index):
+    def add_handles(self, program, frames, active_index, last_index):
         # handles on the points of the selected cycle (XY) or its floor and top (XZ), and the points to snap to:
         # those of the shown cycles that lie in program coordinates (not turned), a defined stock and the zero
         cycles = program.program_array
@@ -243,7 +311,7 @@ class VisualizationView(QGraphicsView):
                 for x in (block.x_min, block.x_min + block.x_size):
                     for y in (block.y_min, block.y_min + block.y_size):
                         self._snap_points.append((x, y, -1, -1))
-        for i in range(min(active_index + 1, len(cycles))):
+        for i in range(min(last_index + 1, len(cycles))):
             if not frames[i].turned():
                 self._snap_points += [(*point, i, p) for p, point in enumerate(points_of(cycles[i]))
                                       if point is not None]

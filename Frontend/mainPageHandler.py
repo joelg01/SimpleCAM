@@ -18,6 +18,13 @@ class MainPageHandler:
         self.active_cycle = Cycle()
         self.active_cycle_index = -1
         self.history = History() # undo, redo and unsaved changes of active_program
+        self.show_all_cycles = False # the views show all cycles, else those up to the selected one
+
+    def last_shown_index(self):
+        # the last cycle the views show
+        if self.show_all_cycles:
+            return len(self.active_program.program_array) - 1
+        return self.active_cycle_index
 
     def add_cycle(self, cycle_class):
         index = min(self.active_cycle_index + 1, len(self.active_program.program_array))
