@@ -101,6 +101,10 @@ class CycleMillRectPocket(Cycle):
         cycleIcon.area(painter, self.color)
         painter.drawRoundedRect(QRectF(1.5, 3.5, 13, 9), 2.5, 2.5)
 
+    def size_handles(self):
+        # the opposite wall, across from the middle of Start → End
+        return [self.left_size_handle("WIDTH")]
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]

@@ -72,6 +72,9 @@ class CycleMillOpenRectPocket(Cycle):
         painter.setPen(cycleIcon.pen(cycleIcon.WALL, 1.6))
         painter.drawPolyline(cycleIcon.polygon([(2, 1), (2, 13), (14, 13), (14, 1)]))
 
+    def size_handles(self):
+        return [self.left_size_handle("STOCK_XY")]
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]

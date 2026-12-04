@@ -2,7 +2,7 @@ import math
 
 from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtCore import Qt, Signal, QPoint, QPointF
-from PySide6.QtWidgets import QGraphicsItem, QGraphicsPathItem, QGraphicsRectItem, QGraphicsView
+from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem, QGraphicsRectItem, QGraphicsView
 
 from Backend.solid import silhouette
 
@@ -54,7 +54,8 @@ class VisualizationView(QGraphicsView):
         self.viewport().setMouseTracking(True)
         self._drag = None # the handle being dragged: point index, its start in program coordinates, press position
         self._snap_points = [] # (x, y, cycle index, point index) of the shown cycles, for snapping
-        self._handle_points = [] # (x, y) of the handles of the selected cycle, by point index
+        self._handle_points = [] # (x, y) of the handles of the selected cycle, by point index, the sizes last
+        self._size_handles = [] # SizeHandles of the selected cycle, for the last handles
         self._active_index = -1
         self._hovered = -1 # the cycle under the mouse in this view, as last emitted
         self._highlighted = -1 # the cycle outlined, hovered here or in the cycle list
@@ -134,7 +135,10 @@ class VisualizationView(QGraphicsView):
             if point is not None:
                 # a handle: drag the point instead of panning
                 x, y = self._handle_points[point]
-                self._drag = {"point": point, "start": (x, y), "press": self.mapToScene(self._press_pos), "moved": False}
+                size_index = point - (len(self._handle_points) - len(self._size_handles))
+                size = self._size_handles[size_index] if size_index >= 0 else None
+                self._drag = {"point": point, "start": (x, y), "press": self.mapToScene(self._press_pos), "moved": False,
+                              "size": size}
                 self.pointDragStarted.emit()
                 return
             self.viewport().setCursor(Qt.ClosedHandCursor)
@@ -153,7 +157,12 @@ class VisualizationView(QGraphicsView):
             x, y = start_x + moved.x(), start_y - moved.y() # the scene is flipped
             if self.scene.Axes == "xz":
                 x = start_x # the side view only changes heights
-            if snap:
+            if self._drag["size"] is not None:
+                # a size: only the distance along its ray counts
+                size = self._drag["size"]
+                value = self.snapped_size(size, x, y) if snap else size.value_at(x, y)
+                x, y = size.point(value)
+            elif snap:
                 x, y = self.snapped(x, y, whole)
             self.pointDragged.emit(self._drag["point"], round(x, 3), round(y, 3), whole)
             return
@@ -246,6 +255,22 @@ class VisualizationView(QGraphicsView):
         step = next((step for step in GRID_SNAPS if step * scale >= GRID_SNAP_PIXELS), GRID_SNAPS[-1])
         return (x if heights else round(x / step) * step), round(y / step) * step
 
+    def snapped_size(self, size, x, y):
+        # the value of a size handle at x, y: that of a point of another cycle within SNAP_DISTANCE px (the zero, the
+        # stock corners), else a round value at the step of the grid
+        scale = self.transform().m11() # px per mm
+        best, best_distance = None, SNAP_DISTANCE / scale
+        for px, py, cycle, point in self._snap_points:
+            if cycle == self._active_index:
+                continue # its own points lie on the ray, the center would make it 0
+            distance = math.hypot(px - x, py - y)
+            if distance <= best_distance:
+                best, best_distance = (px, py), distance
+        if best is not None:
+            return size.value_at(*best)
+        step = next((step for step in GRID_SNAPS if step * scale >= GRID_SNAP_PIXELS), GRID_SNAPS[-1])
+        return round(size.value_at(x, y) / step) * step
+
     def mouseReleaseEvent(self, event):
         if self._drag is not None and event.button() == Qt.LeftButton:
             self._drag = None
@@ -316,18 +341,29 @@ class VisualizationView(QGraphicsView):
                 self._snap_points += [(*point, i, p) for p, point in enumerate(points_of(cycles[i]))
                                       if point is not None]
         self._handle_points = []
+        self._size_handles = []
         if not 0 <= active_index < len(cycles) or frames[active_index].turned():
             return # the views show a turned cycle on the part, its points are in other coordinates
-        self._handle_points = points_of(cycles[active_index])
-        tooltip = ("Drag: move the floor (Z) or the top of the material    Shift: move the whole cut up or down"
-                   if side else "Drag: move this point    Shift: move the whole cycle") + "    Alt: no snapping    Esc: cancel"
+        cycle = cycles[active_index]
+        self._handle_points = points_of(cycle)
+        tooltips = [("Drag: move the floor (Z) or the top of the material    Shift: move the whole cut up or down"
+                     if side else "Drag: move this point    Shift: move the whole cycle")] * len(self._handle_points)
+        if not side:
+            # round handles after the points: the sizes, dragged along their ray
+            sizes = cycle.size_handle_points()
+            self._size_handles = cycle.size_handles() if sizes else []
+            self._handle_points += sizes
+            tooltips += [f"Drag: change {cycle.params[handle.key][0]}" for handle in self._size_handles]
         pen = QPen(QColor(30, 45, 60))
         pen.setCosmetic(True)
-        half = HANDLE_SIZE / 2
+        first_size = len(self._handle_points) - len(self._size_handles)
         for p, point in enumerate(self._handle_points):
             if point is None:
                 continue
-            handle = QGraphicsRectItem(-half, -half, HANDLE_SIZE, HANDLE_SIZE)
+            size = HANDLE_SIZE + 1 if p >= first_size else HANDLE_SIZE # a circle looks smaller than a square
+            shape = QGraphicsEllipseItem if p >= first_size else QGraphicsRectItem
+            handle = shape(-size / 2, -size / 2, size, size)
+            tooltip = tooltips[p] + "    Alt: no snapping    Esc: cancel"
             handle.setFlag(QGraphicsItem.ItemIgnoresTransformations) # the same size at every zoom
             handle.setPos(point[0], -point[1])
             handle.setPen(pen)

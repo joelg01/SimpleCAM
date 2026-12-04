@@ -58,6 +58,9 @@ class CycleMillLine(Cycle):
         painter.setPen(cycleIcon.pen(cycleIcon.WALL, 1.6))
         painter.drawLine(QPointF(1, 11), QPointF(15, 11))
 
+    def size_handles(self):
+        return [self.left_size_handle("STOCK_XY")]
+
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]
         y = -self.params["Y_START"][1]

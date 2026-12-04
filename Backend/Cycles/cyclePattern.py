@@ -83,6 +83,10 @@ class PatternMixin:
     def turn(self, angle_deg):
         self.inner.turn(angle_deg)
 
+    def size_handles(self):
+        # those of the repeated cycle on the position below (it shares the parameter lists)
+        return self.inner.size_handles()
+
     def cut_shape(self, tool_radius):
         shapes = [moved.cut_shape(tool_radius) for moved in self.copies()]
         return Union(shapes) if shapes else None

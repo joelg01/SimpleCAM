@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Disk
 from Backend import cycleIcon, sketch
-from Backend.cycle import Cycle, CycleError
+from Backend.cycle import Cycle, CycleError, SizeHandle
 
 
 class CycleMillCircularPocket(Cycle):
@@ -55,6 +55,9 @@ class CycleMillCircularPocket(Cycle):
     def paint_icon(self, painter):
         cycleIcon.area(painter, self.color)
         painter.drawEllipse(QPointF(cycleIcon.CENTER, cycleIcon.CENTER), 6.5, 6.5)
+
+    def size_handles(self):
+        return [SizeHandle("DIAMETER", (self.value("X_START"), self.value("Y_START")), (1.0, 0.0), 2)]
 
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]

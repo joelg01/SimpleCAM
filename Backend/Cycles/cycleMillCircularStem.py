@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Disk
 from Backend import cycleIcon, sketch
-from Backend.cycle import Cycle, CycleError
+from Backend.cycle import Cycle, CycleError, SizeHandle
 
 
 class CycleMillCircularStem(Cycle):
@@ -59,6 +59,12 @@ class CycleMillCircularStem(Cycle):
         painter.setBrush(QColor(150, 160, 175)) # the stock gray
         painter.setPen(cycleIcon.pen(cycleIcon.WALL))
         painter.drawEllipse(QPointF(c, c), 3.5, 3.5)
+
+    def size_handles(self):
+        # the stem on the right, the ring of material around it further out
+        center = (self.value("X_START"), self.value("Y_START"))
+        return [SizeHandle("DIAMETER", center, (1.0, 0.0), 2),
+                SizeHandle("STOCK_XY", center, (1.0, 0.0), 1, self.value("DIAMETER") / 2)]
 
     def paint_xy(self, scene, tool_radius, highlight = False):
         x = self.params["X_START"][1]

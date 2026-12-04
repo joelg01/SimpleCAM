@@ -15,6 +15,22 @@ CycleError = namedtuple("CycleError", ["text", "key"], defaults=[None])
 Cut = namedtuple("Cut", ["shape", "z", "top", "frame"], defaults=[IDENTITY])
 
 
+class SizeHandle(namedtuple("SizeHandle", ["key", "anchor", "direction", "scale", "offset"], defaults=[1, 0])):
+    """
+    A handle in the XY view that sets a size parameter (key): it lies on the ray from anchor along the unit vector
+    direction, at the distance value / scale + offset. A diameter has scale 2, a stock around a stem the stem radius as
+    offset
+    """
+    def point(self, value):
+        distance = value / self.scale + self.offset
+        return self.anchor[0] + distance * self.direction[0], self.anchor[1] + distance * self.direction[1]
+
+    def value_at(self, x, y):
+        # the value of a point anywhere, measured along the ray, not less than 0
+        along = (x - self.anchor[0]) * self.direction[0] + (y - self.anchor[1]) * self.direction[1]
+        return max(0.0, (along - self.offset) * self.scale)
+
+
 class Cycle:
     name = "Default Cycle"
     code = "Default_Cycle"
@@ -187,13 +203,41 @@ class Cycle:
                 points.append(None)
         return points
 
+    def size_handles(self):
+        # SizeHandles of the sizes that can be dragged in the XY view (diameter, width, ...), from the current values
+        return []
+
+    def left_size_handle(self, key):
+        # a size measured to the left of the line Start → End (the side of the material and of the pocket), from its middle
+        x1, y1, x2, y2 = (self.value(k) for k in ("X_START", "Y_START", "X_END", "Y_END"))
+        length = np.hypot(x2 - x1, y2 - y1)
+        ux, uy = ((x2 - x1) / length, (y2 - y1) / length) if length > 0 else (1.0, 0.0)
+        return SizeHandle(key, ((x1 + x2) / 2, (y1 + y2) / 2), (-uy, ux))
+
+    def size_handle_points(self):
+        # (x, y) of the size handles, they follow the position handles in the handle index of drag_handle()
+        try:
+            return [handle.point(self.value(handle.key)) for handle in self.size_handles()]
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            return []
+
     def drag_state(self):
         # the parameters a drag changes, as they are when it starts
-        return {key: self.params[key][1] for pair in self._points for key in pair}
+        keys = [key for pair in self._points for key in pair]
+        try:
+            keys += [handle.key for handle in self.size_handles()]
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            pass
+        return {key: self.params[key][1] for key in keys}
 
     def drag_handle(self, state, index, x, y, whole):
-        # the points of drag_state() with point index at x, y, or with whole all of them moved by the same distance
-        values = {key: float(value) for key, value in state.items()}
+        # the points of drag_state() with point index at x, y, or with whole all of them moved by the same distance.
+        # An index after the points is a size handle: its size from x, y (whole doesn't matter)
+        if index >= len(self._points):
+            handle = self.size_handles()[index - len(self._points)]
+            self.update_parameter(handle.key, round(handle.value_at(x, y), 3))
+            return
+        values = {key: float(state[key]) for pair in self._points for key in pair}
         key_x, key_y = self._points[index]
         dx, dy = x - values[key_x], y - values[key_y]
         for point_x, point_y in (self._points if whole else [(key_x, key_y)]):
