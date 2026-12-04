@@ -27,6 +27,7 @@ class MainWindow(QMainWindow):
         self.prepare_page = PreparePage(self.switch_page, self.library) # tools, DXF import
         self.stock_material_page = StockMaterialPage(self.switch_page)
         self.about_page = HelpPage(self.switch_page)
+        self.help_return = 0 # the page the help was opened from, its Return goes back there
 
         # Add them to the stack
         self.stack.addWidget(self.main_page)
@@ -46,6 +47,8 @@ class MainWindow(QMainWindow):
             event.ignore()
 
     def switch_page(self, index):
+        if index == -1:
+            index = self.help_return
         match index:
             case 0:
                 # tools may have changed on the tools page, rebuild the tool selections
@@ -57,7 +60,24 @@ class MainWindow(QMainWindow):
             case 2:
                 self.stack.setCurrentWidget(self.stock_material_page)
             case 10:
-                self.stack.setCurrentWidget(self.about_page)
+                self.open_help()
+
+    def open_help(self):
+        # the help shows the topic of what was on screen: the selected cycle, the tools or the DXF import
+        current = self.stack.currentWidget()
+        if current is self.about_page:
+            return
+        if current is self.main_page:
+            self.help_return = 0
+            handler = self.main_page.handler
+            if 0 <= handler.active_cycle_index < len(handler.active_program.program_array):
+                self.about_page.show_cycle_topic(type(handler.active_cycle))
+        elif current is self.prepare_page:
+            self.help_return = 1
+            self.about_page.show_guide(("Tools", "DXF Import")[self.prepare_page.stack.currentIndex()])
+        else:
+            self.help_return = self.stack.indexOf(current)
+        self.stack.setCurrentWidget(self.about_page)
 
 
 if __name__ == "__main__":

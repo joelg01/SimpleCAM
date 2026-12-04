@@ -115,12 +115,15 @@ class MainPageHandler:
 
 
     def load_program(self, file_name):
+        # True if the program was loaded
         try:
             self.active_program = Program(file_name)
             self.active_cycle_index = len(self.active_program.program_array) - 1
             self.history.reset()
+            return True
         except Exception as e:
-                QMessageBox.critical(None, "Error", f"Failed to open file:\n{e}")
+            QMessageBox.critical(None, "Error", f"Failed to open file:\n{e}")
+            return False
 
     def new_program(self, file_name):
         self.active_program = Program(file_name)

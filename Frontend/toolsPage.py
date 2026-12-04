@@ -4,7 +4,7 @@ import re
 from PySide6.QtCore import Qt, QPoint
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QMenu, \
-    QMessageBox, QFileDialog
+    QMessageBox, QFileDialog, QApplication
 
 from Backend.expression import evaluate
 from Backend.tool import Tool
@@ -163,6 +163,15 @@ class ToolsPage(QWidget):
         self.param_list.setItemWidget(item, widget)
         widget.input.textChanged.connect(lambda value, k=key: self.parameter_changed(k, value))
         widget.input.focused.connect(lambda k=key: self.show_parameter_hint(k))
+        widget.label.clicked.connect(lambda k=key: self.parameter_label_clicked(k))
+
+    def parameter_label_clicked(self, key):
+        # the hint without editing the value, like on the main page. An input of the list loses the focus,
+        # so a click into it shows its own hint again
+        focused = QApplication.focusWidget()
+        if focused is not None and self.param_list.isAncestorOf(focused):
+            focused.clearFocus()
+        self.show_parameter_hint(key)
 
     def parameter_changed(self, key, value):
         tool = self.active_tool
@@ -182,15 +191,17 @@ class ToolsPage(QWidget):
     def show_hint(self, text):
         self.hint_key = None
         self.hint_label.setText(text)
+        self.tool_view.set_key(None)
 
     def show_parameter_hint(self, key):
         # the name in front of the first ":" bold, like the parameter hints of the cycles
         hint = re.sub(r"^([^:.]{1,30}):", r"**\1:**", Tool.hints[key])
         self.hint_label.setText(hint + "\n" + self.calculated_values())
         self.hint_key = key
+        self.tool_view.set_key(key) # the value orange in the drawing
 
     def show_tool_summary(self):
-        self.show_hint(f"Tool {self.active_tool.number}: click into a value for an explanation.\n"
+        self.show_hint(f"Tool {self.active_tool.number}: click a value or its name for an explanation.\n"
                        + self.calculated_values())
 
     def calculated_values(self):

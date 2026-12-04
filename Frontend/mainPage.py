@@ -24,6 +24,7 @@ from Frontend.CustomElements.view3D import View3D
 from Frontend.CustomElements.visualizationView import VisualizationView
 from Frontend.colors import Colors
 from Frontend.mainPageHandler import MainPageHandler
+from Frontend.recentPrograms import add_recent_program, menu_labels, recent_programs
 from Frontend.CustomElements.userLabels import UserBigLabel
 
 
@@ -274,7 +275,7 @@ class MainPage(QWidget):
                                     (SHIFT_ALL_KEY, self.shift_all_cycles, False),
                                     (ROTATE_ALL_KEY, self.rotate_all_cycles, False),
                                     (SAVE_KEY, self.save_program_clicked, False),
-                                    (LOAD_KEY, self.load_program_clicked, False),
+                                    (LOAD_KEY, self.browse_program, False),
                                     (NEW_KEY, self.create_program_clicked, False),
                                     (UNDO_KEY, self.undo, True),
                                     (REDO_KEY, self.redo, True),
@@ -505,6 +506,7 @@ class MainPage(QWidget):
             QMessageBox.critical(self, "Save Program", f"Could not save {program.file_path}:\n{error}")
             return False
         self.handler.mark_saved()
+        add_recent_program(program.file_path)
         self.show_program_name()
         self.hint_label.show_success(f"✓  Saved {program.file_name} at {time.strftime('%H:%M:%S')}")
         self.saved_timer.start()
@@ -534,6 +536,27 @@ class MainPage(QWidget):
             self.show_cycle_hint()
 
     def load_program_clicked(self):
+        # the programs opened last, and "Browse..." for any other one. Without recent programs the file dialog
+        paths = recent_programs()
+        if not paths:
+            self.browse_program()
+            return
+        menu = QMenu()
+        menu.setToolTipsVisible(True)
+        action_browse = menu.addAction(f"Browse...\t{LOAD_KEY}")
+        menu.addSeparator()
+        actions = {}
+        for path, label in zip(paths, menu_labels(paths)):
+            action = menu.addAction(label)
+            action.setToolTip(path)
+            actions[action] = path
+        action = menu.exec(QCursor.pos())
+        if action == action_browse:
+            self.browse_program()
+        elif action in actions:
+            self.open_program(actions[action])
+
+    def browse_program(self):
         if not self.confirm_discard():
             return
         gcodes_dir = os.path.join(os.path.dirname(__file__), "../Gcodes")
@@ -541,12 +564,17 @@ class MainPage(QWidget):
         file_name, _ = QFileDialog.getOpenFileName(
             self,
             "Open G-Code File",
-            gcodes_dir,  # 👈 default directory
+            gcodes_dir,
             "G-Code Files (*.gcode);;All Files (*)"
         )
-        if not file_name:
-            return # dialog cancelled
-        self.handler.load_program(file_name)
+        if file_name: # else the dialog was cancelled
+            self.open_program(file_name, confirmed=True)
+
+    def open_program(self, file_name, confirmed = False):
+        if not confirmed and not self.confirm_discard():
+            return
+        if self.handler.load_program(file_name):
+            add_recent_program(file_name)
         self.load_all()
 
     def create_program_clicked(self):
@@ -566,6 +594,7 @@ class MainPage(QWidget):
             f.write("# " + os.path.basename(file_name) + "\n")
 
         self.handler.new_program(file_name)
+        add_recent_program(file_name)
         self.load_all()
 
 

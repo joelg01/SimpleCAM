@@ -1,101 +1,344 @@
-from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton
+import html
+import re
 
-from Frontend.CustomElements.userWidgets import UserNoInteractWidget
+from PySide6.QtCore import Qt, QSize
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QTextBrowser
+
+from Backend.cycle import Cycle
+import Backend.Cycles # registers all cycle classes
+from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
+from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 from Frontend.CustomElements.pushButton import PushButton
-from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
-from Frontend.CustomElements.visualizationView import VisualizationView
-from Frontend.colors import Colors
-from Frontend.CustomElements.layout_colorwidget import Color
+from Frontend.CustomElements.sketchView import SketchView
 from Frontend.CustomElements.userLabels import UserBigLabel
+from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget
+from Frontend.colors import Colors
+
+SKETCH_SIZE = QSize(320, 200) # px of each picture of a cycle
+TOPIC = Qt.UserRole # data of a topic row: the index in HelpPage.topics
+
+
+def shortcuts_text():
+    # the hotkeys of the main page, from where they are defined
+    from Frontend import mainPage
+    keys = CyclesListWidget.SHORTCUTS
+    rows = [("Add a cycle", mainPage.ADD_CYCLE_KEY), ("Add a tool change, rotation or G-code line", mainPage.ADD_OTHER_KEY),
+            ("Save, load, create a program", f"{mainPage.SAVE_KEY}, {mainPage.LOAD_KEY}, {mainPage.NEW_KEY}"),
+            ("Undo, redo", f"{mainPage.UNDO_KEY}, {mainPage.REDO_KEY} or Ctrl+Shift+Z"),
+            ("Copy, cut, paste cycles", f"{keys['copy']}, {keys['cut']}, {keys['paste']}"),
+            ("Move the selected cycle up, down", f"{keys['up']}, {keys['down']}"),
+            ("Duplicate the selected cycle", keys["duplicate"]),
+            ("Shift, rotate the selected cycle", f"{keys['shift']}, {keys['rotate']}"),
+            ("Delete the selected cycle", keys["delete"]),
+            ("Shift, rotate all cycles", f"{mainPage.SHIFT_ALL_KEY}, {mainPage.ROTATE_ALL_KEY}")]
+    return "\n".join(f"- {action}: **{key}**" for action, key in rows)
+
+
+# the topics besides the cycles: title and text. **bold**, a line "## " is a heading, lines "- " a list
+GUIDES = [
+    ("Getting Started", """
+SimpleCAM puts a milling program together from cycles: a pocket, a slot, a hole, ... Each cycle is one line of the saved program, a call of a Klipper macro with its parameters. **The machine calculates the passes and the tool path** when the program runs, the app shows the result.
+
+## The usual way
+- **Prepare > Tools**: enter your tools once and export them to the machine.
+- **Create new Program** or **Load Program**.
+- **Add Other > Tool Change** selects the tool for the cycles after it.
+- **Add Cycle** adds the machining, its parameters are in the middle column.
+- Check the views and the red marks of errors, then **Save Program**.
+- Upload the .gcode file in Mainsail and start it like a print.
+
+## Coordinates
+Z is the floor of a cut and **Stock in Z** the material above it that gets removed. With the workpiece zero on top of the stock, **Z is usually negative**: Z = -5 and Stock in Z = 5 cut 5 mm deep.
+
+The program doesn't set the workpiece zero, the machine keeps its current one. Set it on the machine before starting.
+"""),
+    ("Program and Cycle List", """
+The left column lists the cycles in the order the machine runs them. The **Stock** at the top is the raw material, it doesn't move the machine.
+
+- **Add Cycle** and **Add Other** insert a new cycle below the selected one.
+- Drag a cycle in the list to move it, or right-click it to move, duplicate, shift, rotate, copy, cut or delete it.
+- **Copy and paste** works between programs: the cycles go to the clipboard as program lines and are pasted below the selected cycle. Lines of a program copied from a text editor can be pasted as well.
+- **Modify Program** shifts or rotates all cycles at once and has Undo and Redo.
+- A cycle with a **red background** would stop the program on the machine, its tooltip and the top bar say why.
+- **Load Program** offers the programs opened last, "Browse..." opens any file.
+- The program name shows a * while there are unsaved changes. Loading another program or closing the window asks to save them.
+"""),
+    ("Parameters", """
+The middle column holds the parameters of the selected cycle.
+
+- **Click the name of a parameter** to see its explanation and picture in the top bar without changing it. Clicking into the input shows them too.
+- The pictures show what a parameter means, the orange part is the selected parameter.
+- **Number inputs calculate**: 40/2, 3*2.5+1, (10+4)/2, pi*10. A comma works as a decimal point. The result is shown when you press Enter or leave the input.
+- An input with a **red frame** is the reason of an error, the top bar shows the error in red.
+- Tool numbers are chosen from the tool library, so only existing tools can be selected.
+"""),
+    ("Views", """
+## 2D views
+The top view (XY) and the side view (XZ) show the cycles over the gray stock, the selected one stronger.
+
+- **Mouse wheel**: zoom on the cursor. **Drag**: move the view.
+- **Click** a cycle to select it. The cycle under the mouse is outlined in orange in the views and in the list.
+- **Show all cycles** ticked: the whole program. Not ticked: the cycles up to the selected one, to step through the program.
+
+## Handles
+The selected cycle has handles in the 2D views.
+- **Square handles** are positions: drag one to move that point. **Shift** moves the whole cycle.
+- **Round handles** are sizes: a diameter, a width or the stock beside a wall. They move only along their direction.
+- In the side view the handles are the floor (Z) and the top of the material. **Shift** moves both.
+- The handles snap to the points of other cycles, the stock corners, the zero and the grid. **Alt** turns snapping off, **Esc** cancels the drag. Each drag is one undo step.
+
+## 3D view
+The **3D** tab shows the part after the selected cycle (or all cycles), with the finished shapes, not the tool paths.
+- **Left mouse** rotates, **middle mouse** or **Ctrl + left mouse** moves, the **wheel** zooms on the cursor.
+- **Grid** shows or hides the grid and the axes.
+"""),
+    ("Keyboard Shortcuts", "SHORTCUTS"),
+    ("Tools", """
+**Prepare > Tools** is the tool library. It is stored apart from the programs, so every program uses the same tools. Changes are saved right away.
+
+- **New Tool** adds a tool, **Modify Tool** (or a right-click) changes its number, duplicates or deletes it.
+- Click into a value or its name for an explanation. The top bar shows the speed and feed the machine calculates.
+- **Export to Machine** writes a .gcode file with one Tool line per tool. **Run it on the machine** to load the tools into its tool table.
+- **Import from Machine** reads the machine's CNC_Mill/variables.cfg or an exported tools file.
+
+In a program, **Tool Change** (M6 T<n>) selects a tool and its length offset for the cycles after it. The machine doesn't stop for a manual change. The views use the radius of the selected tool, before the first tool change a radius of 2.5 mm.
+"""),
+    ("DXF Import", """
+**Prepare > DXF Import** turns a drawing into a path for a **Mill Profile** cycle.
+
+- **Load DXF** reads an ASCII DXF: lines, arcs, circles, polylines, ellipses, splines and blocks, converted to mm.
+- **Click** an element to select its whole contour, **Ctrl + click** adds or removes a single element.
+- **Set Zero** chooses the point that becomes X0 Y0.
+- **Reverse Path** changes the direction and with it the side of the material, **Next Start Point** moves the start of a closed path.
+- **Copy G-Code** copies the path. Paste it into Path of a Mill Profile cycle.
+"""),
+    ("Rotary Axes", """
+**Add Other > Rotate Axes** turns the rotary axes and mills the cycles after it on the turned part. A turns the table around X, C is mounted on A and turns around Z, B tilts the head around Y.
+
+- The point X Y Z becomes **the zero of the cycles after it**, so a point on the face to mill makes Z0 that surface.
+- **Reset Rotation** turns all axes back to 0 and the original zero.
+- The views show cycles on the turned part in purple, where they land on the part.
+- The views assume all axes are at 0 when the program starts.
+"""),
+    ("Machine Setup (Klipper)", """
+The macros that run the programs are in the folder **Macros** of the app, a copy of the Klipper config directory (~/printer_data/config).
+
+- Copy changed files to the printer and **restart Klipper**.
+- **Don't overwrite CNC_Mill/variables.cfg** on the printer: there it holds the tool table and the saved workpiece zeros.
+- Load the tools with the file of **Export to Machine**, or define one with the macro Tool.
+- **Set the workpiece zero** before starting a program, e.g. with Set_Workpiece_Coordinates X=0 Y=0 Z=0. Save_Current_Coord_Sys DAT=n and Load_Saved_Coord_Sys DAT=n keep zeros.
+- A cycle with invalid parameters stops the program with an error **before that cycle moves**.
+- The rotary axes need the Klipper extra rotary_frame.py, see the README of the app.
+"""),
+]
+
+
+def text_to_html(text):
+    # the guide format: **bold**, "## " headings, "- " lists, blank lines between paragraphs
+    def bold(line):
+        return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(line))
+    parts, items = [], []
+    for line in text.strip().splitlines() + [""]:
+        line = line.strip()
+        if line.startswith("- "):
+            items.append(f"<li>{bold(line[2:])}</li>")
+            continue
+        if items:
+            parts.append("<ul>" + "".join(items) + "</ul>")
+            items = []
+        if line.startswith("## "):
+            parts.append(f"<h3>{bold(line[3:])}</h3>")
+        elif line:
+            parts.append(f"<p>{bold(line)}</p>")
+    return "".join(parts)
+
+
+def example_cycle(cycle_class):
+    # an instance to read the texts and pictures from, a pattern repeats the first cycle it can
+    if cycle_class.pattern:
+        return cycle_class(inner_class=cycle_class.inner_classes()[0])
+    return cycle_class()
+
 
 class HelpPage(QWidget):
+    """
+    Help: guides to the app and a topic per cycle with its description, pictures and the hint of every parameter,
+    the texts the cycle classes show in the hint bar of the main page
+    """
     def __init__(self, switch_page):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
+        self.cycle = None # the cycle of the topic shown, None for a guide
+        self.key = None # its parameter shown in the pictures
 
-        ################################################################################################################
-        ############################### Top Bar
-        ################################################################################################################
-        top_bar_widget = QWidget()
-        top_bar_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
+        # Topics Box
+        topics_widget = UserInteractWidget()
+        topics_widget.setFixedWidth(240)
+        topics_box = QVBoxLayout(topics_widget)
+        topics_box.setContentsMargins(0, 0, 0, 0)
+        topics_box.addWidget(UserBigLabel("Help"))
+        self.topics_list = QListWidget()
+        self.topics_list.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        self.topics_list.setStyleSheet(f"""
+            QListWidget {{ outline: 0; }}
+            QListWidget::item {{ padding: 3px; }}
+            QListWidget::item:hover {{ background-color: {Colors.background_light}; }}
+            QListWidget::item:selected {{ background-color: {Colors.background_label}; color: white; }}
+        """)
+        topics_box.addWidget(self.topics_list)
 
-        top_bar_widget.setFixedHeight(70)
+        # Content Box: pictures of a cycle above the text
+        content_widget = UserNoInteractWidget()
+        content_box = QVBoxLayout(content_widget)
+        content_box.setContentsMargins(0, 0, 0, 0)
+        self.title_label = UserBigLabel("")
+        content_box.addWidget(self.title_label)
+        self.sketches_row = QWidget()
+        sketches_layout = QHBoxLayout(self.sketches_row)
+        sketches_layout.setContentsMargins(8, 8, 8, 0)
+        self.sketch_views = []
+        for _ in range(2):
+            view = SketchView()
+            view.setFixedSize(SKETCH_SIZE)
+            sketches_layout.addWidget(view)
+            self.sketch_views.append(view)
+        sketches_layout.addStretch()
+        content_box.addWidget(self.sketches_row)
+        self.text = QTextBrowser()
+        self.text.setOpenLinks(False) # a parameter link shows it in the pictures
+        self.text.setStyleSheet(f"QTextBrowser {{ background-color: {Colors.background_light}; border: 0px; "
+                                f"padding: 8px; font-weight: normal; color: black; }}")
+        self.text.document().setDefaultStyleSheet(
+            f"a {{ color: black; text-decoration: none; }} h3 {{ color: {Colors.background_page}; }}")
+        font = QFont(self.text.font())
+        font.setPointSize(10)
+        self.text.setFont(font)
+        content_box.addWidget(self.text)
 
-        top_bar = QHBoxLayout(top_bar_widget)
-        top_bar.addWidget(Color(Colors.background_label))
-
-        ################################################################################################################
-        ############################### Middle (main part)
-        ################################################################################################################
-        # Parameters Box
-        param_widget = UserNoInteractWidget()
-        param_widget.setFixedWidth(200)
-        param_box = QVBoxLayout(param_widget)
-        param_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        self.param_label = UserBigLabel("Content")
-        param_box.addWidget(self.param_label)
-        self.param_list = QListWidget()
-        param_box.addWidget(self.param_list)
-
-        # Visualization Box
-        visu_widget = UserNoInteractWidget()
-        visu_box = QVBoxLayout(visu_widget)
-        visu_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        visu_box.addWidget(UserBigLabel("Visualization"))
-        self.visualization = VisualizationView(scene_class=XYVisualizationScene)
-        visu_box.addWidget(self.visualization)
-
-        # Main middle Box
         middle_widget = QWidget()
         middle_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
         middle = QHBoxLayout(middle_widget)
-        middle.addWidget(param_widget)
-        middle.addWidget(visu_widget)
+        middle.addWidget(topics_widget)
+        middle.addWidget(content_widget)
 
-        ################################################################################################################
-        ############################### Bottom bar
-        ################################################################################################################
+        # Bottom bar
         bottom_bar_widget = QWidget()
         bottom_bar_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
         bottom_bar_widget.setFixedHeight(110)
-
         bottom_bar = QHBoxLayout(bottom_bar_widget)
+        bottom_bar.addStretch()
+        return_button = PushButton("Return")
+        return_button.clicked.connect(lambda: switch_page(-1)) # back to the page the help was opened from
+        bottom_bar.addWidget(return_button)
 
-        bottom_bar.addWidget(QPushButton("Placeholder"))
-        bottom_bar.addWidget(QPushButton("Placeholder"))
-        bottom_bar.addWidget(QPushButton("Placeholder"))
-        bottom_bar.addWidget(QPushButton("Placeholder"))
-        file_manager_button = PushButton("Return")
-        file_manager_button.clicked.connect(lambda: switch_page(0))
-        bottom_bar.addWidget(file_manager_button)
-        help_button = PushButton("Help")
-        help_button.clicked.connect(lambda: switch_page(10))
-        bottom_bar.addWidget(help_button)
-
-        ################################################################################################################
-        ############################### Combine into a main vertical layout
-        ################################################################################################################
-        main_layout = QVBoxLayout()
-        main_layout.addWidget(top_bar_widget)
+        main_layout = QVBoxLayout(self)
         main_layout.addWidget(middle_widget)
         main_layout.addWidget(bottom_bar_widget)
 
-        # Apply layout to the widget
-        self.setLayout(main_layout)
+        self.topics = [] # per topic: (title, text) of a guide or a cycle class
+        self.fill_topics()
+        self.topics_list.currentItemChanged.connect(self.topic_selected)
+        self.text.anchorClicked.connect(lambda url: self.show_parameter(url.toString().split(":", 1)[1]))
+        self.show_topic(0)
 
-        # Connect Buttons
+    def fill_topics(self):
+        # the guides, then the cycles in the order of the menus, each group under a heading
+        cycles = [cls for cls in Cycle.__subclasses__()]
+        groups = [("Guides", GUIDES),
+                  ("Cycles", [cls for cls in cycles if cls.pinned] # the stock first, like in a program
+                   + [cls for cls in cycles if not (cls.other or cls.pattern or cls.pinned)]),
+                  ("Patterns", [cls for cls in cycles if cls.pattern]),
+                  ("Other", [cls for cls in cycles if cls.other])]
+        for heading, topics in groups:
+            item = QListWidgetItem(heading)
+            item.setFlags(Qt.NoItemFlags) # a heading, not a topic
+            font = item.font()
+            font.setBold(True)
+            item.setFont(font)
+            item.setForeground(Qt.black)
+            self.topics_list.addItem(item)
+            for topic in topics:
+                if isinstance(topic, tuple):
+                    item = QListWidgetItem(topic[0])
+                else:
+                    item = QListWidgetItem(topic.name)
+                    item.setIcon(cycle_icon(example_cycle(topic), pixel_ratio=self.devicePixelRatioF()))
+                item.setData(TOPIC, len(self.topics))
+                self.topics_list.addItem(item)
+                self.topics.append(topic)
 
+    def show_topic(self, index):
+        # selects topic index of self.topics, the list shows it
+        for row in range(self.topics_list.count()):
+            if self.topics_list.item(row).data(TOPIC) == index:
+                self.topics_list.setCurrentRow(row)
+                return
 
-        # Connect Signals
+    def show_cycle_topic(self, cycle_class):
+        # the topic of a cycle class, e.g. the one selected on the main page
+        if cycle_class in self.topics:
+            self.show_topic(self.topics.index(cycle_class))
 
-        # Load Page
+    def show_guide(self, title):
+        for index, topic in enumerate(self.topics):
+            if isinstance(topic, tuple) and topic[0] == title:
+                self.show_topic(index)
 
-    ################################################################################################################
-    ############################### Actions
-    ################################################################################################################
+    def topic_selected(self, item, previous = None):
+        if item is None or item.data(TOPIC) is None:
+            return
+        topic = self.topics[item.data(TOPIC)]
+        self.key = None
+        if isinstance(topic, tuple):
+            title, text = topic
+            self.cycle = None
+            self.title_label.setText(title)
+            self.sketches_row.hide()
+            self.text.setHtml(text_to_html(shortcuts_text() if text == "SHORTCUTS" else text))
+            return
+        self.cycle = example_cycle(topic)
+        self.title_label.setText(topic.name)
+        self.show_cycle()
 
-    ################################################################################################################
-    ############################### Add functionality to Buttons etc.
-    ################################################################################################################
+    def show_parameter(self, key):
+        self.key = None if key == self.key else key # a second click shows the whole cycle again
+        self.show_cycle()
 
+    def parameter_hint(self, key):
+        # the hint without the name in front and without values calculated from the example
+        label = self.cycle.params[key][0]
+        text = self.cycle.hint(key).removeprefix(label + ":").strip()
+        text = "\n".join(line for line in text.splitlines() if not line.startswith("Current values:"))
+        return re.sub(r"^(\**)(\w)", lambda m: m.group(1) + m.group(2).upper(), text) # it continued after the name
 
+    def show_cycle(self):
+        cycle = self.cycle
+        sketches = cycle.sketches(self.key)
+        selected = cycle.selected_sketch(self.key) if self.key is not None else None
+        for index, view in enumerate(self.sketch_views):
+            elements = sketches[index] if index < len(sketches) else []
+            view.set_sketch(elements, self.key, None if selected is None else index == selected)
+            view.setVisible(bool(elements))
+        self.sketches_row.setVisible(bool(sketches))
+
+        def bold(text):
+            return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(text)).replace("\n", "<br>")
+        parts = [f"<p>{bold(cycle.description)}</p>"]
+        if not cycle.pinned:
+            parts.append(f"<p>Klipper macro: <b>{html.escape(cycle.code)}</b></p>")
+        keys = list(type(cycle)._default_params) # a pattern: only its own, the others are the repeated cycle's
+        if keys:
+            parts.append("<h3>Parameters</h3><p>Click a parameter to see it in the pictures.</p>" if sketches
+                         else "<h3>Parameters</h3>")
+            rows = []
+            for key in keys:
+                background = f' style="background-color: {Colors.background_button};"' if key == self.key else ""
+                rows.append(f'<tr{background}><td width="170"><a href="param:{key}"><b>{html.escape(cycle.params[key][0])}'
+                            f'</b></a></td><td>{bold(self.parameter_hint(key))}</td></tr>')
+            parts.append('<table cellspacing="0" cellpadding="5">' + "".join(rows) + "</table>")
+        if cycle.pattern:
+            parts.append("<p>The other parameters are those of the repeated cycle, see its topic.</p>")
+        scroll = self.text.verticalScrollBar().value()
+        self.text.setHtml("".join(parts))
+        self.text.verticalScrollBar().setValue(scroll if self.key is not None else 0)
