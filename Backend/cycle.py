@@ -176,6 +176,68 @@ class Cycle:
         z = self.value("Z")
         return Cut(shape, z, z + self.value("STOCK_Z"))
 
+    def handle_points(self):
+        # (x, y) of the points that can be dragged in the XY view, by default those of _points.
+        # None for a point without a number
+        points = []
+        for key_x, key_y in self._points:
+            try:
+                points.append((self.value(key_x), self.value(key_y)))
+            except (KeyError, TypeError, ValueError):
+                points.append(None)
+        return points
+
+    def drag_state(self):
+        # the parameters a drag changes, as they are when it starts
+        return {key: self.params[key][1] for pair in self._points for key in pair}
+
+    def drag_handle(self, state, index, x, y, whole):
+        # the points of drag_state() with point index at x, y, or with whole all of them moved by the same distance
+        values = {key: float(value) for key, value in state.items()}
+        key_x, key_y = self._points[index]
+        dx, dy = x - values[key_x], y - values[key_y]
+        for point_x, point_y in (self._points if whole else [(key_x, key_y)]):
+            values[point_x] = round(values[point_x] + dx, 3)
+            values[point_y] = round(values[point_y] + dy, 3)
+        for key, value in values.items():
+            self.update_parameter(key, value)
+
+    def z_handle_points(self):
+        # (x, z) of the handles in the XZ view: the floor (Z) and the top of the material (Z + Stock in Z), in the
+        # middle of the cycle's points. Empty for a cycle without both parameters (e.g. a tool change)
+        try:
+            floor = self.value("Z")
+            top = floor + self.value("STOCK_Z")
+        except (KeyError, TypeError, ValueError):
+            return [] # no handles
+        xs = [point[0] for point in self.handle_points() if point is not None]
+        x = (min(xs) + max(xs)) / 2 if xs else 0.0
+        return [(x, floor), (x, top)]
+
+    def z_drag_state(self):
+        return {"Z": self.params["Z"][1], "STOCK_Z": self.params["STOCK_Z"][1]}
+
+    def drag_z(self, state, index, z, whole):
+        # handle index 0 (the floor) or 1 (the top) at height z. The other one stays, so dragging the floor changes the
+        # depth of the cut and the top stays where the material is; they can't pass each other.
+        # Whole: both move, the cut keeps its Stock in Z
+        floor = float(state["Z"])
+        top = floor + float(state["STOCK_Z"])
+        if whole:
+            shift = z - (floor if index == 0 else top)
+            floor, top = floor + shift, top + shift
+        elif index == 0:
+            floor = min(z, top)
+        else:
+            top = max(z, floor)
+        self.update_parameter("Z", round(floor, 3))
+        self.update_parameter("STOCK_Z", round(top - floor, 3))
+
+    def restore_drag_state(self, state):
+        # a cancelled drag
+        for key, value in state.items():
+            self.update_parameter(key, value)
+
     def movable(self):
         # shift and rotate only change the _points, a cycle without points has nothing to move
         return bool(self._points)

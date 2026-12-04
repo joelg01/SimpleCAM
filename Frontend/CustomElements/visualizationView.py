@@ -1,17 +1,31 @@
+import math
+
 from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtCore import Qt, Signal, QPoint, QPointF
-from PySide6.QtWidgets import QGraphicsView
+from PySide6.QtWidgets import QGraphicsItem, QGraphicsRectItem, QGraphicsView
 
 from Backend.solid import silhouette
 
 
 TURNED_COLOR = (190, 120, 255) # cycles milled with the rotary axes turned, seen in the coordinates of the part
+HANDLE_SIZE = 8 # px, a handle on each point of the selected cycle, the same size at every zoom
+HANDLE_PICK = 10 # px from the center of a handle that still grab it, more than the handle itself to hit it easily
+DRAG_START = 3 # px the mouse has to move before a handle moves, a click must not move the point
+SNAP_DISTANCE = 8 # px to another point that snaps to it
+GRID_SNAPS = (0.1, 0.5, 1, 5, 10, 50, 100) # mm, the finest one that is at least GRID_SNAP_PIXELS on screen
+GRID_SNAP_PIXELS = 6
 
 
 class VisualizationView(QGraphicsView):
     scaleChanged = Signal(float)  # emit current zoom factor
     hScrollChanged = Signal(int)
     cycleClicked = Signal(int) # index of the cycle clicked in the view (a click, not a pan)
+    # dragging a handle of the selected cycle: the index of the handle, its new X and Y (XY view) or X and Z
+    # (XZ view, only Z changes), and True if the whole cycle moves with it (Shift)
+    pointDragStarted = Signal()
+    pointDragged = Signal(int, float, float, bool)
+    pointDragFinished = Signal()
+    pointDragCancelled = Signal()
 
     def __init__(self, scene_class, grid_step=10):
         super().__init__()
@@ -34,6 +48,10 @@ class VisualizationView(QGraphicsView):
         self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
         self._centered = False
         self.viewport().setCursor(Qt.OpenHandCursor)
+        self._drag = None # the handle being dragged: point index, its start in program coordinates, press position
+        self._snap_points = [] # (x, y, cycle index, point index) of the shown cycles, for snapping
+        self._handle_points = [] # (x, y) of the handles of the selected cycle, by point index
+        self._active_index = -1
         self.horizontalScrollBar().valueChanged.connect(self._emit_hscroll)
 
     def resizeEvent(self, event):
@@ -90,13 +108,83 @@ class VisualizationView(QGraphicsView):
         self.horizontalScrollBar().setValue(value)
         self._syncing = False
 
+    def handle_at(self, pos):
+        # the index of the nearest handle within HANDLE_PICK px of a viewport position, None if there is none
+        best, best_distance = None, HANDLE_PICK
+        for index, point in enumerate(self._handle_points):
+            if point is None:
+                continue
+            center = self.mapFromScene(QPointF(point[0], -point[1]))
+            distance = math.hypot(center.x() - pos.x(), center.y() - pos.y())
+            if distance <= best_distance:
+                best, best_distance = index, distance
+        return best
+
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
-            self.viewport().setCursor(Qt.ClosedHandCursor)
             self._press_pos = event.position().toPoint()
+            point = self.handle_at(self._press_pos)
+            if point is not None:
+                # a handle: drag the point instead of panning
+                x, y = self._handle_points[point]
+                self._drag = {"point": point, "start": (x, y), "press": self.mapToScene(self._press_pos), "moved": False}
+                self.pointDragStarted.emit()
+                return
+            self.viewport().setCursor(Qt.ClosedHandCursor)
         super().mousePressEvent(event)
 
+    def mouseMoveEvent(self, event):
+        pos = event.position().toPoint()
+        if self._drag is not None:
+            if not self._drag["moved"] and (pos - self._press_pos).manhattanLength() < DRAG_START:
+                return
+            self._drag["moved"] = True
+            whole = bool(event.modifiers() & Qt.ShiftModifier)
+            snap = not event.modifiers() & Qt.AltModifier
+            moved = self.mapToScene(pos) - self._drag["press"]
+            start_x, start_y = self._drag["start"]
+            x, y = start_x + moved.x(), start_y - moved.y() # the scene is flipped
+            if self.scene.Axes == "xz":
+                x = start_x # the side view only changes heights
+            if snap:
+                x, y = self.snapped(x, y, whole)
+            self.pointDragged.emit(self._drag["point"], round(x, 3), round(y, 3), whole)
+            return
+        if not event.buttons():
+            # the cursor tells whether a press would move a point or pan the view
+            self.viewport().setCursor(Qt.CrossCursor if self.handle_at(pos) is not None else Qt.OpenHandCursor)
+        super().mouseMoveEvent(event)
+
+    def keyPressEvent(self, event):
+        if self._drag is not None and event.key() == Qt.Key_Escape:
+            self._drag = None # back to where it started
+            self.pointDragCancelled.emit()
+            return
+        super().keyPressEvent(event)
+
+    def snapped(self, x, y, whole):
+        # a point of another cycle (or the stock corners, the zero) within SNAP_DISTANCE px, else the grid.
+        # In the side view only the height counts: the floors and tops of the other cycles
+        scale = self.transform().m11() # px per mm
+        heights = self.scene.Axes == "xz"
+        own = self._drag["point"]
+        best, best_distance = None, SNAP_DISTANCE / scale
+        for px, py, cycle, point in self._snap_points:
+            if cycle == self._active_index and (whole or point == own):
+                continue # the moving points themselves
+            distance = abs(py - y) if heights else math.hypot(px - x, py - y)
+            if distance <= best_distance:
+                best, best_distance = (x if heights else px, py), distance
+        if best is not None:
+            return best
+        step = next((step for step in GRID_SNAPS if step * scale >= GRID_SNAP_PIXELS), GRID_SNAPS[-1])
+        return (x if heights else round(x / step) * step), round(y / step) * step
+
     def mouseReleaseEvent(self, event):
+        if self._drag is not None and event.button() == Qt.LeftButton:
+            self._drag = None
+            self.pointDragFinished.emit()
+            return
         self.viewport().setCursor(Qt.OpenHandCursor)
         super().mouseReleaseEvent(event)
         # a click without panning selects the topmost cycle under the mouse
@@ -134,7 +222,51 @@ class VisualizationView(QGraphicsView):
                 continue # selecting the stock by a click would hide all cycles, it is drawn below them
             for item in set(self.scene.items()) - painted:
                 item.setData(0, i) # the cycle index, for selecting it with a click
+        self.add_handles(program, frames, handler.active_cycle_index)
         self.viewport().update()
+
+    def add_handles(self, program, frames, active_index):
+        # handles on the points of the selected cycle (XY) or its floor and top (XZ), and the points to snap to:
+        # those of the shown cycles that lie in program coordinates (not turned), a defined stock and the zero
+        cycles = program.program_array
+        side = self.scene.Axes == "xz"
+        points_of = (lambda cycle: cycle.z_handle_points()) if side else (lambda cycle: cycle.handle_points())
+        self._active_index = active_index
+        self._snap_points = [(0.0, 0.0, -1, -1)]
+        stock = cycles[0] if cycles and cycles[0].pinned else None
+        block = stock.block if stock is not None else None
+        # not a stock sized from the cycles: it grows with the dragged point, snapping would push it further each move
+        if block is not None and not stock.value("AUTO"):
+            if side:
+                self._snap_points += [(0.0, block.z_top, -1, -1), (0.0, block.z_bottom, -1, -1)]
+            else:
+                for x in (block.x_min, block.x_min + block.x_size):
+                    for y in (block.y_min, block.y_min + block.y_size):
+                        self._snap_points.append((x, y, -1, -1))
+        for i in range(min(active_index + 1, len(cycles))):
+            if not frames[i].turned():
+                self._snap_points += [(*point, i, p) for p, point in enumerate(points_of(cycles[i]))
+                                      if point is not None]
+        self._handle_points = []
+        if not 0 <= active_index < len(cycles) or frames[active_index].turned():
+            return # the views show a turned cycle on the part, its points are in other coordinates
+        self._handle_points = points_of(cycles[active_index])
+        tooltip = ("Drag: move the floor (Z) or the top of the material    Shift: move the whole cut up or down"
+                   if side else "Drag: move this point    Shift: move the whole cycle") + "    Alt: no snapping    Esc: cancel"
+        pen = QPen(QColor(30, 45, 60))
+        pen.setCosmetic(True)
+        half = HANDLE_SIZE / 2
+        for p, point in enumerate(self._handle_points):
+            if point is None:
+                continue
+            handle = QGraphicsRectItem(-half, -half, HANDLE_SIZE, HANDLE_SIZE)
+            handle.setFlag(QGraphicsItem.ItemIgnoresTransformations) # the same size at every zoom
+            handle.setPos(point[0], -point[1])
+            handle.setPen(pen)
+            handle.setBrush(QColor(255, 255, 255))
+            handle.setZValue(1000) # above the cycles
+            handle.setToolTip(tooltip)
+            self.scene.addItem(handle)
 
     def paint_turned(self, cut, transparency):
         # the cut as it lies on the part, the cycles only know how to paint themselves in their own program coordinates

@@ -210,6 +210,12 @@ class MainPage(QWidget):
         self.xz_visualization.hScrollChanged.connect(self.xy_visualization.setHScroll)
         self.xy_visualization.cycleClicked.connect(self.load_all)
         self.xz_visualization.cycleClicked.connect(self.load_all)
+        for view, side in ((self.xy_visualization, False), (self.xz_visualization, True)):
+            view.pointDragStarted.connect(partial(self.point_drag_started, side))
+            view.pointDragged.connect(partial(self.point_dragged, side))
+            view.pointDragFinished.connect(self.record_change) # the whole drag is one undo step
+            view.pointDragCancelled.connect(self.point_drag_cancelled)
+        self.drag_start_values = {} # parameter values of the points when a drag in the view started
         self.add_shortcuts()
         self.saved_timer = QTimer(self) # a new save starts it again
         self.saved_timer.setSingleShot(True)
@@ -554,6 +560,46 @@ class MainPage(QWidget):
         else:
             self.show_cycle_hint()
         self.record_change(merge_key)
+
+    def point_drag_started(self, side):
+        cycle = self.handler.active_cycle
+        self.drag_start_values = cycle.z_drag_state() if side else cycle.drag_state()
+
+    def point_dragged(self, side, point, x, y, whole):
+        # a handle moved: in the XY view a point (with Shift the whole cycle), in the XZ view the floor or the top
+        # (with Shift both). Always from the start of the drag, so releasing Shift puts the other points back
+        cycle = self.handler.active_cycle
+        if side:
+            cycle.drag_z(self.drag_start_values, point, y, whole)
+        else:
+            cycle.drag_handle(self.drag_start_values, point, x, y, whole)
+        self.show_dragged_values()
+
+    def point_drag_cancelled(self):
+        self.handler.active_cycle.restore_drag_state(self.drag_start_values)
+        self.show_dragged_values()
+
+    def show_dragged_values(self):
+        # parameters changed from the view: the inputs show them without each one being an undo step
+        cycle = self.handler.active_cycle
+        for key, widget in self.parameter_widgets.items():
+            if key in cycle.bool_params or key in cycle.tool_params:
+                continue
+            value = str(cycle.params[key][1])
+            widget.input.blockSignals(True)
+            if key in cycle.text_params:
+                if widget.input.toPlainText() != value:
+                    widget.input.setPlainText(value)
+            elif widget.input.text() != value:
+                widget.input.setText(value)
+            widget.input.blockSignals(False)
+        self.cycles_list.mark_errors()
+        self.update_visualization()
+        if self.hint_key is not None:
+            self.show_parameter_hint(self.hint_key)
+        else:
+            self.show_cycle_hint()
+        self.show_program_name()
 
     def active_label(self):
         return self.handler.active_program.label(self.handler.active_cycle_index)

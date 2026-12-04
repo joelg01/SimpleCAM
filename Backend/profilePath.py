@@ -170,6 +170,23 @@ class Segment:
         center = None if self.center is None else start + vector_function(self.center - self.start)
         return Segment(start, function(self.end), center, self.ccw, self.line)
 
+    def with_ends(self, start, end):
+        # the segment between new end points. An arc keeps its sweep angle, so it keeps its shape and stays an arc
+        # whose ends lie on its circle; a full circle moves with its point
+        start, end = np.asarray(start, dtype=float), np.asarray(end, dtype=float)
+        if not self.is_arc():
+            return Segment(start, end, None, self.ccw, self.line)
+        if self.full_circle():
+            return Segment(start, end, self.center + (start - self.start), self.ccw, self.line)
+        chord = end - start
+        length = np.linalg.norm(chord)
+        if length < EPS:
+            return Segment(start, end, None, self.ccw, self.line) # nothing left of the arc, the path shows the error
+        # the center lies on the middle normal of the chord, to the left of it for a ccw arc of less than half a turn
+        distance = (length / 2) / np.tan(self.sweep() / 2)
+        side = left_normal(chord / length) * (distance if self.ccw else -distance)
+        return Segment(start, end, (start + end) / 2 + side, self.ccw, self.line)
+
 
 class Path:
     """A chain of segments, each one starts where the previous one ends. Closed if the end is the start."""
@@ -228,6 +245,24 @@ class Path:
 
     def transformed(self, function, vector_function):
         return Path([segment.transformed(function, vector_function) for segment in self.segments])
+
+    def vertices(self):
+        # the start point and the end of each segment, a closed path without its end (it is the start)
+        points = [self.start] + [segment.end for segment in self.segments]
+        return points[:-1] if self.closed() and len(points) > 1 else points
+
+    def with_vertex(self, index, point):
+        # the path with vertex index (of vertices()) moved to point, the segments on both sides of it follow
+        segments = list(self.segments)
+        point = np.asarray(point, dtype=float)
+        if self.closed() and len(segments) == 1:
+            return Path([segments[0].with_ends(point, point)]) # a full circle moves as a whole
+        before = index - 1 if index > 0 else (len(segments) - 1 if self.closed() else None)
+        if before is not None:
+            segments[before] = segments[before].with_ends(segments[before].start, point)
+        if index < len(segments):
+            segments[index] = segments[index].with_ends(point, segments[index].end)
+        return Path(segments)
 
     @staticmethod
     def parse(text):

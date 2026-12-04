@@ -346,6 +346,26 @@ class CycleMillProfile(Cycle):
             return # unreadable path, leave it as it was typed
         self.params["PATH"][1] = path.transformed(function, vector_function).text()
 
+    def handle_points(self):
+        # the corners of the path: its start and the end of each segment
+        try:
+            return [tuple(float(value) for value in point) for point in self.path().vertices()]
+        except PathError:
+            return [] # unreadable path, it is edited as text
+
+    def drag_state(self):
+        return {"PATH": self.params["PATH"][1]}
+
+    def drag_handle(self, state, index, x, y, whole):
+        # a corner moved: the segments on both sides follow, arcs keep their angle. Whole: the path moves
+        path = Path.parse(str(state["PATH"]))
+        if whole:
+            offset = np.array([x, y]) - path.vertices()[index]
+            path = path.transformed(lambda p: p + offset, lambda v: v)
+        else:
+            path = path.with_vertex(index, (x, y))
+        self.params["PATH"][1] = path.text()
+
     def shift(self, shift_x, shift_y, shift_z):
         self.params["Z"][1] += shift_z
         self.transform_path(lambda p: p + np.array([shift_x, shift_y]), lambda v: v)
