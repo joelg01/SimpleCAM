@@ -9,7 +9,6 @@ from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QP
 
 from Backend.cycle import Cycle
 import Backend.Cycles # registers all cycle classes
-from Backend.program import Program
 from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 from Frontend.CustomElements.hintBar import HintBar
@@ -32,6 +31,8 @@ ROTATE_ALL_KEY = "Ctrl+Shift+R"
 SAVE_KEY = "Ctrl+S"
 LOAD_KEY = "Ctrl+O"
 NEW_KEY = "Ctrl+N"
+UNDO_KEY = "Ctrl+Z"
+REDO_KEY = "Ctrl+Y"
 SAVED_MESSAGE_MS = 3000 # how long the hint bar confirms a save
 
 
@@ -237,7 +238,10 @@ class MainPage(QWidget):
                                     (ROTATE_ALL_KEY, self.rotate_all_cycles, False),
                                     (SAVE_KEY, self.save_program_clicked, False),
                                     (LOAD_KEY, self.load_program_clicked, False),
-                                    (NEW_KEY, self.create_program_clicked, False)):
+                                    (NEW_KEY, self.create_program_clicked, False),
+                                    (UNDO_KEY, self.undo, True),
+                                    (REDO_KEY, self.redo, True),
+                                    ("Ctrl+Shift+Z", self.redo, True)):
             shortcut = QShortcut(QKeySequence(key), self)
             shortcut.setAutoRepeat(repeat) # holding a key must not delete or duplicate a whole row of cycles
             shortcut.activated.connect(action)
@@ -294,7 +298,28 @@ class MainPage(QWidget):
             self.show_hint("Add a cycle with \"Add Cycle\" or load a program. Select a cycle to see what it does, "
                            "click into a parameter for an explanation.")
         self.update_visualization()
-        self.program_label.setText(self.handler.active_program.name)
+        self.record_change()
+
+    def record_change(self, merge_key = None):
+        # a new undo step if the action changed the program, and the mark of unsaved changes
+        self.handler.record_change(merge_key)
+        self.show_program_name()
+
+    def show_program_name(self):
+        # "*" while the program has changes that aren't saved
+        name = self.handler.active_program.name + (" *" if self.handler.modified() else "")
+        self.program_label.setText(name)
+        self.window().setWindowTitle(f"SimpleCAM - {name}")
+
+    def undo(self):
+        self.restore(self.handler.undo())
+
+    def redo(self):
+        self.restore(self.handler.redo())
+
+    def restore(self, index):
+        if index is not None:
+            self.load_all(index)
 
     def fit_cycles_width(self):
         # the cycle list as wide as its longest name, so that no name is cut off
@@ -355,9 +380,18 @@ class MainPage(QWidget):
 
     def modify_program_clicked(self):
         menu = QMenu()
+        action_undo = menu.addAction(f"Undo\t{UNDO_KEY}")
+        action_undo.setEnabled(self.handler.history.can_undo())
+        action_redo = menu.addAction(f"Redo\t{REDO_KEY}")
+        action_redo.setEnabled(self.handler.history.can_redo())
+        menu.addSeparator()
         action_shift = menu.addAction(f"Shift all Cycles\t{SHIFT_ALL_KEY}")
         action_rotate = menu.addAction(f"Rotate all Cycles\t{ROTATE_ALL_KEY}")
         action = menu.exec(QCursor.pos())
+        if action == action_undo:
+            self.undo()
+        if action == action_redo:
+            self.redo()
         if action == action_shift:
             self.shift_all_cycles()
         if action == action_rotate:
@@ -381,12 +415,15 @@ class MainPage(QWidget):
         self.load_all(row)
 
     def save_program_clicked(self):
+        # True if the program was saved
         program = self.handler.active_program
         try:
             program.save(self.library)
         except OSError as error:
             QMessageBox.critical(self, "Save Program", f"Could not save {program.file_path}:\n{error}")
-            return
+            return False
+        self.handler.mark_saved()
+        self.show_program_name()
         self.hint_label.show_success(f"✓  Saved {program.file_name} at {time.strftime('%H:%M:%S')}")
         self.saved_timer.start()
         warnings = program.save_warnings(self.library)
@@ -394,6 +431,18 @@ class MainPage(QWidget):
             # saved anyway, the geometry and parameters are kept, but the machine would stop at these cycles
             QMessageBox.warning(self, "Save Program", f"{program.file_name} was saved, but it can't run completely:\n\n"
                                 + "\n\n".join(warnings))
+        return True
+
+    def confirm_discard(self):
+        # before the program is replaced or the window closes: True if it may go, after saving if the user wants
+        if not self.handler.modified():
+            return True
+        name = self.handler.active_program.file_name
+        answer = QMessageBox.question(self, "Unsaved Changes", f"{name} has changes that aren't saved. Save them?",
+                                      QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
+        if answer == QMessageBox.Save:
+            return self.save_program_clicked()
+        return answer == QMessageBox.Discard
 
     def restore_hint(self):
         # the hint that was replaced by the save message, also if the selection changed in the meantime
@@ -403,6 +452,8 @@ class MainPage(QWidget):
             self.show_cycle_hint()
 
     def load_program_clicked(self):
+        if not self.confirm_discard():
+            return
         gcodes_dir = os.path.join(os.path.dirname(__file__), "../Gcodes")
         gcodes_dir = os.path.abspath(gcodes_dir)
         file_name, _ = QFileDialog.getOpenFileName(
@@ -417,6 +468,8 @@ class MainPage(QWidget):
         self.load_all()
 
     def create_program_clicked(self):
+        if not self.confirm_discard():
+            return
         gcodes_dir = os.path.join(os.path.dirname(__file__), "../Gcodes")
         gcodes_dir = os.path.abspath(gcodes_dir)
         file_name, _ = QFileDialog.getSaveFileName(
@@ -430,7 +483,7 @@ class MainPage(QWidget):
         with open(file_name, "w", encoding="utf-8") as f:
             f.write("# " + os.path.basename(file_name) + "\n")
 
-        self.handler.active_program = Program(file_name)
+        self.handler.new_program(file_name)
         self.load_all()
 
 
@@ -488,6 +541,7 @@ class MainPage(QWidget):
             except ValueError:
                 return # incomplete input like "" or "-", keep the last value
         self.handler.update_parameter(key, value)
+        merge_key = (self.handler.active_cycle_index, key) # typing in one parameter is one undo step
         # some cycles show a parameter in their name, e.g. "Tool Change: T2"
         self.cycles_list.item(self.handler.active_cycle_index).setText(self.active_label())
         self.fit_cycles_width()
@@ -499,6 +553,7 @@ class MainPage(QWidget):
             self.show_parameter_hint(self.hint_key) # hints can contain values calculated from the parameters
         else:
             self.show_cycle_hint()
+        self.record_change(merge_key)
 
     def active_label(self):
         return self.handler.active_program.label(self.handler.active_cycle_index)
@@ -562,6 +617,7 @@ class MainPage(QWidget):
         self.handler.update_active_cycle_index()
         self.cycles_list.setCurrentRow(self.handler.active_cycle_index)
         self.param_label.setText(self.active_label())
+        self.record_change() # moved or duplicated from the right-click menu
 
     ################################################################################################################
     ############################### Add functionality to Buttons etc.

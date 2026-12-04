@@ -3,6 +3,7 @@ import copy
 from PySide6.QtWidgets import QMessageBox
 
 from Backend.cycle import Cycle
+from Backend.history import History
 import Backend.Cycles # registers all cycle classes
 from Backend.Cycles.cycleRotateAxes import CycleRotateAxes
 from Backend.program import Program
@@ -16,6 +17,7 @@ class MainPageHandler:
         self.active_program = Program()
         self.active_cycle = Cycle()
         self.active_cycle_index = -1
+        self.history = History() # undo, redo and unsaved changes of active_program
 
     def add_cycle(self, cycle_class):
         index = min(self.active_cycle_index + 1, len(self.active_program.program_array))
@@ -103,5 +105,34 @@ class MainPageHandler:
         try:
             self.active_program = Program(file_name)
             self.active_cycle_index = len(self.active_program.program_array) - 1
+            self.history.reset()
         except Exception as e:
                 QMessageBox.critical(None, "Error", f"Failed to open file:\n{e}")
+
+    def new_program(self, file_name):
+        self.active_program = Program(file_name)
+        self.history.reset()
+
+    def record_change(self, merge_key = None):
+        # after every action: a new undo step if the program changed
+        self.history.commit(self.active_program.program_array, merge_key)
+
+    def undo(self):
+        return self.restore(self.history.undo())
+
+    def redo(self):
+        return self.restore(self.history.redo())
+
+    def restore(self, state):
+        # the cycles of an undo or redo step, returns the index of the cycle to select (None if there was no step)
+        if state is None:
+            return None
+        cycles, index = state
+        self.active_program.program_array = cycles
+        return index
+
+    def modified(self):
+        return self.history.modified(self.active_program.program_array)
+
+    def mark_saved(self):
+        self.history.mark_saved(self.active_program.program_array)

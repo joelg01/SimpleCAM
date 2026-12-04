@@ -36,6 +36,14 @@ class MainWindow(QMainWindow):
 
         # Start with main page
         self.stack.setCurrentWidget(self.main_page)
+        self.main_page.show_program_name() # the window title, the page had no window while it loaded
+
+    def closeEvent(self, event):
+        # unsaved changes of the program: save, discard or keep the window open
+        if self.main_page.confirm_discard():
+            event.accept()
+        else:
+            event.ignore()
 
     def switch_page(self, index):
         match index:
