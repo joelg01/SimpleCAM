@@ -8,8 +8,11 @@ from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
 class CyclesListWidget(QListWidget):
     # hotkeys of the actions on a cycle, MainPage binds them to the selected cycle, the right-click menu shows them
     SHORTCUTS = {"up": "Ctrl+Up", "down": "Ctrl+Down", "duplicate": "Ctrl+D", "shift": "Ctrl+T", "rotate": "Ctrl+R",
-                 "delete": "Del"}
+                 "delete": "Del", "copy": "Ctrl+C", "cut": "Ctrl+X", "paste": "Ctrl+V"}
 
+    # "copy", "cut" or "paste" from the right-click menu, with the row clicked (-1: below the last one). MainPage
+    # selects the row and does it like the hotkey
+    clipboard_requested = Signal(str, int)
     cycle_deleted = Signal()
     cycle_moved = Signal()
     cycle_shifted = Signal()
@@ -92,44 +95,57 @@ class CyclesListWidget(QListWidget):
         # Get the item at the click position
         item = self.itemAt(pos)
         row = self.row(item)
-        if item is not None and not self.handler.get_active_program().program_array[row].pinned:
+        keys = self.SHORTCUTS
+        if item is None or self.handler.get_active_program().program_array[row].pinned:
+            # the stock or below the cycles: only paste, below the stock or at the end
             menu = QMenu()
-            keys = self.SHORTCUTS
-            action_move_up = menu.addAction(f"Move up\t{keys['up']}")
-            action_move_down = menu.addAction(f"Move down\t{keys['down']}")
-            action_duplicate = menu.addAction(f"Duplicate\t{keys['duplicate']}")
-            action_shift_position = menu.addAction(f"Shift Position\t{keys['shift']}")
-            action_rotate = menu.addAction(f"Rotate\t{keys['rotate']}")
-            # e.g. tool change or custom G-code have no position, hide the entries
-            cycle = self.handler.get_active_program().program_array[row]
-            action_shift_position.setVisible(cycle.movable())
-            action_rotate.setVisible(cycle.movable() and cycle.rotatable())
-            action_delete = menu.addAction(f"Delete\t{keys['delete']}")
-            action = menu.exec_(self.mapToGlobal(pos))
-            if action == action_move_up:
-                self.handler.move_cycle_up(row)
-                self.update()
-                self.cycle_moved.emit()
-            if action == action_move_down:
-                self.handler.move_cycle_down(row)
-                self.update()
-                self.cycle_moved.emit()
-            if action == action_duplicate:
-                self.handler.duplicate_cycle(row)
-                self.update()
-                self.cycle_moved.emit()
-            if action == action_shift_position:
-                shift_values = self.handler.show_shift_menu()
-                self.handler.shift_cycle(row, shift_values)
-                self.cycle_shifted.emit()
-            if action == action_rotate:
-                rotate_values = self.handler.show_rotate_menu()
-                self.handler.rotate_cycle(row, rotate_values)
-                self.cycle_shifted.emit()
-            if action == action_delete:
-                self.handler.delete_cycle(row)
-                self.update()
-                self.cycle_deleted.emit()
+            action_paste = menu.addAction(f"Paste\t{keys['paste']}")
+            if menu.exec_(self.mapToGlobal(pos)) == action_paste:
+                self.clipboard_requested.emit("paste", row if item is not None else -1)
+            return
+        menu = QMenu()
+        action_copy = menu.addAction(f"Copy\t{keys['copy']}")
+        action_cut = menu.addAction(f"Cut\t{keys['cut']}")
+        action_paste = menu.addAction(f"Paste below\t{keys['paste']}")
+        menu.addSeparator()
+        action_move_up = menu.addAction(f"Move up\t{keys['up']}")
+        action_move_down = menu.addAction(f"Move down\t{keys['down']}")
+        action_duplicate = menu.addAction(f"Duplicate\t{keys['duplicate']}")
+        action_shift_position = menu.addAction(f"Shift Position\t{keys['shift']}")
+        action_rotate = menu.addAction(f"Rotate\t{keys['rotate']}")
+        # e.g. tool change or custom G-code have no position, hide the entries
+        cycle = self.handler.get_active_program().program_array[row]
+        action_shift_position.setVisible(cycle.movable())
+        action_rotate.setVisible(cycle.movable() and cycle.rotatable())
+        action_delete = menu.addAction(f"Delete\t{keys['delete']}")
+        action = menu.exec_(self.mapToGlobal(pos))
+        for clipboard_action, name in ((action_copy, "copy"), (action_cut, "cut"), (action_paste, "paste")):
+            if action == clipboard_action:
+                self.clipboard_requested.emit(name, row)
+        if action == action_move_up:
+            self.handler.move_cycle_up(row)
+            self.update()
+            self.cycle_moved.emit()
+        if action == action_move_down:
+            self.handler.move_cycle_down(row)
+            self.update()
+            self.cycle_moved.emit()
+        if action == action_duplicate:
+            self.handler.duplicate_cycle(row)
+            self.update()
+            self.cycle_moved.emit()
+        if action == action_shift_position:
+            shift_values = self.handler.show_shift_menu()
+            self.handler.shift_cycle(row, shift_values)
+            self.cycle_shifted.emit()
+        if action == action_rotate:
+            rotate_values = self.handler.show_rotate_menu()
+            self.handler.rotate_cycle(row, rotate_values)
+            self.cycle_shifted.emit()
+        if action == action_delete:
+            self.handler.delete_cycle(row)
+            self.update()
+            self.cycle_deleted.emit()
 
 
     def mark_current_item(self, current, previous):

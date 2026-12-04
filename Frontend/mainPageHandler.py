@@ -65,6 +65,12 @@ class MainPageHandler:
         cycle_array.insert(target, cycle_array.pop(index))
         return target
 
+    def insert_cycles(self, cycles):
+        # pasted cycles below the selected one (below the stock if it is selected), returns the index of the last one
+        index = max(self.active_cycle_index, 0) + 1
+        self.active_program.program_array[index:index] = cycles
+        return index + len(cycles) - 1
+
     def duplicate_cycle(self, index):
         self.active_program.program_array.insert(index + 1, copy.deepcopy(self.active_program.program_array[index]))
 

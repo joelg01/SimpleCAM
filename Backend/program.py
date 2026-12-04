@@ -111,10 +111,19 @@ class Program:
     def load(self):
         if not os.path.exists(self.file_path):
             return # new program, file is created on save
+        with open(self.file_path) as f:
+            self.program_array += self.parse_cycles(f.read().splitlines(), self.stock_cycle)
+
+    @staticmethod
+    def parse_cycles(lines, stock = None):
+        """
+        The cycles of program lines, a whole file or a pasted part of one. Stops at "# End of Program", skips comments
+        and Resting_Position, gives a stock comment to stock (if there is one). A line without a matching cycle class
+        becomes a CycleCustomGcode.
+        """
         cycle_classes = {subclass.code: subclass for subclass in Cycle.__subclasses__()}
         cycle_classes.update({subclass.legacy_code: subclass for subclass in Cycle.__subclasses__() if subclass.legacy_code})
-        with open(self.file_path) as f:
-            lines = f.read().splitlines()
+        cycles = []
         index = 0
         while index < len(lines):
             line = lines[index].strip()
@@ -122,7 +131,8 @@ class Program:
             if line == "# End of Program":
                 break
             if line.startswith(COMMENT_PREFIX):
-                self.stock_cycle.read_comment(line)
+                if stock is not None:
+                    stock.read_comment(line)
                 continue
             if line == "" or line.startswith("#"):
                 continue
@@ -140,7 +150,7 @@ class Program:
                     index += 1
                 line = "\n".join(block)
             try:
-                self.program_array.append(cycle_classes[code](line))
+                cycles.append(cycle_classes[code](line))
             except (KeyError, ValueError): # no such cycle, or a pattern of a cycle the CAM can't repeat
-                self.program_array.append(CycleCustomGcode(line))
-
+                cycles.append(CycleCustomGcode(line))
+        return cycles

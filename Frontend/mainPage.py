@@ -2,12 +2,14 @@ import os
 import time
 from functools import partial
 
-from PySide6.QtCore import QSize, QTimer
+from PySide6.QtCore import QMimeData, QSize, QTimer
 from PySide6.QtGui import QCursor, QKeySequence, QShortcut, Qt
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, QCheckBox, QButtonGroup, \
     QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox, QStackedWidget, QSizePolicy, QListView, QApplication
 
 from Backend.cycle import Cycle
+from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
+from Backend.program import Program
 from Backend.expression import evaluate
 import Backend.Cycles # registers all cycle classes
 from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
@@ -35,6 +37,7 @@ NEW_KEY = "Ctrl+N"
 UNDO_KEY = "Ctrl+Z"
 REDO_KEY = "Ctrl+Y"
 SAVED_MESSAGE_MS = 3000 # how long the hint bar confirms a save
+CLIPBOARD_FORMAT = "application/x-simplecam-cycles" # copied cycles, besides the same text as plain text
 
 
 class MainPage(QWidget):
@@ -222,6 +225,7 @@ class MainPage(QWidget):
 
         # Connect Signals
         self.cycles_list.cycle_deleted.connect(self.load_all)
+        self.cycles_list.clipboard_requested.connect(self.clipboard_requested)
         self.cycles_list.cycle_shifted.connect(self.load_all)
         self.cycles_list.cycle_moved.connect(self.cycle_moved)
         self.cycles_list.cycle_dropped.connect(self.load_all) # selects the dropped cycle
@@ -262,6 +266,9 @@ class MainPage(QWidget):
                                     (keys["shift"], self.shift_selected, False),
                                     (keys["rotate"], self.rotate_selected, False),
                                     (keys["delete"], self.delete_selected, False),
+                                    (keys["copy"], self.copy_selected, False),
+                                    (keys["cut"], self.cut_selected, False),
+                                    (keys["paste"], self.paste_cycles, False),
                                     (ADD_CYCLE_KEY, self.add_button_clicked, False),
                                     (ADD_OTHER_KEY, self.add_other_clicked, False),
                                     (SHIFT_ALL_KEY, self.shift_all_cycles, False),
@@ -306,6 +313,45 @@ class MainPage(QWidget):
         if row is not None and self.handler.active_cycle.movable() and self.handler.active_cycle.rotatable():
             self.handler.rotate_cycle(row, self.handler.show_rotate_menu())
             self.load_all(row)
+
+    def clipboard_requested(self, action, row):
+        # from the right-click menu: the clicked row (-1: the last one) becomes the selected one, then like the hotkey
+        self.load_all(row if row >= 0 else self.cycles_list.count() - 1)
+        {"copy": self.copy_selected, "cut": self.cut_selected, "paste": self.paste_cycles}[action]()
+
+    def copy_selected(self):
+        # the cycle as its G-code lines, the same text as in a program file. The own format marks it as cycles, so
+        # paste takes custom G-code from it too; as plain text it can be pasted into an editor or another program
+        row = self.selected_row()
+        if row is None:
+            return False
+        text = self.handler.active_cycle.create_gcode()
+        data = QMimeData()
+        data.setText(text)
+        data.setData(CLIPBOARD_FORMAT, text.encode("utf-8"))
+        QApplication.clipboard().setMimeData(data)
+        self.hint_label.show_success(f"✓  Copied {self.active_label()}. Paste it with {CyclesListWidget.SHORTCUTS['paste']} "
+                                     f"below the selected cycle, also in another program.")
+        self.saved_timer.start()
+        return True
+
+    def cut_selected(self):
+        if self.copy_selected():
+            self.delete_selected()
+
+    def paste_cycles(self):
+        # the cycles of the clipboard below the selected one. Plain text (e.g. copied from a program file in an
+        # editor) only if every line is a cycle: any other text would become custom G-code lines
+        data = QApplication.clipboard().mimeData()
+        own = data.hasFormat(CLIPBOARD_FORMAT)
+        text = bytes(data.data(CLIPBOARD_FORMAT)).decode("utf-8") if own else data.text()
+        cycles = Program.parse_cycles(text.splitlines())
+        if not cycles or (not own and any(isinstance(cycle, CycleCustomGcode) for cycle in cycles)):
+            self.hint_label.setText("", "Paste: the clipboard holds no cycles. Copy a cycle in the list first "
+                                        f"({CyclesListWidget.SHORTCUTS['copy']}), or lines of a program file.")
+            self.saved_timer.start() # back to the hint after a moment
+            return
+        self.load_all(self.handler.insert_cycles(cycles)) # selects the last pasted cycle
 
     def delete_selected(self):
         row = self.selected_row()
