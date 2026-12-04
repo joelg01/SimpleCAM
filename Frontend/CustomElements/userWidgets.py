@@ -1,7 +1,8 @@
-from PySide6.QtCore import QLocale, QSize, Signal
-from PySide6.QtGui import QDoubleValidator, QFontDatabase
+from PySide6.QtCore import QRegularExpression, QSize, Signal
+from PySide6.QtGui import QFontDatabase, QRegularExpressionValidator
 from PySide6.QtWidgets import QWidget, QLineEdit, QHBoxLayout, QCheckBox, QComboBox, QPlainTextEdit, QVBoxLayout
 
+from Backend.expression import ALLOWED_CHARACTERS, evaluate, is_calculation
 from Frontend.CustomElements.userLabels import UserSmallLabel
 from Frontend.colors import Colors
 
@@ -31,23 +32,37 @@ class UserLineEdit(QLineEdit):
         self.setText(str(value))
         if isinstance(value, str):
             return # text parameter, e.g. custom G-code
-        validator = QDoubleValidator(self)
-        validator.setNotation(QDoubleValidator.StandardNotation)
-        validator.setLocale(QLocale(QLocale.C))
-        validator.setDecimals(3)          # limit decimal places
-        validator.setRange(-9999.99, 9999.99)  # optional: restrict range
-        self.setValidator(validator)
+        # a number or a simple calculation (Backend/expression.py), worked out when the input is left or Enter pressed
+        characters = QRegularExpression.escape(ALLOWED_CHARACTERS)
+        self.setValidator(QRegularExpressionValidator(QRegularExpression(f"[{characters}]*"), self))
+        self.setToolTip("A number or a calculation, e.g. 40/2, -5-2 or 3*(2+1.5)")
+        self.last_value = float(value) # the value of the last complete input, it stays while one is unfinished
+        self.textChanged.connect(self.remember_value)
+        self.editingFinished.connect(self.show_result)
 
     def focusInEvent(self, event):
         super().focusInEvent(event)
+        # the shown value, it can have been set with blocked signals (e.g. by dragging a point in the view)
+        self.remember_value(self.text())
         self.focused.emit()
 
     def value(self, default = 0.0):
-        # number in the input, or default for incomplete input like "" or "-"
-        try:
-            return float(self.text())
-        except ValueError:
-            return default
+        # number in the input (also the result of a calculation), or default for incomplete input like "" or "-"
+        result = evaluate(self.text())
+        return default if result is None else result
+
+    def remember_value(self, text):
+        result = evaluate(text)
+        if result is not None:
+            self.last_value = result
+
+    def show_result(self):
+        # a calculation becomes its result (the value was already taken while typing), an unfinished input like
+        # "40/" or "" shows the value that is used instead of staying there
+        if is_calculation(self.text()):
+            self.setText(str(round(evaluate(self.text()), 4)))
+        elif evaluate(self.text()) is None:
+            self.setText(str(round(self.last_value, 4)))
 
 
 

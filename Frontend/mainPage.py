@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QP
     QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox, QStackedWidget, QSizePolicy, QListView, QApplication
 
 from Backend.cycle import Cycle
+from Backend.expression import evaluate
 import Backend.Cycles # registers all cycle classes
 from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
@@ -542,10 +543,9 @@ class MainPage(QWidget):
 
     def parameter_changed(self, key, value):
         if not isinstance(self.handler.active_cycle.params[key][1], str):
-            try:
-                value = float(value)
-            except ValueError:
-                return # incomplete input like "" or "-", keep the last value
+            value = evaluate(value) # also a calculation like 40/2
+            if value is None:
+                return # incomplete input like "" or "-" or "40/", keep the last value
         self.handler.update_parameter(key, value)
         merge_key = (self.handler.active_cycle_index, key) # typing in one parameter is one undo step
         # some cycles show a parameter in their name, e.g. "Tool Change: T2"

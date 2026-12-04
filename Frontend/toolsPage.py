@@ -6,6 +6,7 @@ from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QMenu, \
     QMessageBox, QFileDialog
 
+from Backend.expression import evaluate
 from Backend.tool import Tool
 from Backend.toolLibrary import ToolLibrary
 from Frontend.CustomElements.hintBar import HintBar
@@ -168,10 +169,9 @@ class ToolsPage(QWidget):
         if key == "name":
             tool.name = value
         else:
-            try:
-                value = float(value)
-            except ValueError:
-                return # incomplete input like "" or "-", keep the last value
+            value = evaluate(value) # also a calculation like 6/2
+            if value is None:
+                return # incomplete input like "" or "-" or "6/", keep the last value
             tool.set_value(key, value)
             self.tool_view.update()
         self.library.save()
