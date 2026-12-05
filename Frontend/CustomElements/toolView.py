@@ -1,5 +1,5 @@
 from PySide6.QtCore import Qt, QPointF, QRectF
-from PySide6.QtGui import QPainter, QColor, QPen, QPolygonF, QFont
+from PySide6.QtGui import QPainter, QPainterPath, QColor, QPen, QPolygonF, QFont
 from PySide6.QtWidgets import QWidget, QSizePolicy
 
 from Frontend.colors import Colors
@@ -13,18 +13,25 @@ ARROW = 6 # px, arrowheads of the speed and feed arrows
 
 class ToolView(QWidget):
     """
-    Side view of a tool, clamped in a simplified HSK holder with an ER16 collet nut.
+    Side view of a tool in an HSK-C 32 holder with an ER16 collet (like Kennametal HSK32CER16060M).
     The cutting part of the tool is yellow, the shank gray. Units are mm, y points down
     and 0 is the face of the HSK flange (contact face of the spindle nose).
     """
-    holder_length = 50 # from the flange face to the bottom of the collet nut
+    holder_length = 60 # gauge length: from the flange face to the front of the collet nut
 
-    # holder outline as (y, half width), the cylindrical body between flange and nut stretches to the holder length
-    _taper = [(-26, 17), (0, 19)]
-    _flange = [(0, 31.5), (5, 31.5), (5, 27.5), (9, 27.5), (9, 31.5), (16, 31.5), (16, 14)]
-    nut_height = 18 # ER16 collet nut, Ø32
-    collet_half_width = 8.5 # front of the ER16 collet, visible inside the nut
-    collet_depth = 20 # how far the shank reaches into the collet
+    # holder outline as (y, half width). HSK 32 (ISO 12164-1): hollow taper Ø24.007 at the face, 1:10 on the
+    # diameter, 16 long; flange Ø32 with the V-groove; then the body of the collet chuck up to the nut
+    _taper = [(-16, 10.6), (-15.4, 11.2), (0, 12.0)]
+    _flange = [(0, 16), (2.5, 16), (4.5, 13.5), (5.5, 13.5), (7.5, 16), (10, 16), (10, 12.5)]
+    _body_half_width = 12.5 # Ø25 between flange and nut
+    nut_height = 17.5 # ER16 collet nut, Ø32
+    nut_half_width = 16
+    collet_half_width = 8.5 # front of the ER16 collet (Ø17), visible inside the nut
+    collet_depth = 25 # how far the shank reaches into the collet (ER16 collets are 27.5 long)
+    _width = 16 # half width of the widest part (flange and nut), for the layout and the dimension lines
+    # the body is drawn shortened: the part between these heights is left out and marked with a break line,
+    # everything below moves up (the dimensions keep their real values)
+    _break = (18, 34)
 
     color_holder = QColor("#b4b9bf")
     color_nut = QColor("#3c3f44")
@@ -56,9 +63,15 @@ class ToolView(QWidget):
     def holder_outline(self):
         # (outline of the body, outline of the nut), one side each
         nut_top = self.holder_length - self.nut_height
-        body = [(16, 14), (nut_top, 14)] # cylinder, Ø28 a bit smaller than the nut
-        nut = [(nut_top, 16), (self.holder_length - 3, 16), (self.holder_length, 12)]
+        body = [(nut_top + 1, self._body_half_width)] # into the nut, which is drawn over it
+        n = self.nut_half_width
+        nut = [(nut_top, n - 1), (nut_top + 1, n), (self.holder_length - 2.5, n), (self.holder_length, n - 2.5)]
         return self._taper + self._flange + body, nut
+
+    def drawn(self, y):
+        # height in the shortened drawing of the real height y
+        start, end = self._break
+        return y if y <= start else start if y <= end else y - (end - start)
 
     def geometry(self):
         # (diameter, cutter length, y of the tip), the length is measured from the flange face to the tip
@@ -76,9 +89,9 @@ class ToolView(QWidget):
 
         # fit the drawing into the widget, the dimension texts get a margin in pixels
         top = self._taper[0][0]
-        bottom = max(tip, self.holder_length)
-        left = -max(41.5, d / 2 + 2) # out to the dimension lines
-        right = max(31.5, d / 2 + 24)
+        bottom = self.drawn(max(tip, self.holder_length))
+        left = -max(self._width + 10, d / 2 + 2) # out to the dimension lines
+        right = max(self._width, d / 2) + 24
         height = bottom - top
         margin_side, margin_top, margin_bottom = 40, 10, 25
         scale = min((self.width() - 2 * margin_side) / (right - left),
@@ -90,122 +103,157 @@ class ToolView(QWidget):
         painter.translate(0, -top)
         outline = QPen(QColor("#202020"), 0) # cosmetic pen: 1 px at every scale
 
-        # tool first, the holder covers the clamped part of the shank
         r = d / 2
-        painter.setPen(outline)
-        painter.setBrush(self.color_shank)
-        shank_top = self.holder_length - self.collet_depth
-        if tip - cutter > shank_top:
-            painter.drawRect(QRectF(-r, shank_top, d, tip - cutter - shank_top))
-        cutter_rect = QRectF(-r, tip - cutter, d, cutter)
-        painter.setBrush(self.color_cutter)
-        painter.drawRect(cutter_rect)
-        # flutes as diagonal lines
-        painter.save()
-        painter.setClipRect(cutter_rect)
-        painter.setPen(self.pen("tooth_count") if self.key == "tooth_count" else QPen(QColor("#a07d00"), 0))
-        pitch = max(d, 1.0)
-        y = tip - cutter - d
-        while y < tip:
-            painter.drawLine(QPointF(-r, y + d), QPointF(r, y))
-            y += pitch
-        painter.restore()
-
-        painter.setPen(outline)
-        painter.setBrush(self.color_holder)
-        holder, nut = self.holder_outline()
-        painter.drawPolygon(self.mirrored(holder))
-        painter.setBrush(self.color_nut)
-        painter.drawPolygon(self.mirrored(nut))
-        # front of the collet with the tool inside
-        painter.setBrush(self.color_holder)
-        painter.drawRect(QRectF(-self.collet_half_width, self.holder_length - 1.5, 2 * self.collet_half_width, 1.5))
-        painter.setBrush(self.color_shank)
-        painter.drawRect(QRectF(-r, self.holder_length - 1.5, d, 1.5))
-
-        # the selected value on the cutter: its outline, the depth of a pass or the engaged cross-section
+        shank = self.tool.shank_diameter or d # above the cutting part
+        rs = shank / 2
         values = self.tool.values
         step = min(max(values["step_z"], 0), tip) # a pass, at most up to the flange
         engaged = None # (width, depth) of the cutting cross-section
-        visible = (max(tip - cutter, self.holder_length) + tip) / 2 # middle of the cutter below the collet nut
-        painter.save()
-        painter.setClipRect(QRectF(left, self.holder_length, right - left, bottom + 10)) # not into the nut
-        painter.setBrush(Qt.NoBrush)
-        if self.key == "diameter":
-            painter.setPen(self.pen("diameter"))
-            painter.drawLine(QPointF(-r, tip - cutter), QPointF(-r, tip))
-            painter.drawLine(QPointF(r, tip - cutter), QPointF(r, tip))
-        elif self.key == "cutter_length":
-            painter.setPen(self.pen("cutter_length"))
-            painter.drawRect(cutter_rect)
-        elif self.key == "step_z" and step > 0:
-            painter.setPen(self.pen("step_z"))
-            painter.setBrush(HIGHLIGHT_STRONG)
-            painter.drawRect(QRectF(-r, tip - step, d, step))
-        elif self.key == "cutting_area":
+        if self.key == "cutting_area":
             depth = min(step, cutter) if min(step, cutter) > 0 else min(1.0, d)
-            width = min(max(values["cutting_area"], 0) / depth, d)
-            engaged = (width, depth)
-            painter.setPen(self.pen("cutting_area"))
-            painter.setBrush(HIGHLIGHT_STRONG)
-            painter.drawRect(QRectF(r - width, tip - depth, width, depth)) # beside the material on the right
-        painter.restore()
-
-        # dimensions: length on the left, cutter length on the right, diameter below the tip, a pass left of the tool
-        x = -31.5 - 8
-        painter.setPen(self.pen("length"))
-        painter.drawLine(QPointF(-32.5, 0), QPointF(x - 2, 0))
-        painter.drawLine(QPointF(-r - 1, tip), QPointF(x - 2, tip))
-        painter.drawLine(QPointF(x, 0), QPointF(x, tip))
-        x = max(r, 16) + 6
-        painter.setPen(self.pen("cutter_length"))
-        painter.drawLine(QPointF(r + 1, tip - cutter), QPointF(x + 2, tip - cutter))
-        painter.drawLine(QPointF(r + 1, tip), QPointF(x + 2, tip))
-        painter.drawLine(QPointF(x, tip - cutter), QPointF(x, tip))
+            engaged = (min(max(values["cutting_area"], 0) / depth, d), depth)
+        visible = (max(tip - cutter, self.holder_length) + tip) / 2 # middle of the cutter below the collet nut
+        x_cutter = max(r, self.nut_half_width) + 6 # dimension line of the cutter length
         x_step = -r - 4
-        if self.key == "step_z":
-            painter.setPen(self.pen("step_z"))
-            painter.drawLine(QPointF(-r, tip - step), QPointF(x_step - 1, tip - step))
-            painter.drawLine(QPointF(x_step, tip - step), QPointF(x_step, tip))
+
+        # in real heights, twice: the part above the break and the part below it, moved up
+        break_start, break_end = self._break
+        for clip, shift in ((QRectF(-1000, -1000, 2000, 1000 + break_start), 0),
+                            (QRectF(-1000, break_end, 2000, 1000 + max(tip, self.holder_length)),
+                             break_end - break_start)):
+            painter.save()
+            painter.translate(0, -shift)
+            painter.setClipRect(clip)
+            # tool first, the holder covers the clamped part of the shank
+            painter.setPen(outline)
+            painter.setBrush(self.color_shank)
+            shank_top = self.holder_length - self.collet_depth
+            if tip - cutter > shank_top:
+                painter.drawRect(QRectF(-rs, shank_top, shank, tip - cutter - shank_top))
+            cutter_rect = QRectF(-r, tip - cutter, d, cutter)
+            painter.setBrush(self.color_cutter)
+            painter.drawRect(cutter_rect)
+            # flutes as diagonal lines
+            painter.save()
+            painter.setClipRect(cutter_rect, Qt.IntersectClip)
+            painter.setPen(self.pen("tooth_count") if self.key == "tooth_count" else QPen(QColor("#a07d00"), 0))
+            pitch = max(d, 1.0)
+            y = tip - cutter - d
+            while y < tip:
+                painter.drawLine(QPointF(-r, y + d), QPointF(r, y))
+                y += pitch
+            painter.restore()
+
+            painter.setPen(outline)
+            painter.setBrush(self.color_holder)
+            holder, nut = self.holder_outline()
+            painter.drawPolygon(self.mirrored(holder))
+            painter.setBrush(self.color_nut)
+            painter.drawPolygon(self.mirrored(nut))
+            # front of the collet with the tool inside
+            painter.setBrush(self.color_holder)
+            painter.drawRect(QRectF(-self.collet_half_width, self.holder_length - 1.5, 2 * self.collet_half_width, 1.5))
+            painter.setBrush(self.color_shank)
+            front = shank if tip - cutter > self.holder_length - 1.5 else d # in the collet: shank or cutter
+            painter.drawRect(QRectF(-front / 2, self.holder_length - 1.5, front, 1.5))
+
+            # the selected value on the cutter: its outline, the depth of a pass or the engaged cross-section
+            painter.save()
+            painter.setClipRect(QRectF(left, self.holder_length, right - left, tip + 10), Qt.IntersectClip) # not into the nut
+            painter.setBrush(Qt.NoBrush)
+            if self.key == "diameter":
+                painter.setPen(self.pen("diameter"))
+                painter.drawLine(QPointF(-r, tip - cutter), QPointF(-r, tip))
+                painter.drawLine(QPointF(r, tip - cutter), QPointF(r, tip))
+            elif self.key == "cutter_length":
+                painter.setPen(self.pen("cutter_length"))
+                painter.drawRect(cutter_rect)
+            elif self.key == "shank_diameter":
+                painter.setPen(self.pen("shank_diameter"))
+                painter.drawLine(QPointF(-rs, self.holder_length - 2), QPointF(-rs, tip - cutter))
+                painter.drawLine(QPointF(rs, self.holder_length - 2), QPointF(rs, tip - cutter))
+            elif self.key == "step_z" and step > 0:
+                painter.setPen(self.pen("step_z"))
+                painter.setBrush(HIGHLIGHT_STRONG)
+                painter.drawRect(QRectF(-r, tip - step, d, step))
+            elif self.key == "cutting_area":
+                width, depth = engaged
+                painter.setPen(self.pen("cutting_area"))
+                painter.setBrush(HIGHLIGHT_STRONG)
+                painter.drawRect(QRectF(r - width, tip - depth, width, depth)) # beside the material on the right
+            painter.restore()
+
+            # dimensions: length on the left, cutter length on the right, diameter below the tip, a pass left of the tool
+            x = -self._width - 8
+            painter.setPen(self.pen("length"))
+            painter.drawLine(QPointF(-self._width - 1, 0), QPointF(x - 2, 0))
+            painter.drawLine(QPointF(-r - 1, tip), QPointF(x - 2, tip))
+            painter.drawLine(QPointF(x, 0), QPointF(x, tip))
+            x = x_cutter
+            painter.setPen(self.pen("cutter_length"))
+            painter.drawLine(QPointF(max(r, rs) + 1, tip - cutter), QPointF(x + 2, tip - cutter))
+            painter.drawLine(QPointF(r + 1, tip), QPointF(x + 2, tip))
+            painter.drawLine(QPointF(x, tip - cutter), QPointF(x, tip))
+            if self.key == "step_z":
+                painter.setPen(self.pen("step_z"))
+                painter.drawLine(QPointF(-r, tip - step), QPointF(x_step - 1, tip - step))
+                painter.drawLine(QPointF(x_step, tip - step), QPointF(x_step, tip))
+            painter.restore()
+        # the break line across the body
+        w = self._body_half_width + 1
+        path = QPainterPath(QPointF(-w, break_start))
+        path.cubicTo(QPointF(-w / 2, break_start - 3), QPointF(-w / 4, break_start + 3), QPointF(0, break_start))
+        path.cubicTo(QPointF(w / 4, break_start - 3), QPointF(w / 2, break_start + 3), QPointF(w, break_start))
+        painter.setPen(outline)
+        painter.setBrush(Qt.NoBrush)
+        painter.drawPath(path)
 
         # texts and arrows in pixels, a font scaled down to mm renders badly
         to_screen = painter.transform()
         painter.resetTransform()
+        def screen(x, y):
+            # pixel position of a point given in real heights
+            return to_screen.map(QPointF(x, self.drawn(y)))
         font = QFont()
         font.setPixelSize(12)
         painter.setFont(font)
         def text(key, rect, align, string):
             painter.setPen(HIGHLIGHT if key == self.key else QColor("#202020"))
             painter.drawText(rect, align, string)
-        p = to_screen.map(QPointF(-31.5 - 8, tip / 2))
+        p = to_screen.map(QPointF(-self._width - 8, self.drawn(tip) / 2)) # the middle of the drawn line
         text("length", QRectF(p.x() - 64, p.y() - 10, 60, 20), Qt.AlignRight | Qt.AlignVCenter, f"{tip:g}")
-        p = to_screen.map(QPointF(x, tip - cutter / 2))
+        p = to_screen.map(QPointF(x_cutter, (self.drawn(tip - cutter) + self.drawn(tip)) / 2))
         text("cutter_length", QRectF(p.x() + 4, p.y() - 10, 60, 20), Qt.AlignLeft | Qt.AlignVCenter, f"{cutter:g}")
-        p = to_screen.map(QPointF(0, tip))
+        p = screen(0, tip)
         text("diameter", QRectF(p.x() - 40, p.y() + 3, 80, 16), Qt.AlignHCenter | Qt.AlignTop, f"Ø{d:g}")
-        left = to_screen.map(QPointF(-r, 0)).x() # the left side of the tool on the screen
+        left = screen(-r, 0).x() # the left side of the tool on the screen
         if self.key == "step_z":
-            p = to_screen.map(QPointF(x_step, tip - step / 2))
+            p = screen(x_step, tip - step / 2)
             text("step_z", QRectF(p.x() - 84, p.y() - 10, 80, 20), Qt.AlignRight | Qt.AlignVCenter, f"{step:g}")
         elif engaged is not None:
-            p = to_screen.map(QPointF(-r, tip - engaged[1] / 2))
+            p = screen(-r, tip - engaged[1] / 2)
             text("cutting_area", QRectF(p.x() - 124, p.y() - 10, 118, 20), Qt.AlignRight | Qt.AlignVCenter,
                  f"{values['cutting_area']:g} mm²")
+        elif self.key == "shank_diameter":
+            y = (self.holder_length + max(tip - cutter, self.holder_length)) / 2 # the visible part of the shank
+            p = screen(-rs, y)
+            text("shank_diameter", QRectF(p.x() - 124, p.y() - 10, 118, 20), Qt.AlignRight | Qt.AlignVCenter,
+                 f"shank Ø{shank:g}")
         elif self.key == "tooth_count":
-            p = to_screen.map(QPointF(-r, visible))
+            p = screen(-r, visible)
             text("tooth_count", QRectF(p.x() - 124, p.y() - 10, 118, 20), Qt.AlignRight | Qt.AlignVCenter,
                  f"{int(values['tooth_count'])} teeth")
         elif self.key == "feed_per_tooth":
             # the tool moves sideways: an arrow pointing away from it
-            y = to_screen.map(QPointF(0, visible)).y()
+            y = screen(0, visible).y()
             start, end = QPointF(left - 6, y), QPointF(left - 46, y)
             self.arrow(painter, start, end)
             text("feed_per_tooth", QRectF(end.x() - 124, y - 10, 120, 20), Qt.AlignRight | Qt.AlignVCenter,
                  f"{values['feed_per_tooth']:g} mm per tooth")
         elif self.key == "cutting_speed":
             # the cutting edge turns: an arrow around the front of the cutter
-            y = to_screen.map(QPointF(0, visible)).y()
-            right = to_screen.map(QPointF(r, 0)).x()
+            y = screen(0, visible).y()
+            right = screen(r, 0).x()
             painter.setPen(self.pen("cutting_speed"))
             painter.setBrush(Qt.NoBrush)
             ellipse = QRectF(left - 8, y - 7, right - left + 16, 14)

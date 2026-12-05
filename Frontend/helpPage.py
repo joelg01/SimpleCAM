@@ -98,7 +98,7 @@ The **3D** tab shows the part after the selected cycle (or all cycles), with the
     ("Tools", """
 The tool database is stored apart from the programs, so every program uses the same tools. Changes are saved right away. It has three pages under **Prepare**:
 
-- **Cutters**: the catalog of cutter types with their geometry (diameter, cutter length, flutes) and a comment. The table on the right holds **the cutting data of the cutter in each material**: cutting speed, feed per tooth, finishing and plunge feed per tooth, cutting cross-section, Step Z and a comment. RPM and feeds are calculated like the machine does.
+- **Cutters**: the catalog of cutter types with their geometry (diameter, cutter length, flutes, the shank diameter above the cutter length, by default the diameter) and a comment. The table on the right holds **the cutting data of the cutter in each material**: cutting speed, feed per tooth, finishing and plunge feed per tooth, cutting cross-section, Step Z and a comment. RPM and feeds are calculated like the machine does.
 - **Materials**: the materials with a comment, and the same cutting data seen from the material: one row per cutter.
 - **Tools**: the numbered tools of the machine. Each one is **a cutter of the catalog and its length** in the holder. The same cutter can be in several tools. A tool is named after its cutter, **a double-click on it opens the cutter** to change its geometry or cutting data.
 

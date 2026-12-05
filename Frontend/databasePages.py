@@ -180,6 +180,7 @@ class DatabasePage(QWidget):
             entry = entries[0]
         self.active = entry
         self.param_list.clear()
+        self.param_widgets = {} # key: input row
         if entry is None:
             self.param_label.setText(self.title)
             self.table.show_entries([], self.by_material)
@@ -208,8 +209,17 @@ class DatabasePage(QWidget):
             widget.input.textChanged.connect(lambda text, k=key, w=widget: self.param_changed(k, text, w))
         item.setSizeHint(widget.sizeHint())
         self.param_list.setItemWidget(item, widget)
+        self.param_widgets[key] = widget
         widget.input.focused.connect(lambda k=key: self.show_param_hint(k))
         widget.label.clicked.connect(lambda k=key: self.param_label_clicked(k))
+
+    def show_value(self, key, value):
+        # a value that changed with another one, without taking it as an input
+        widget = self.param_widgets.get(key)
+        if widget is not None:
+            widget.input.blockSignals(True)
+            widget.input.setText(f"{value:g}")
+            widget.input.blockSignals(False)
 
     def param_label_clicked(self, key):
         focused = QApplication.focusWidget()
@@ -344,6 +354,7 @@ class CuttersPage(DatabasePage):
         "name": "Name: e.g. \"4 mm 3-flute carbide, aluminium\". The tools on the tools page choose a cutter by it.",
         "comment": "Comment: anything about this cutter, e.g. coating, supplier, where it is stored.",
         **{key: Tool.hints[key] for key in Cutter.fields},
+        "shank_diameter": Tool.hints["shank_diameter"],
     }
 
     def entries(self):
@@ -356,7 +367,8 @@ class CuttersPage(DatabasePage):
         return ([("name", "Name", cutter.name, "text")]
                 + [(key, field[1], cutter.values[key], "integer" if field[2] is int else "number")
                    for key, field in Cutter.fields.items()]
-                + [("comment", "Comment", cutter.comment, "comment")])
+                + [("shank_diameter", "Shank Diameter", cutter.shank(), "number"),
+                   ("comment", "Comment", cutter.comment, "comment")])
 
     def hint(self, key):
         return self.hints[key]
@@ -364,6 +376,10 @@ class CuttersPage(DatabasePage):
     def set_param(self, cutter, key, value):
         if key in Cutter.fields:
             cutter.values[key] = Cutter.fields[key][2](value)
+            if key == "diameter" and cutter.shank_diameter is None:
+                self.show_value("shank_diameter", cutter.shank()) # it follows the diameter
+        elif key == "shank_diameter":
+            cutter.set_shank(value)
         else:
             setattr(cutter, key, value)
 

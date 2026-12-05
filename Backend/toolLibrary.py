@@ -21,14 +21,25 @@ class Cutter:
         self.name = name
         self.comment = ""
         self.values = {key: field[3] for key, field in self.fields.items()}
+        self.shank_diameter = None # None: the same as the diameter (and it follows it)
 
     def label(self):
         if self.name:
             return self.name
         return f"D{self.values['diameter']:g} {self.values['tooth_count']}-flute"
 
+    def shank(self):
+        return self.values["diameter"] if self.shank_diameter is None else self.shank_diameter
+
+    def set_shank(self, value):
+        # the diameter's value means "the same as the diameter", so it keeps following it
+        self.shank_diameter = None if abs(value - self.values["diameter"]) < 1e-9 else float(value)
+
     def to_dict(self):
-        return {"id": self.id, "name": self.name, "comment": self.comment, **self.values}
+        data = {"id": self.id, "name": self.name, "comment": self.comment, **self.values}
+        if self.shank_diameter is not None:
+            data["shank_diameter"] = self.shank_diameter
+        return data
 
     @classmethod
     def from_dict(cls, data):
@@ -37,6 +48,8 @@ class Cutter:
         for key, field in cls.fields.items():
             if key in data:
                 cutter.values[key] = field[2](data[key])
+        if data.get("shank_diameter") is not None:
+            cutter.shank_diameter = float(data["shank_diameter"])
         return cutter
 
 
@@ -220,6 +233,7 @@ class ToolLibrary:
         new_cutter = self.add_cutter(cutter.name + " (copy)" if cutter.name else "")
         new_cutter.comment = cutter.comment
         new_cutter.values = dict(cutter.values)
+        new_cutter.shank_diameter = cutter.shank_diameter
         for entry in self.data_of_cutter(cutter.id):
             copy = self.set_cutting_data(new_cutter.id, entry.material)
             copy.values, copy.comment = dict(entry.values), entry.comment
@@ -325,6 +339,7 @@ class ToolLibrary:
         result = Tool(tool.number, cutter.label())
         result.values.update(cutter.values)
         result.values["length"] = tool.length
+        result.shank_diameter = cutter.shank()
         return result
 
     def resolve(self, number, material):

@@ -38,6 +38,10 @@ class Tool:
         "cutting_area": "Cutting Cross-Section in mm²: maximum engaged area (depth * width), "
                         "the cycles use it to limit the stepover (area / depth) and the depth of full-width cuts like slots.",
         "step_z": "Step Z: maximum depth per pass in mm.",
+        "shank_diameter": "Shank Diameter in mm: the part of the cutter above the cutter length, clamped in the "
+                          "collet. The same as the diameter unless you change it (smaller for a necked cutter, "
+                          "larger for a small cutter on a 3 or 6 mm shank). Only for the drawing, the machine "
+                          "doesn't use it.",
         "feed_per_tooth_finish": "Finishing Feed per Tooth in mm, for the finishing passes (the last pass along a "
                                  "finished wall or floor). Usually smaller than the feed per tooth.",
         "feed_per_tooth_plunge": "Plunge Feed per Tooth in mm, for moves down into the material: helix entries of the "
@@ -48,6 +52,7 @@ class Tool:
         self.number = number
         self.name = name # only in the CAM, the machine doesn't store it
         self.material = "" # the material of the cutting data, for the comment in a program
+        self.shank_diameter = None # of the cutter above the cutting part, only for the drawing (None: the diameter)
         self.values = {key: field[3] for key, field in self.fields.items()}
 
     def set_value(self, key, value):
