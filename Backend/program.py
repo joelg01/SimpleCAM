@@ -1,11 +1,12 @@
 import os
 
-from Backend.cycle import Cycle
+from Backend.cycle import Cycle, CycleError
 from Backend.cyclehelper import TOOL_RADIUS
 from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
 from Backend.Cycles.cycleStock import CycleStock
+from Backend.Cycles.cycleToolChange import CycleToolChange
 from Backend.rotaryFrame import IDENTITY
-from Backend.stock import COMMENT_PREFIX, Stock
+from Backend.stock import COMMENT_PREFIX, MATERIAL_PREFIX, Stock
 
 
 class Program:
@@ -68,24 +69,41 @@ class Program:
             tool_number = cycle.tool_after(tool_number)
         return tool_number
 
+    def material(self):
+        # name of the material the program cuts, "" if none is chosen
+        return self.stock_cycle.material()
+
     def library_tool(self, index, library):
-        # Tool of the library that is active at cycle "index", None without a tool change or if it isn't in the library
+        # the Tool active at cycle "index" with its cutting data for the program's material. None without a tool
+        # change, or if the library can't give it (library.problem() says why)
         tool_number = self.active_tool(index)
-        return library.get(tool_number) if tool_number is not None else None
+        return library.resolve(tool_number, self.material()) if tool_number is not None else None
 
     def tool_radius(self, index, library):
-        # radius of the active tool at cycle "index", the default radius if it isn't in the tool library
-        tool = self.library_tool(index, library)
+        # radius of the active tool at cycle "index" (its cutter, the material doesn't matter), the default radius
+        # without a tool change or if the library doesn't know its cutter
+        tool_number = self.active_tool(index)
+        tool = library.geometry(tool_number) if tool_number is not None else None
         if tool is None:
             return TOOL_RADIUS
         return tool.values["diameter"] / 2
 
     def errors(self, index, library):
-        # errors that would abort the program on the machine at cycle "index", checked with its active tool
+        # errors that would abort the program on the machine at cycle "index", checked with its active tool. A tool
+        # change also tells why the library can't give its tool data, the stock a material the library doesn't have
+        cycle = self.program_array[index]
         try:
-            return self.program_array[index].errors(self.library_tool(index, library))
+            errors = cycle.errors(self.library_tool(index, library))
         except (KeyError, ValueError, TypeError):
             return [] # parameter missing or not a number (written by hand), the machine will tell
+        if isinstance(cycle, CycleToolChange):
+            problem = library.problem(cycle.tool_number(), self.material())
+            if problem:
+                errors.append(CycleError(problem, "T" if library.get(cycle.tool_number()) is None else None))
+        if cycle.pinned and self.material() and library.material(self.material()) is None:
+            errors.append(CycleError(f"The material \"{self.material()}\" is not in the tool database, choose another "
+                                     f"one or add it on the Materials page (Prepare).", "MATERIAL"))
+        return errors
 
     def save(self, library):
         # library: the tool library, cycles that calculate their moves in the CAM (Mill Profile) need the active tool
@@ -93,10 +111,14 @@ class Program:
         stock = self.stock_cycle.stock()
         if stock is not None:
             lines.append(stock.comment())
+        material = self.stock_cycle.material_comment()
+        if material is not None:
+            lines.append(material)
         lines += [cycle.program_gcode(self.library_tool(index, library))
                   for index, cycle in enumerate(self.program_array) if index > 0]
         lines += ["# End of Program", "Resting_Position"]
-        with open(self.file_path, "w") as f:
+        # UTF-8 like Klipper reads it, names of tools and materials can have umlauts
+        with open(self.file_path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
 
     def save_warnings(self, library):
@@ -111,8 +133,22 @@ class Program:
     def load(self):
         if not os.path.exists(self.file_path):
             return # new program, file is created on save
-        with open(self.file_path) as f:
-            self.program_array += self.parse_cycles(f.read().splitlines(), self.stock_cycle)
+        with open(self.file_path, "rb") as f:
+            data = f.read()
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            text = data.decode("cp1252", errors="replace") # saved before the programs were written as UTF-8
+        self.program_array += self.parse_cycles(text.splitlines(), self.stock_cycle)
+
+    @staticmethod
+    def next_code(lines, index):
+        # the macro of the next line from index on that isn't blank or a comment, None at the end
+        for line in lines[index:]:
+            line = line.strip()
+            if line and not line.startswith("#"):
+                return line.split()[0]
+        return None
 
     @staticmethod
     def parse_cycles(lines, stock = None):
@@ -134,11 +170,17 @@ class Program:
                 if stock is not None:
                     stock.read_comment(line)
                 continue
+            if line.startswith(MATERIAL_PREFIX.strip()):
+                if stock is not None:
+                    stock.read_material(line)
+                continue
             if line == "" or line.startswith("#"):
                 continue
             if line == "Resting_Position":
                 continue # written by save() at the end, older files have it without "# End of Program"
             code = line.split()[0]
+            if code == CycleToolChange.DEFINITION and Program.next_code(lines, index) == CycleToolChange.code:
+                continue # the tool data a tool change writes before M6, written again from the library on save
             block_end = getattr(cycle_classes.get(code), "block_end", None)
             if block_end:
                 # a cycle of several lines: everything up to its end line belongs to it

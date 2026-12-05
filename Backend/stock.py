@@ -2,6 +2,7 @@ import numpy as np
 
 
 COMMENT_PREFIX = "# Stock "
+MATERIAL_PREFIX = "# Material: " # the material of the program, a line of its own (names can have spaces)
 AUTO_MARGIN = 5 # stock around the cuts and below the deepest floor when the size comes from the cycles
 
 

@@ -74,7 +74,7 @@ class MainWindow(QMainWindow):
                 self.about_page.show_cycle_topic(type(handler.active_cycle))
         elif current is self.prepare_page:
             self.help_return = 1
-            self.about_page.show_guide(("Tools", "DXF Import")[self.prepare_page.stack.currentIndex()])
+            self.about_page.show_guide(("Tools", "Tools", "Tools", "DXF Import")[self.prepare_page.stack.currentIndex()])
         else:
             self.help_return = self.stack.indexOf(current)
         self.stack.setCurrentWidget(self.about_page)

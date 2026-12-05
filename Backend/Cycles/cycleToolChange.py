@@ -2,7 +2,7 @@ from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtGui import QColor
 
 from Backend import cycleIcon
-from Backend.cycle import Cycle, CycleError
+from Backend.cycle import Cycle
 
 
 class CycleToolChange(Cycle):
@@ -19,12 +19,13 @@ class CycleToolChange(Cycle):
     tool_params = ["T"]
     other = True
     description = ('Selects a tool with M6 T<n>: the following cycles use its diameter and cutting data, and its length '
-                   'is applied as Z offset. **The tool has to be loaded on the machine**, export the tools on the tools page '
-                   'and run that file once.')
+                   'is applied as Z offset. **The saved program first defines the tool with its cutting data for the '
+                   'material of the Stock entry** (a Tool line), so the machine doesn\'t need it stored.')
     _hints = {
         'T': 'Tool: one of the tools on the tools page ("Prepare"). M6 only switches the tool data and length '
              'offset, **the machine doesn\'t stop for changing the tool in the spindle.**',
     }
+    DEFINITION = "Tool" # the macro of the line written before M6, Program.load() skips it
 
     def __init__(self, gcode = ""):
         super().__init__(gcode)
@@ -50,11 +51,17 @@ class CycleToolChange(Cycle):
     def tool_after(self, tool_number):
         return self.tool_number()
 
-    def errors(self, tool):
-        # tool is the one this cycle selects
+    def program_gcode(self, tool):
+        # tool: the selected one with its cutting data for the program's material (None: the library can't give it,
+        # the machine uses the tool it has stored). The definition is written again on every save
         if tool is None:
-            return [CycleError(f"T{self.tool_number()} is not in the tool library, M6 stops if the machine doesn't have it.", "T")]
-        return []
+            return self.create_gcode()
+        return f"# T{tool.number}: {tool.name} in {tool.material}\n{tool.create_gcode()}\n{self.create_gcode()}"
+
+    def save_warning(self, tool):
+        if tool is None:
+            return f"no tool data written, the machine uses the T{self.tool_number()} it has stored."
+        return None
 
     def tool_number(self):
         return int(self.params["T"][1])

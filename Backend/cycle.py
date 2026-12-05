@@ -42,6 +42,8 @@ class Cycle:
     _hints = {}
     # parameters that hold a tool number, the main page offers only tools of the tool library for them
     tool_params = []
+    # parameters that hold the name of a material, the main page offers the materials of the tool database
+    material_params = []
     # True: listed in "Add Other" instead of "Add Cycle", for cycles that don't machine anything (tool change, G-code)
     other = False
     # True: fixed first entry of every program (the stock), can't be added, moved, duplicated or deleted

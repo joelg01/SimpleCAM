@@ -36,6 +36,7 @@ class UserLineEdit(QLineEdit):
         characters = QRegularExpression.escape(ALLOWED_CHARACTERS)
         self.setValidator(QRegularExpressionValidator(QRegularExpression(f"[{characters}]*"), self))
         self.setToolTip("A number or a calculation, e.g. 40/2, -5-2 or 3*(2+1.5)")
+        self.integer = isinstance(value, int) # a count: results are shown without decimals
         self.last_value = float(value) # the value of the last complete input, it stays while one is unfinished
         self.textChanged.connect(self.remember_value)
         self.editingFinished.connect(self.show_result)
@@ -60,9 +61,14 @@ class UserLineEdit(QLineEdit):
         # a calculation becomes its result (the value was already taken while typing), an unfinished input like
         # "40/" or "" shows the value that is used instead of staying there
         if is_calculation(self.text()):
-            self.setText(str(round(evaluate(self.text()), 4)))
+            self.setText(self.format(evaluate(self.text())))
         elif evaluate(self.text()) is None:
-            self.setText(str(round(self.last_value, 4)))
+            self.setText(self.format(self.last_value))
+
+    def format(self, value):
+        if self.integer and value == round(value):
+            return str(int(round(value)))
+        return str(round(value, 4))
 
 
 
@@ -111,11 +117,31 @@ class ParameterToolWidget(ParameterErrorMixin, QWidget):
         self.input = UserComboBox()
         self.input.setFixedHeight(20)
         for tool in library.tools:
-            self.input.addItem(tool.label(), tool.number)
+            self.input.addItem(library.label(tool), tool.number)
         if library.get(number) is None:
             # e.g. a loaded program with a deleted tool, show it instead of silently changing the program
             self.input.addItem(f"T{number}: not in the tool library", number)
         self.input.setCurrentIndex(self.input.findData(number))
+        layout = QHBoxLayout(self)
+        layout.addWidget(self.label)
+        layout.addWidget(self.input)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+
+class ParameterMaterialWidget(ParameterErrorMixin, QWidget):
+    """Parameter row with a material: the materials of the tool database, or none."""
+    def __init__(self, label_text, library, name, parent=None):
+        super().__init__(parent)
+        self.label = UserSmallLabel(label_text)
+        self.input = UserComboBox()
+        self.input.setFixedHeight(20)
+        self.input.addItem("(none)", "")
+        for material in library.materials:
+            self.input.addItem(material.name, material.name)
+        if name and library.material(name) is None:
+            # e.g. a program of a material that was renamed, show it instead of silently changing the program
+            self.input.addItem(f"{name}: not in the tool database", name)
+        self.input.setCurrentIndex(self.input.findData(name))
         layout = QHBoxLayout(self)
         layout.addWidget(self.label)
         layout.addWidget(self.input)
@@ -163,14 +189,18 @@ class UserPlainTextEdit(QPlainTextEdit):
 
 
 class ParameterTextWidget(ParameterErrorMixin, QWidget):
-    """Parameter with several lines of text, e.g. the path of Mill Profile: the label above a text box."""
-    def __init__(self, label_text, value, parent=None):
+    """
+    Parameter with several lines of text, the label above a text box: code (e.g. the path of Mill Profile) in a fixed
+    font without wrapping, else (a comment) wrapped in the normal font.
+    """
+    def __init__(self, label_text, value, parent=None, code=True):
         super().__init__(parent)
         self.label = UserSmallLabel(label_text)
         self.input = UserPlainTextEdit()
         self.input.setStyleSheet(f"background-color: {Colors.background_button};")
-        self.input.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
-        self.input.setLineWrapMode(QPlainTextEdit.NoWrap)
+        if code:
+            self.input.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
+            self.input.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.input.setPlainText(str(value))
         self.input.setFixedHeight(120)
         layout = QVBoxLayout(self)

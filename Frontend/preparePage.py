@@ -3,6 +3,7 @@ from functools import partial
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
 from Frontend.colors import Colors
+from Frontend.databasePages import CuttersPage, MaterialsPage
 from Frontend.dxfPage import DxfPage
 from Frontend.toolsPage import ToolsPage
 
@@ -16,7 +17,11 @@ class PreparePage(QWidget):
         self.buttons = []
         bar = QHBoxLayout()
         bar.setContentsMargins(9, 9, 9, 0) # in line with the boxes of the subpages
-        for name, page in (("Tools", ToolsPage(switch_page, library)), ("DXF Import", DxfPage(switch_page))):
+        tools_page = ToolsPage(switch_page, library)
+        self.cutters_page = CuttersPage(switch_page, library)
+        tools_page.open_cutter = self.open_cutter # a double-click on a tool shows its cutter
+        for name, page in (("Tools", tools_page), ("Cutters", self.cutters_page),
+                           ("Materials", MaterialsPage(switch_page, library)), ("DXF Import", DxfPage(switch_page))):
             button = QPushButton(name)
             button.setFixedSize(140, 30)
             button.clicked.connect(partial(self.show_subpage, len(self.buttons)))
@@ -31,6 +36,11 @@ class PreparePage(QWidget):
         layout.addLayout(bar)
         layout.addWidget(self.stack)
         self.show_subpage(0)
+
+    def open_cutter(self, cutter):
+        # the cutters page with this cutter selected (its showEvent loads the active entry)
+        self.cutters_page.active = cutter
+        self.show_subpage(self.stack.indexOf(self.cutters_page))
 
     def show_subpage(self, index, checked = False):
         self.stack.setCurrentIndex(index)

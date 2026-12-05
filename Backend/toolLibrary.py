@@ -1,38 +1,162 @@
 import ast
 import configparser
-import copy
 import json
 import os
 import re
+import shutil
 
-from Backend.tool import Tool
+from Backend.tool import Tool, speed_and_feed
 
 DEFAULT_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "../Tools/tools.json"))
+VERSION = 2
+MIGRATED_MATERIAL = "Standard" # the material of the cutting data the tools had before the material database
+
+
+class Cutter:
+    """A cutter type of the catalog: its geometry. Several tools (holders) can use the same cutter."""
+    fields = {key: Tool.fields[key] for key in Tool.GEOMETRY}
+
+    def __init__(self, id, name = ""):
+        self.id = id
+        self.name = name
+        self.comment = ""
+        self.values = {key: field[3] for key, field in self.fields.items()}
+
+    def label(self):
+        if self.name:
+            return self.name
+        return f"D{self.values['diameter']:g} {self.values['tooth_count']}-flute"
+
+    def to_dict(self):
+        return {"id": self.id, "name": self.name, "comment": self.comment, **self.values}
+
+    @classmethod
+    def from_dict(cls, data):
+        cutter = cls(int(data["id"]), data.get("name", ""))
+        cutter.comment = data.get("comment", "")
+        for key, field in cls.fields.items():
+            if key in data:
+                cutter.values[key] = field[2](data[key])
+        return cutter
+
+
+class Material:
+    """A material to cut. Programs refer to it by its name, so names are unique."""
+    def __init__(self, name, comment = ""):
+        self.name = name
+        self.comment = comment
+
+    def to_dict(self):
+        return {"name": self.name, "comment": self.comment}
+
+
+class CuttingData:
+    """The feeds and speeds of one cutter in one material, with a comment."""
+    fields = {key: Tool.fields[key] for key in Tool.CUTTING}
+
+    def __init__(self, cutter_id, material):
+        self.cutter = cutter_id
+        self.material = material # name
+        self.comment = ""
+        self.values = {key: field[3] for key, field in self.fields.items()}
+
+    def to_dict(self):
+        return {"cutter": self.cutter, "material": self.material, "comment": self.comment, **self.values}
+
+    @classmethod
+    def from_dict(cls, data):
+        entry = cls(int(data["cutter"]), data["material"])
+        entry.comment = data.get("comment", "")
+        for key, field in cls.fields.items():
+            if key in data:
+                entry.values[key] = field[2](data[key])
+        return entry
+
+
+class LibraryTool:
+    """
+    A tool of the machine: its number, a cutter of the catalog and the length in its holder. It is named after its
+    cutter.
+    """
+    def __init__(self, number, cutter_id = None):
+        self.number = number
+        self.cutter = cutter_id # None: no cutter chosen yet
+        self.length = Tool.fields["length"][3]
+
+    def to_dict(self):
+        return {"number": self.number, "cutter": self.cutter, "length": self.length}
+
+    @classmethod
+    def from_dict(cls, data):
+        tool = cls(int(data["number"]), data.get("cutter"))
+        tool.length = float(data.get("length", tool.length))
+        return tool
 
 
 class ToolLibrary:
     """
-    All tools of the CAM, stored in one JSON file separate from the programs,
-    so every program uses the same tools. Tool numbers are unique.
+    The tool database of the CAM, stored in one JSON file separate from the programs: a catalog of cutters, the
+    materials, the cutting data of cutter and material combinations, and the tools (numbers) of the machine with their
+    cutter and length. A program chooses its material (on the Stock entry), its tool changes write the data of the
+    tool in that material (resolve()). Tool numbers, cutter ids and material names are unique.
     """
     def __init__(self, file_path = DEFAULT_PATH):
         self.file_path = file_path
+        self.cutters = []
+        self.materials = []
+        self.cutting_data = []
         self.tools = [] # sorted by number
         self.load()
 
+    ############################### File
+
     def load(self):
         if not os.path.exists(self.file_path):
-            return # empty library, file is created on save
+            return # empty library, the file is created on save
         with open(self.file_path, encoding="utf-8") as f:
             data = json.load(f)
-        self.tools = [Tool.from_dict(entry) for entry in data.get("tools", [])]
+        if data.get("version", 1) < VERSION:
+            self.migrate(data)
+            return
+        self.cutters = [Cutter.from_dict(entry) for entry in data.get("cutters", [])]
+        self.materials = [Material(entry["name"], entry.get("comment", "")) for entry in data.get("materials", [])]
+        self.cutting_data = [CuttingData.from_dict(entry) for entry in data.get("cutting_data", [])]
+        self.tools = [LibraryTool.from_dict(entry) for entry in data.get("tools", [])]
+        self.sort()
+
+    def migrate(self, data):
+        # the file before the material database: every tool had its own geometry and cutting data. Each one gets
+        # a cutter, its cutting data go to the material MIGRATED_MATERIAL. The old file is kept beside it
+        backup = self.file_path.removesuffix(".json") + ".v1.json"
+        if not os.path.exists(backup):
+            shutil.copyfile(self.file_path, backup)
+        old_tools = [Tool.from_dict(entry) for entry in data.get("tools", [])]
+        if old_tools:
+            self.materials.append(Material(MIGRATED_MATERIAL, "Cutting data of the tools before the material "
+                                                              "database, rename it to the material they were for."))
+        for old in old_tools:
+            cutter = self.add_cutter(old.name)
+            for key in Cutter.fields:
+                cutter.values[key] = old.values[key]
+            entry = self.set_cutting_data(cutter.id, MIGRATED_MATERIAL)
+            for key in CuttingData.fields:
+                entry.values[key] = old.values[key]
+            tool = LibraryTool(old.number, cutter.id)
+            tool.length = old.values["length"]
+            self.tools.append(tool)
         self.sort()
 
     def save(self):
         os.makedirs(os.path.dirname(self.file_path), exist_ok=True)
-        data = {"tools": [tool.to_dict() for tool in self.tools]}
+        data = {"version": VERSION,
+                "cutters": [cutter.to_dict() for cutter in self.cutters],
+                "materials": [material.to_dict() for material in self.materials],
+                "cutting_data": [entry.to_dict() for entry in self.cutting_data],
+                "tools": [tool.to_dict() for tool in self.tools]}
         with open(self.file_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+            json.dump(data, f, indent=2, ensure_ascii=False)
+
+    ############################### Tools (numbers)
 
     def sort(self):
         self.tools.sort(key=lambda tool: tool.number)
@@ -43,20 +167,25 @@ class ToolLibrary:
                 return tool
         return None
 
+    def label(self, tool):
+        # "T1: <cutter>", only "T1" without a cutter
+        cutter = self.cutter(tool.cutter)
+        return f"T{tool.number}: {cutter.label()}" if cutter is not None else f"T{tool.number}"
+
     def next_free_number(self):
         number = 1
         while self.get(number) is not None:
             number += 1
         return number
 
-    def add_tool(self):
-        tool = Tool(self.next_free_number())
+    def add_tool(self, cutter_id = None):
+        tool = LibraryTool(self.next_free_number(), cutter_id)
         self.tools.append(tool)
         self.sort()
         return tool
 
     def duplicate_tool(self, tool):
-        new_tool = copy.deepcopy(tool)
+        new_tool = LibraryTool.from_dict(tool.to_dict())
         new_tool.number = self.next_free_number()
         self.tools.append(new_tool)
         self.sort()
@@ -73,16 +202,180 @@ class ToolLibrary:
         tool.number = number
         self.sort()
 
-    def export_gcode(self, file_path):
-        # file to run on the machine, the Tool macro stores every tool in the tool table there
-        lines = ["# Tool library export from SimpleCAM, run it on the machine to load the tools",
-                 "# Tools on the machine that are not in this file stay unchanged"]
+    ############################### Cutters
+
+    def cutter(self, cutter_id):
+        for cutter in self.cutters:
+            if cutter.id == cutter_id:
+                return cutter
+        return None
+
+    def add_cutter(self, name = ""):
+        cutter = Cutter(max((cutter.id for cutter in self.cutters), default=0) + 1, name)
+        self.cutters.append(cutter)
+        return cutter
+
+    def duplicate_cutter(self, cutter):
+        # with its cutting data
+        new_cutter = self.add_cutter(cutter.name + " (copy)" if cutter.name else "")
+        new_cutter.comment = cutter.comment
+        new_cutter.values = dict(cutter.values)
+        for entry in self.data_of_cutter(cutter.id):
+            copy = self.set_cutting_data(new_cutter.id, entry.material)
+            copy.values, copy.comment = dict(entry.values), entry.comment
+        return new_cutter
+
+    def delete_cutter(self, cutter):
+        # with its cutting data, the tools that used it have no cutter then
+        self.cutters.remove(cutter)
+        self.cutting_data = [entry for entry in self.cutting_data if entry.cutter != cutter.id]
         for tool in self.tools:
+            if tool.cutter == cutter.id:
+                tool.cutter = None
+
+    def tools_of_cutter(self, cutter_id):
+        return [tool for tool in self.tools if tool.cutter == cutter_id]
+
+    ############################### Materials
+
+    def material(self, name):
+        for material in self.materials:
+            if material.name == name:
+                return material
+        return None
+
+    def add_material(self, name):
+        material = Material(self.unique_name(name))
+        self.materials.append(material)
+        return material
+
+    def unique_name(self, name, own = None):
+        # name, or with a number after it if another material has it
+        name = " ".join(name.split()) or "Material"
+        candidate, index = name, 2
+        while any(m.name == candidate and m is not own for m in self.materials):
+            candidate, index = f"{name} {index}", index + 1
+        return candidate
+
+    def rename_material(self, material, name):
+        # the cutting data move with it. Programs that use the old name have to choose it again
+        new_name = self.unique_name(name, material)
+        for entry in self.cutting_data:
+            if entry.material == material.name:
+                entry.material = new_name
+        material.name = new_name
+
+    def duplicate_material(self, material):
+        new_material = self.add_material(material.name + " (copy)")
+        new_material.comment = material.comment
+        for entry in self.data_of_material(material.name):
+            copy = self.set_cutting_data(entry.cutter, new_material.name)
+            copy.values, copy.comment = dict(entry.values), entry.comment
+        return new_material
+
+    def delete_material(self, material):
+        self.materials.remove(material)
+        self.cutting_data = [entry for entry in self.cutting_data if entry.material != material.name]
+
+    ############################### Cutting data
+
+    def cutting(self, cutter_id, material):
+        for entry in self.cutting_data:
+            if entry.cutter == cutter_id and entry.material == material:
+                return entry
+        return None
+
+    def set_cutting_data(self, cutter_id, material):
+        # the entry of the combination, a new one with the default values if there is none
+        entry = self.cutting(cutter_id, material)
+        if entry is None:
+            entry = CuttingData(cutter_id, material)
+            self.cutting_data.append(entry)
+        return entry
+
+    def delete_cutting_data(self, entry):
+        self.cutting_data.remove(entry)
+
+    def data_of_cutter(self, cutter_id):
+        # in the order of the materials
+        order = {material.name: index for index, material in enumerate(self.materials)}
+        return sorted((entry for entry in self.cutting_data if entry.cutter == cutter_id),
+                      key=lambda entry: order.get(entry.material, len(order)))
+
+    def data_of_material(self, name):
+        # in the order of the cutters
+        order = {cutter.id: index for index, cutter in enumerate(self.cutters)}
+        return sorted((entry for entry in self.cutting_data if entry.material == name),
+                      key=lambda entry: order.get(entry.cutter, len(order)))
+
+    @staticmethod
+    def calculated(cutter, entry):
+        # (rpm, feed, finishing feed, plunge feed) of a cutter with cutting data, like the Tool macro
+        return speed_and_feed({**cutter.values, **entry.values})
+
+    ############################### Tools as the machine gets them
+
+    def geometry(self, number):
+        # Tool with the cutter and length of tool "number" and default cutting data, None without both.
+        # Enough for what doesn't depend on the material: the radius in the views, the drawing of the tools page
+        tool = self.get(number)
+        cutter = self.cutter(tool.cutter) if tool is not None else None
+        if cutter is None:
+            return None
+        result = Tool(tool.number, cutter.label())
+        result.values.update(cutter.values)
+        result.values["length"] = tool.length
+        return result
+
+    def resolve(self, number, material):
+        # the complete Tool of tool "number" for a material, None if anything is missing (problem() says what)
+        result = self.geometry(number)
+        if result is None or not material:
+            return None
+        entry = self.cutting(self.get(number).cutter, material)
+        if entry is None:
+            return None
+        result.values.update(entry.values)
+        result.material = material
+        return result
+
+    def problem(self, number, material):
+        # why resolve() has no Tool, None if it has one
+        tool = self.get(number)
+        if tool is None:
+            return f"T{number} is not in the tool library, M6 stops if the machine doesn't have it."
+        cutter = self.cutter(tool.cutter)
+        if cutter is None:
+            return f"T{number} has no cutter, choose one on the tools page (Prepare)."
+        if not material:
+            return ("The program has no material, choose it on the Stock entry. The cutting data of the tools depend "
+                    "on it, without it the machine uses the tool data it has stored.")
+        if self.material(material) is None:
+            return f"The material \"{material}\" of the program is not in the tool database."
+        if self.cutting(cutter.id, material) is None:
+            return (f"{cutter.label()} (T{number}) has no cutting data for {material}. "
+                    f"Add them on the Cutters or Materials page (Prepare).")
+        return None
+
+    ############################### Exchange with the machine
+
+    def export_gcode(self, file_path, material):
+        # file to run on the machine, the Tool macro stores every tool in the tool table there.
+        # Returns the tools that couldn't be written (no cutter or no cutting data for the material)
+        lines = [f"# Tool library export from SimpleCAM for {material}, run it on the machine to load the tools",
+                 "# Tools on the machine that are not in this file stay unchanged"]
+        skipped = []
+        for library_tool in self.tools:
+            tool = self.resolve(library_tool.number, material)
+            if tool is None:
+                skipped.append(library_tool)
+                continue
             lines.append(f"# T{tool.number}: {tool.name}")
             lines.append(tool.create_gcode())
         lines.append("List_Tools")
         with open(file_path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
+        return skipped
 
     @staticmethod
     def read_tools_file(file_path):
@@ -112,12 +405,25 @@ class ToolLibrary:
             raise ValueError("the file has no tool definitions (Tool TOOL_NUMBER=... lines)")
         return tools
 
-    def set_tool(self, new_tool):
-        # adds the tool or replaces the tool with the same number, used by imports
-        old = self.get(new_tool.number)
-        if old is not None:
-            if not new_tool.name:
-                new_tool.name = old.name # the machine doesn't store names, keep the one from the CAM
-            self.tools.remove(old)
-        self.tools.append(new_tool)
+    def import_tool(self, tool, material):
+        # a tool from the machine: its number gets a cutter with the same geometry (a new one if there is none), its
+        # length and, for the material, its cutting data. A new cutter gets the name of the export comment
+        cutter = next((c for c in self.cutters if all(abs(c.values[key] - tool.values[key]) < 1e-9
+                                                      for key in Cutter.fields)), None)
+        if cutter is None:
+            cutter = self.add_cutter(tool.name)
+            for key in Cutter.fields:
+                cutter.values[key] = tool.values[key]
+        if self.material(material) is None:
+            self.materials.append(Material(material))
+        entry = self.set_cutting_data(cutter.id, material)
+        for key in CuttingData.fields:
+            entry.values[key] = tool.values[key]
+        library_tool = self.get(tool.number)
+        if library_tool is None:
+            library_tool = LibraryTool(tool.number, cutter.id)
+            self.tools.append(library_tool)
+        library_tool.cutter = cutter.id
+        library_tool.length = tool.values["length"]
         self.sort()
+        return library_tool

@@ -2,7 +2,7 @@ from PySide6.QtGui import QBrush, QColor, QPen, Qt
 
 from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
-from Backend.stock import COMMENT_PREFIX, Stock
+from Backend.stock import COMMENT_PREFIX, MATERIAL_PREFIX, Stock
 
 
 class CycleStock(Cycle):
@@ -15,7 +15,9 @@ class CycleStock(Cycle):
     color = (150, 160, 175) # gray, like the 3D view
     pinned = True
     bool_params = ["AUTO"]
+    material_params = ["MATERIAL"]
     _default_params = {
+        "MATERIAL": ["Material", ""],
         "AUTO": ["Size from Cycles", 1],
         "X_MIN": ["X Start", 0.0],
         "Y_MIN": ["Y Start", 0.0],
@@ -27,6 +29,9 @@ class CycleStock(Cycle):
     description = ('The raw material shown in the 3D view, always the first entry of the program. **It doesn\'t move the '
                    'machine.** Add the machining with "Add Cycle". A defined stock is kept in the file by "Save Program".')
     _hints = {
+        "MATERIAL": "Material: what the program cuts, one of the materials of the tool database (Prepare). **Every tool "
+                    "change writes the cutting data of its tool in this material** into the program, so the program "
+                    "doesn't depend on the tool data stored on the machine. Saved as a comment line.",
         "AUTO": "Size from Cycles: the block around all cycles with a margin of 5 mm, cycles after a Rotate Axes don't count. "
                 "**Typing a value below switches it off** and defines the stock.",
         "X_MIN": "X Start: X position of the corner of the stock, in workpiece coordinates.",
@@ -85,8 +90,18 @@ class CycleStock(Cycle):
 
     def update_parameter(self, key, value):
         super().update_parameter(key, value)
-        if key != "AUTO":
+        if key not in ("AUTO", "MATERIAL"):
             self.params["AUTO"][1] = 0 # a typed value means a defined stock
+
+    def material(self):
+        return str(self.params["MATERIAL"][1])
+
+    def material_comment(self):
+        # line of the program file, None without a material
+        return MATERIAL_PREFIX + self.material() if self.material() else None
+
+    def read_material(self, line):
+        self.params["MATERIAL"][1] = line.removeprefix(MATERIAL_PREFIX).strip()
 
     def stock(self):
         # the defined Stock, None while the size comes from the cycles

@@ -18,7 +18,7 @@ from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 from Frontend.CustomElements.hintBar import HintBar
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget, \
-    ParameterToolWidget, ParameterCheckboxWidget, ParameterTextWidget
+    ParameterToolWidget, ParameterCheckboxWidget, ParameterTextWidget, ParameterMaterialWidget
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
 from Frontend.CustomElements.view3D import View3D
@@ -616,6 +616,11 @@ class MainPage(QWidget):
                 widget.input.currentIndexChanged.connect(
                     lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
                 )
+            elif key in cycle.material_params:
+                widget = ParameterMaterialWidget(para[key][0], self.library, str(para[key][1]))
+                widget.input.currentIndexChanged.connect(
+                    lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
+                )
             elif key in cycle.text_params:
                 widget = ParameterTextWidget(para[key][0], para[key][1])
                 widget.input.textChanged.connect(
@@ -692,7 +697,7 @@ class MainPage(QWidget):
         # parameters changed from the view: the inputs show them without each one being an undo step
         cycle = self.handler.active_cycle
         for key, widget in self.parameter_widgets.items():
-            if key in cycle.bool_params or key in cycle.tool_params:
+            if key in cycle.bool_params or key in cycle.tool_params or key in cycle.material_params:
                 continue
             value = str(cycle.params[key][1])
             widget.input.blockSignals(True)
@@ -722,6 +727,8 @@ class MainPage(QWidget):
         if changed_key in cycle.bool_params:
             self.handler.active_program.sync_stock(self.library)
         for key, widget in self.parameter_widgets.items():
+            if key in cycle.material_params:
+                continue # a dropdown, only changed by itself
             widget.input.blockSignals(True)
             if key in cycle.bool_params:
                 widget.input.setChecked(bool(cycle.params[key][1]))

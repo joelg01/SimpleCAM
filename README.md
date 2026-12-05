@@ -34,9 +34,11 @@ python -m venv .venv
    The **3D** tab shows a solid view of the part (left mouse rotates, Ctrl + left or middle mouse moves, the wheel zooms on the cursor, **Grid** shows the grid and axes). It shows the finished shapes, not the toolpaths. The views use the radius of the active tool from the tool library, 2.5 mm before the first tool change. The raw material is the **Stock** entry at the top of the cycle list: by default its size comes from the cycles with a 5 mm margin, typing a value defines its real size, and **Save Program** keeps a defined stock in the file as a `# Stock ...` comment.
 3. Drag a cycle in the list or right-click it to move, duplicate, shift, rotate, copy, cut, paste or delete it (tool changes and custom G-code have no position, so they can't be shifted or rotated). Copied cycles are program lines on the clipboard, so they can be pasted into another program. **Modify Program** shifts or rotates all cycles at once and has Undo and Redo. Hotkeys act on the selected cycle: Ctrl+Up / Ctrl+Down move, Ctrl+D duplicates, Ctrl+T shifts, Ctrl+R rotates, Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste, Del deletes. Ctrl+Z and Ctrl+Y undo and redo, Ctrl+Shift+T and Ctrl+Shift+R shift or rotate all cycles, Ctrl+Shift+A adds a cycle, Ctrl+Shift+O opens "Add Other", and Ctrl+S, Ctrl+O and Ctrl+N save, load and create a program.
 4. **Save Program** writes the `.gcode` file (programs live in `Gcodes/`), the top bar turns green for a moment to confirm it. Upload it in Mainsail and start it like a print. A `*` after the program name marks unsaved changes, loading another program or closing the window asks to save them. **Load Program** offers the programs used last.
-5. **Prepare** opens the preparation pages, the buttons at the top choose one. **Tools** is the tool library. Tools are stored in `Tools/tools.json`, separate from the programs, so every program uses the same tools. Changes are saved right away. Clicking a value or its name explains it and marks it in the tool drawing. **Modify Tool** (or a right-click) changes the number (swaps with an existing tool), duplicates or deletes a tool.
-   - **Export to Machine** writes a `.gcode` file with one `Tool ...` line per tool. Run it on the machine to load the tools into its tool table. Tools on the machine that aren't in the file stay unchanged.
-   - **Import from Machine** reads the machine's `~/printer_data/config/CNC_Mill/variables.cfg` (download it in Mainsail's config editor) or an exported tools `.gcode`. Tools with the same number are replaced, their names in the CAM are kept.
+5. **Prepare** opens the preparation pages, the buttons at the top choose one. The tool database is stored in `Tools/tools.json`, separate from the programs, so every program uses the same tools. Changes are saved right away. Clicking a value or its name explains it.
+   - **Cutters** are the cutter types you own: diameter, cutter length, tooth count and a comment. Each cutter has a row of **cutting data** per material: cutting speed, feed per tooth, finishing feed per tooth, plunge feed per tooth (helix, ramp, drilling), cutting cross-section, step Z and a comment. The table shows the RPM and feeds the machine calculates from them. Values are edited in their cell, a right-click on a row deletes it.
+   - **Materials** lists the same cutting data per material, one row per cutter.
+   - **Tools** are the T numbers of the machine: a cutter and the length of the tool in its holder. A tool is named after its cutter, a double-click on it opens the cutter. **Modify Tool** (or a right-click) changes the number (swaps with an existing tool), duplicates or deletes a tool. **Export to Machine** writes a `.gcode` file with one `Tool ...` line per tool with the cutting data of a chosen material, **Import from Machine** reads the machine's `~/printer_data/config/CNC_Mill/variables.cfg` (download it in Mainsail's config editor) or an exported tools `.gcode` into a chosen material.
+   - The **Stock** entry of a program chooses its material. On save, every tool change writes the tool with its cutting data for that material (a `Tool` line before `M6 T<n>`), so the program doesn't rely on the tool table of the machine. A tool without cutting data for the material is marked red, and its tool change is saved as a plain `M6`.
 6. **Prepare** > **DXF Import** turns a drawing into a path for Mill Profile. **Load DXF** reads an ASCII DXF (lines, arcs, circles, polylines, ellipses, splines and blocks, converted to mm; ellipses and splines become arcs within 0.005 mm). Click an element to select its whole contour, Ctrl + click adds or removes a single element. **Set Zero** (or the inputs) chooses the point that becomes X0 Y0, *Pick Corner or Center* in its menu marks the corners and center points to click one, **Reverse Path** changes the direction and so the material side, **Next Start Point** moves the start of a closed path. **Copy G-Code** copies the path, paste it into *Path* of a Mill Profile cycle.
 
 | Cycle | Macro | What it mills |
@@ -54,7 +56,7 @@ python -m venv .venv
 | Circle Pattern | `Pattern_Circle` | Repeats a cycle around a center, over the full circle or a segment |
 | Mirror Pattern | `Pattern_Mirror` | Runs a cycle and a copy mirrored across a line |
 | Mill Profile | `Mill_Profile` | Mills along a path of `G1`/`G2`/`G3` lines, the CAM calculates its toolpath. A closed path is entered on a ramp and can be milled inside (up to the whole pocket) or outside |
-| Tool Change | `M6` | Selects a tool of the tools page (`M6 T<n>`), the following cycles use its data. Only switches the tool data and length offset, the machine doesn't stop for a manual change |
+| Tool Change | `M6` | Selects a tool of the tools page (`M6 T<n>`, saved after a `Tool` line with its cutting data for the program's material), the following cycles use its data. Only switches the tool data and length offset, the machine doesn't stop for a manual change |
 | Rotate Axes | `Rotate_Axes` | Turns the rotary axes, the cycles after it are milled on the turned part (see Rotary axes below) |
 | Reset Rotation | `Reset_Rotation` | Turns all rotary axes back to 0 and restores the original zero |
 | Custom Gcode | (any) | One line of free G-code, e.g. `G4 P1000` |
@@ -67,7 +69,7 @@ Coordinates: `Z` is the floor of the cut and `STOCK_Z` is the material above it.
 
 Don't overwrite `CNC_Mill/variables.cfg` on the printer with the repo version: on the machine it also holds the tool table and the saved coordinate systems.
 
-Before running a program, the machine needs a tool and a workpiece zero, because programs don't set them yet:
+Programs define their tools (see above), but not the workpiece zero. By hand, a tool and a zero are set like this:
 
 ```
 Tool TOOL_NUMBER=1 DIAMETER=6 CUTTER_LENGTH=21 CUTTING_SPEED=450 FEED_PER_TOOTH=0.05 TOOTH_COUNT=3 CUTTING_CROSSSECTION=3 STEP_Z=5.5 LENGTH=0
@@ -75,7 +77,7 @@ M6 T1
 Set_Workpiece_Coordinates X=0 Y=0 Z=0
 ```
 
-`Tool` stores a tool in the tool table (it doesn't select it), `Edit_Tool TOOL_NUMBER=n LENGTH=...` changes single values of an existing tool and keeps the rest, `M6 T<n>` selects it and applies its length offset, and `List_Tools` prints the table. `Save_Current_Coord_Sys DAT=n` and `Load_Saved_Coord_Sys DAT=n` save and restore a workpiece zero.
+`Tool` stores a tool in the tool table (it doesn't select it). Its optional `FEED_PER_TOOTH_FINISH` (default 0.02) and `FEED_PER_TOOTH_PLUNGE` (default a quarter of `FEED_PER_TOOTH`) give the finishing feed and the feed for plunging: the helix of the pockets, the ramp of Mill Profile, drilling and the plunge of Mill Slot. Tools stored before these values existed plunge as before. `Edit_Tool TOOL_NUMBER=n LENGTH=...` changes single values of an existing tool and keeps the rest, `M6 T<n>` selects it and applies its length offset, and `List_Tools` prints the table. `Save_Current_Coord_Sys DAT=n` and `Load_Saved_Coord_Sys DAT=n` save and restore a workpiece zero.
 
 ### Rotary axes
 
@@ -95,16 +97,16 @@ Backend/
   stock.py           raw material
   solid.py           carves the stock with the cuts (Manifold) for the 3D view, outlines of turned cycles for the 2D views
   rotaryFrame.py     where a cycle lies on the part with the rotary axes turned
-  tool.py            one tool: data of the Tool macro, G-code and JSON conversion
+  tool.py            one resolved tool: data of the Tool macro, RPM and feeds, G-code
   profilePath.py     path of lines and arcs, its offset
   closedProfile.py   toolpath of Mill Profile along a closed path
   dxfDrawing.py      reads DXF files, joins elements to a path
   arcFit.py          splines and ellipses as arcs
-  toolLibrary.py     tool library (Tools/tools.json), export/import
+  toolLibrary.py     tool database (Tools/tools.json): cutters, materials, cutting data, tools; export/import
 Frontend/            pages and widgets (PySide6)
 Macros/              Klipper config and cycle macros
 Gcodes/              saved programs
-Tools/               tool library
+Tools/               tool database
 ```
 
 ### Adding a cycle

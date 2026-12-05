@@ -41,8 +41,8 @@ GUIDES = [
 SimpleCAM puts a milling program together from cycles: a pocket, a slot, a hole, ... Each cycle is one line of the saved program, a call of a Klipper macro with its parameters. **The machine calculates the passes and the tool path** when the program runs, the app shows the result.
 
 ## The usual way
-- **Prepare > Tools**: enter your tools once and export them to the machine.
-- **Create new Program** or **Load Program**.
+- **Prepare > Cutters** and **Materials**: enter your cutters and their cutting data per material once, **Prepare > Tools** puts the cutters into numbered tools.
+- **Create new Program** or **Load Program**, choose the **Material** on the Stock entry.
 - **Add Other > Tool Change** selects the tool for the cycles after it.
 - **Add Cycle** adds the machining, its parameters are in the middle column.
 - Check the views and the red marks of errors, then **Save Program**.
@@ -96,14 +96,22 @@ The **3D** tab shows the part after the selected cycle (or all cycles), with the
 """),
     ("Keyboard Shortcuts", "SHORTCUTS"),
     ("Tools", """
-**Prepare > Tools** is the tool library. It is stored apart from the programs, so every program uses the same tools. Changes are saved right away.
+The tool database is stored apart from the programs, so every program uses the same tools. Changes are saved right away. It has three pages under **Prepare**:
 
-- **New Tool** adds a tool, **Modify Tool** (or a right-click) changes its number, duplicates or deletes it.
-- Click into a value or its name for an explanation. The top bar shows the speed and feed the machine calculates.
-- **Export to Machine** writes a .gcode file with one Tool line per tool. **Run it on the machine** to load the tools into its tool table.
-- **Import from Machine** reads the machine's CNC_Mill/variables.cfg or an exported tools file.
+- **Cutters**: the catalog of cutter types with their geometry (diameter, cutter length, flutes) and a comment. The table on the right holds **the cutting data of the cutter in each material**: cutting speed, feed per tooth, finishing and plunge feed per tooth, cutting cross-section, Step Z and a comment. RPM and feeds are calculated like the machine does.
+- **Materials**: the materials with a comment, and the same cutting data seen from the material: one row per cutter.
+- **Tools**: the numbered tools of the machine. Each one is **a cutter of the catalog and its length** in the holder. The same cutter can be in several tools. A tool is named after its cutter, **a double-click on it opens the cutter** to change its geometry or cutting data.
 
-In a program, **Tool Change** (M6 T<n>) selects a tool and its length offset for the cycles after it. The machine doesn't stop for a manual change. The views use the radius of the selected tool, before the first tool change a radius of 2.5 mm.
+**Add Cutting Data** adds a row for a material (or cutter) that has none yet, **double-click or type** into a cell to change it, a **right-click** on a row deletes it. **Modify** (or a right-click in the list) duplicates or deletes an entry, a duplicate keeps its cutting data.
+
+## In a program
+- Choose the **Material** on the Stock entry.
+- **Tool Change** (M6 T<n>) selects a tool for the cycles after it. **The saved program writes the tool with its cutting data in that material before M6**, so the machine doesn't need the tool stored. A tool change is red if the database can't give the data: no material, no cutter or no cutting data for the combination.
+- The machine doesn't stop for a manual change. The views use the radius of the tool's cutter, before the first tool change a radius of 2.5 mm.
+
+## Machine
+- **Export to Machine** (Tools page) writes a .gcode file with one Tool line per tool in a material you choose. Run it on the machine to use the tools by hand.
+- **Import from Machine** reads the machine's CNC_Mill/variables.cfg or an exported tools file. Each tool gets a cutter with the same geometry (a new one if there is none) and its cutting data for the material you name.
 """),
     ("DXF Import", """
 **Prepare > DXF Import** turns a drawing into a path for a **Mill Profile** cycle.
@@ -127,7 +135,7 @@ The macros that run the programs are in the folder **Macros** of the app, a copy
 
 - Copy changed files to the printer and **restart Klipper**.
 - **Don't overwrite CNC_Mill/variables.cfg** on the printer: there it holds the tool table and the saved workpiece zeros.
-- Load the tools with the file of **Export to Machine**, or define one with the macro Tool.
+- Programs define their tools themselves. To use tools by hand, load them with the file of **Export to Machine** or define one with the macro Tool.
 - **Set the workpiece zero** before starting a program, e.g. with Set_Workpiece_Coordinates X=0 Y=0 Z=0. Save_Current_Coord_Sys DAT=n and Load_Saved_Coord_Sys DAT=n keep zeros.
 - A cycle with invalid parameters stops the program with an error **before that cycle moves**.
 - The rotary axes need the Klipper extra rotary_frame.py, see the README of the app.
