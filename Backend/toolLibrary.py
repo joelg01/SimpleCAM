@@ -22,6 +22,7 @@ class Cutter:
         self.comment = ""
         self.values = {key: field[3] for key, field in self.fields.items()}
         self.shank_diameter = None # None: the same as the diameter (and it follows it)
+        self.corner_radius = 0.0 # at the tip, CAM only
 
     def label(self):
         if self.name:
@@ -31,6 +32,42 @@ class Cutter:
     def shank(self):
         return self.values["diameter"] if self.shank_diameter is None else self.shank_diameter
 
+    # the geometry as the pages show it: key, label (the machine's values, then the ones only the CAM uses)
+    ROWS = [(key, field[1]) for key, field in fields.items()] + [("corner_radius", "Corner Radius"),
+                                                                  ("shank_diameter", "Shank Diameter")]
+
+    def value(self, key):
+        # a value of ROWS
+        if key == "corner_radius":
+            return self.corner_radius
+        if key == "shank_diameter":
+            return self.shank()
+        return self.values[key]
+
+    def set_geometry(self, key, value):
+        # a value of ROWS from an input; False if it is invalid: not taken (a tooth count that isn't a whole number
+        # of at least 1, a diameter of 0, ...), or taken but not usable as it is (a corner radius above the radius)
+        if key == "tooth_count":
+            if value < 1 or abs(value - round(value)) > 1e-9:
+                return False
+            self.values[key] = round(value)
+        elif value < 0 or (value == 0 and key in ("diameter", "shank_diameter")):
+            return False
+        elif key == "corner_radius":
+            self.corner_radius = float(value)
+        elif key == "shank_diameter":
+            self.set_shank(value)
+        else:
+            self.values[key] = self.fields[key][2](value)
+        return self.corner_valid() or key != "corner_radius"
+
+    def corner_valid(self):
+        return self.corner_radius <= self.values["diameter"] / 2 + 1e-9
+
+    def corner(self):
+        # the corner radius as it can be: at most the radius
+        return min(max(self.corner_radius, 0.0), self.values["diameter"] / 2)
+
     def set_shank(self, value):
         # the diameter's value means "the same as the diameter", so it keeps following it
         self.shank_diameter = None if abs(value - self.values["diameter"]) < 1e-9 else float(value)
@@ -39,6 +76,8 @@ class Cutter:
         data = {"id": self.id, "name": self.name, "comment": self.comment, **self.values}
         if self.shank_diameter is not None:
             data["shank_diameter"] = self.shank_diameter
+        if self.corner_radius:
+            data["corner_radius"] = self.corner_radius
         return data
 
     @classmethod
@@ -50,6 +89,7 @@ class Cutter:
                 cutter.values[key] = field[2](data[key])
         if data.get("shank_diameter") is not None:
             cutter.shank_diameter = float(data["shank_diameter"])
+        cutter.corner_radius = float(data.get("corner_radius", 0.0))
         return cutter
 
 
@@ -234,6 +274,7 @@ class ToolLibrary:
         new_cutter.comment = cutter.comment
         new_cutter.values = dict(cutter.values)
         new_cutter.shank_diameter = cutter.shank_diameter
+        new_cutter.corner_radius = cutter.corner_radius
         for entry in self.data_of_cutter(cutter.id):
             copy = self.set_cutting_data(new_cutter.id, entry.material)
             copy.values, copy.comment = dict(entry.values), entry.comment
@@ -340,6 +381,7 @@ class ToolLibrary:
         result.values.update(cutter.values)
         result.values["length"] = tool.length
         result.shank_diameter = cutter.shank()
+        result.corner_radius = cutter.corner()
         return result
 
     def resolve(self, number, material):

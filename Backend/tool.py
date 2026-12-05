@@ -38,6 +38,9 @@ class Tool:
         "cutting_area": "Cutting Cross-Section in mm²: maximum engaged area (depth * width), "
                         "the cycles use it to limit the stepover (area / depth) and the depth of full-width cuts like slots.",
         "step_z": "Step Z: maximum depth per pass in mm.",
+        "corner_radius": "Corner Radius in mm: rounding of the cutting edge at the tip. **0 for a flat end mill, "
+                         "half the diameter for a ball end mill.** It leaves a fillet of that radius between wall "
+                         "and floor. Only in the CAM, the machine doesn't use it.",
         "shank_diameter": "Shank Diameter in mm: the part of the cutter above the cutter length, clamped in the "
                           "collet. The same as the diameter unless you change it (smaller for a necked cutter, "
                           "larger for a small cutter on a 3 or 6 mm shank). Only for the drawing, the machine "
@@ -53,6 +56,7 @@ class Tool:
         self.name = name # only in the CAM, the machine doesn't store it
         self.material = "" # the material of the cutting data, for the comment in a program
         self.shank_diameter = None # of the cutter above the cutting part, only for the drawing (None: the diameter)
+        self.corner_radius = 0.0 # of the cutting edge at the tip, at most the radius (ball end mill); CAM only
         self.values = {key: field[3] for key, field in self.fields.items()}
 
     def set_value(self, key, value):

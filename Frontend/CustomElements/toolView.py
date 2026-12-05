@@ -106,6 +106,7 @@ class ToolView(QWidget):
         r = d / 2
         shank = self.tool.shank_diameter or d # above the cutting part
         rs = shank / 2
+        rc = min(max(self.tool.corner_radius, 0.0), r, cutter) # corner radius at the tip
         values = self.tool.values
         step = min(max(values["step_z"], 0), tip) # a pass, at most up to the flange
         engaged = None # (width, depth) of the cutting cross-section
@@ -131,11 +132,12 @@ class ToolView(QWidget):
             if tip - cutter > shank_top:
                 painter.drawRect(QRectF(-rs, shank_top, shank, tip - cutter - shank_top))
             cutter_rect = QRectF(-r, tip - cutter, d, cutter)
+            cutter_path = self.cutter_path(r, tip, cutter, rc)
             painter.setBrush(self.color_cutter)
-            painter.drawRect(cutter_rect)
+            painter.drawPath(cutter_path)
             # flutes as diagonal lines
             painter.save()
-            painter.setClipRect(cutter_rect, Qt.IntersectClip)
+            painter.setClipPath(cutter_path, Qt.IntersectClip)
             painter.setPen(self.pen("tooth_count") if self.key == "tooth_count" else QPen(QColor("#a07d00"), 0))
             pitch = max(d, 1.0)
             y = tip - cutter - d
@@ -167,7 +169,11 @@ class ToolView(QWidget):
                 painter.drawLine(QPointF(r, tip - cutter), QPointF(r, tip))
             elif self.key == "cutter_length":
                 painter.setPen(self.pen("cutter_length"))
-                painter.drawRect(cutter_rect)
+                painter.drawPath(cutter_path)
+            elif self.key == "corner_radius" and rc > 0:
+                painter.setPen(self.pen("corner_radius"))
+                painter.drawArc(QRectF(-r, tip - 2 * rc, 2 * rc, 2 * rc), 180 * 16, 90 * 16)
+                painter.drawArc(QRectF(r - 2 * rc, tip - 2 * rc, 2 * rc, 2 * rc), 270 * 16, 90 * 16)
             elif self.key == "shank_diameter":
                 painter.setPen(self.pen("shank_diameter"))
                 painter.drawLine(QPointF(-rs, self.holder_length - 2), QPointF(-rs, tip - cutter))
@@ -175,7 +181,10 @@ class ToolView(QWidget):
             elif self.key == "step_z" and step > 0:
                 painter.setPen(self.pen("step_z"))
                 painter.setBrush(HIGHLIGHT_STRONG)
+                painter.save()
+                painter.setClipPath(cutter_path, Qt.IntersectClip) # the pass follows the rounded tip
                 painter.drawRect(QRectF(-r, tip - step, d, step))
+                painter.restore()
             elif self.key == "cutting_area":
                 width, depth = engaged
                 painter.setPen(self.pen("cutting_area"))
@@ -234,6 +243,10 @@ class ToolView(QWidget):
             p = screen(-r, tip - engaged[1] / 2)
             text("cutting_area", QRectF(p.x() - 124, p.y() - 10, 118, 20), Qt.AlignRight | Qt.AlignVCenter,
                  f"{values['cutting_area']:g} mm²")
+        elif self.key == "corner_radius":
+            p = screen(-r, tip - rc)
+            text("corner_radius", QRectF(p.x() - 124, p.y() - 10, 118, 20), Qt.AlignRight | Qt.AlignVCenter,
+                 f"R{self.tool.corner_radius:g}")
         elif self.key == "shank_diameter":
             y = (self.holder_length + max(tip - cutter, self.holder_length)) / 2 # the visible part of the shank
             p = screen(-rs, y)
@@ -261,6 +274,20 @@ class ToolView(QWidget):
             self.arrow(painter, QPointF(right + 4, y + 3), QPointF(right + 8, y), shaft = False)
             text("cutting_speed", QRectF(left - 130, y - 10, 120, 20), Qt.AlignRight | Qt.AlignVCenter,
                  f"{values['cutting_speed']:g} m/min")
+
+    @staticmethod
+    def cutter_path(r, tip, cutter, rc):
+        # outline of the cutting part, the corners at the tip rounded with rc
+        path = QPainterPath(QPointF(-r, tip - cutter))
+        path.lineTo(r, tip - cutter)
+        path.lineTo(r, tip - rc)
+        if rc > 0:
+            path.arcTo(QRectF(r - 2 * rc, tip - 2 * rc, 2 * rc, 2 * rc), 0, -90)
+        path.lineTo(-r + rc, tip)
+        if rc > 0:
+            path.arcTo(QRectF(-r, tip - 2 * rc, 2 * rc, 2 * rc), 270, -90)
+        path.closeSubpath()
+        return path
 
     def arrow(self, painter, start, end, shaft = True):
         # in pixels, the head at end

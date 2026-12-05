@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QL
 
 from Backend.expression import evaluate
 from Backend.tool import Tool
-from Backend.toolLibrary import ToolLibrary
+from Backend.toolLibrary import Cutter, ToolLibrary
 from Frontend.CustomElements.hintBar import HintBar
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.toolView import ToolView
@@ -133,6 +133,7 @@ class ToolsPage(QWidget):
         "cutter": "Cutter: the cutter type of the catalog (Prepare > Cutters) clamped in this holder. Its geometry "
                   "and its cutting data in the material of a program are written with every tool change.",
         "length": Tool.hints["length"],
+        **{key: Tool.hints[key] for key, _ in Cutter.ROWS}, # the geometry of the cutter, see show_parameter_hint
     }
 
     def load_all(self, tool = None):
@@ -168,16 +169,24 @@ class ToolsPage(QWidget):
     def update_params_list(self):
         tool = self.active_tool
         self.param_list.clear()
+        self.param_widgets = {} # key: input row
         self.param_label.setText(f"Tool {tool.number}")
         self.add_cutter_row(tool)
+        cutter = self.library.cutter(tool.cutter)
+        if cutter is not None:
+            # the geometry of its cutter, changed here it changes the cutter (and so every tool with it)
+            for key, label in Cutter.ROWS:
+                self.add_param_row(key, label, cutter.value(key))
+            self.param_widgets["corner_radius"].set_error(not cutter.corner_valid())
         self.add_param_row("length", Tool.fields["length"][1], tool.length)
         self.show_tool_summary()
 
     def add_param_row(self, key, label, value):
         item = QListWidgetItem(self.param_list)
-        widget = ParameterItemWidget(label, float(value))
+        widget = ParameterItemWidget(label, value if key == "tooth_count" else float(value))
         item.setSizeHint(widget.sizeHint())  # make sure the row fits
         self.param_list.setItemWidget(item, widget)
+        self.param_widgets[key] = widget
         widget.input.textChanged.connect(lambda value, k=key: self.parameter_changed(k, value))
         widget.input.focused.connect(lambda k=key: self.show_parameter_hint(k))
         widget.label.clicked.connect(lambda k=key: self.parameter_label_clicked(k))
@@ -205,6 +214,14 @@ class ToolsPage(QWidget):
         widget.input.focused.connect(lambda: self.show_parameter_hint("cutter"))
         widget.label.clicked.connect(lambda: self.parameter_label_clicked("cutter"))
 
+    def show_value(self, key, value):
+        # a value that changed with another one, without taking it as an input
+        widget = self.param_widgets.get(key)
+        if widget is not None:
+            widget.input.blockSignals(True)
+            widget.input.setText(f"{value:g}")
+            widget.input.blockSignals(False)
+
     def parameter_label_clicked(self, key):
         # the hint without editing the value, like on the main page. An input of the list loses the focus,
         # so a click into it shows its own hint again
@@ -219,14 +236,23 @@ class ToolsPage(QWidget):
             if value is None:
                 return
             tool.cutter = value
+            self.update_params_list() # the geometry of the new cutter
         else:
             value = evaluate(value) # also a calculation like 6/2
             if value is None:
                 return # incomplete input like "" or "-" or "6/", keep the last value
-            tool.length = float(value)
+            if key == "length":
+                tool.length = float(value)
+            else:
+                cutter = self.library.cutter(tool.cutter)
+                self.param_widgets[key].set_error(not cutter.set_geometry(key, value))
+                self.param_widgets["corner_radius"].set_error(not cutter.corner_valid())
+                if key == "diameter" and cutter.shank_diameter is None:
+                    self.show_value("shank_diameter", cutter.shank()) # it follows the diameter
         self.tool_view.set_tool(self.library.geometry(tool.number))
         self.library.save()
-        self.tools_list.item(self.library.tools.index(tool)).setText(self.library.label(tool))
+        for row, other in enumerate(self.library.tools): # a cutter without a name is labeled by its diameter
+            self.tools_list.item(row).setText(self.library.label(other))
         if self.hint_key is not None:
             self.show_parameter_hint(self.hint_key)
         else:
@@ -240,6 +266,11 @@ class ToolsPage(QWidget):
     def show_parameter_hint(self, key):
         # the name in front of the first ":" bold, like the parameter hints of the cycles
         hint = re.sub(r"^([^:.]{1,30}):", r"**\1:**", self.HINTS[key])
+        cutter = self.library.cutter(self.active_tool.cutter) if self.active_tool is not None else None
+        if key in dict(Cutter.ROWS) and cutter is not None:
+            users = [f"T{t.number}" for t in self.library.tools_of_cutter(cutter.id)]
+            hint += (f"\nA value of the cutter **{cutter.label()}**: a change here changes the cutter, "
+                     f"so every tool with it ({', '.join(users)}).")
         self.hint_label.setText(hint)
         self.hint_key = key
         self.tool_view.set_key(key) # the value orange in the drawing

@@ -354,6 +354,7 @@ class CuttersPage(DatabasePage):
         "name": "Name: e.g. \"4 mm 3-flute carbide, aluminium\". The tools on the tools page choose a cutter by it.",
         "comment": "Comment: anything about this cutter, e.g. coating, supplier, where it is stored.",
         **{key: Tool.hints[key] for key in Cutter.fields},
+        "corner_radius": Tool.hints["corner_radius"],
         "shank_diameter": Tool.hints["shank_diameter"],
     }
 
@@ -365,21 +366,20 @@ class CuttersPage(DatabasePage):
 
     def params(self, cutter):
         return ([("name", "Name", cutter.name, "text")]
-                + [(key, field[1], cutter.values[key], "integer" if field[2] is int else "number")
-                   for key, field in Cutter.fields.items()]
-                + [("shank_diameter", "Shank Diameter", cutter.shank(), "number"),
-                   ("comment", "Comment", cutter.comment, "comment")])
+                + [(key, label, cutter.value(key), "integer" if key == "tooth_count" else "number")
+                   for key, label in Cutter.ROWS]
+                + [("comment", "Comment", cutter.comment, "comment")])
 
     def hint(self, key):
         return self.hints[key]
 
     def set_param(self, cutter, key, value):
-        if key in Cutter.fields:
-            cutter.values[key] = Cutter.fields[key][2](value)
+        if key in dict(Cutter.ROWS):
+            self.param_widgets[key].set_error(not cutter.set_geometry(key, value))
             if key == "diameter" and cutter.shank_diameter is None:
                 self.show_value("shank_diameter", cutter.shank()) # it follows the diameter
-        elif key == "shank_diameter":
-            cutter.set_shank(value)
+            # red while larger than the radius (a ball end mill has half the diameter)
+            self.param_widgets["corner_radius"].set_error(not cutter.corner_valid())
         else:
             setattr(cutter, key, value)
 
