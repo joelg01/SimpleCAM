@@ -41,6 +41,7 @@ python -m venv .venv
 
 | Cycle | Macro | What it mills |
 |---|---|---|
+| Face Surface | `Mill_Face` | Faces a rectangular surface flat in a clockwise spiral from the edges to the middle (always climb milling, no lifting within a layer), as few layers as the tool allows |
 | Mill Line | `Mill_Line` | Faces material along a line, with the stock on the left side of the start → end direction |
 | Open Rect Pocket | `Mill_Open_Rect_Pocket` | A pocket open on one side, with corner radius |
 | Rect Pocket | `Mill_Rect_Pocket` | A closed rectangular pocket with corner radius and a helix entry |
