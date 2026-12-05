@@ -1,9 +1,12 @@
 import math
 
+import numpy as np
 from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtCore import Qt, Signal, QPoint, QPointF
-from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem, QGraphicsRectItem, QGraphicsView
+from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem, QGraphicsPolygonItem, \
+    QGraphicsRectItem, QGraphicsView
 
+from Backend.rotaryFrame import IDENTITY
 from Backend.solid import silhouette
 
 
@@ -15,6 +18,36 @@ SNAP_DISTANCE = 8 # px to another point that snaps to it
 GRID_SNAPS = (0.1, 0.5, 1, 5, 10, 50, 100) # mm, the finest one that is at least GRID_SNAP_PIXELS on screen
 GRID_SNAP_PIXELS = 6
 HOVER_COLOR = (255, 110, 0) # outline of the cycle under the mouse here or in the cycle list, orange like the sketches
+# the axes of the part a view shows (right, up) and the one it looks along
+VIEW_AXES = {"xy": (np.array([1.0, 0, 0]), np.array([0, 1.0, 0])), "xz": (np.array([1.0, 0, 0]), np.array([0, 0, 1.0]))}
+VIEW_NORMAL = {"xy": np.array([0, 0, 1.0]), "xz": np.array([0, 1.0, 0])}
+PROGRAM_AXES = np.eye(3)
+IN_PLANE = 1e-6 # largest part of a direction along the line of sight that still counts as lying in the view
+AXIS_NAMES = "XYZ"
+
+
+def in_view(frame, direction, view):
+    # whether a direction of the program lies in the plane of a view, so a drag there moves it without guessing
+    return abs((frame.rotation @ direction) @ VIEW_NORMAL[view]) < IN_PLANE
+
+
+def point_directions(frame, view):
+    # the program axes a point handle moves along in a view: X and Y where the view shows both. A turned cycle whose
+    # X and Y no view shows both (tilted with B) moves each one in the view that shows it, nothing else is clear
+    shown = [axis for axis in (0, 1) if in_view(frame, PROGRAM_AXES[axis], view)]
+    if len(shown) == 2:
+        return shown
+    if any(all(in_view(frame, PROGRAM_AXES[axis], other) for axis in (0, 1)) for other in VIEW_AXES):
+        return [] # the other view shows the whole plane of the cycle
+    return shown
+
+
+def to_view(part, view):
+    return float(part[0]), float(part[1] if view == "xy" else part[2])
+
+
+def to_part(frame, program):
+    return frame.point + frame.rotation @ np.asarray(program, dtype=float)
 
 
 class VisualizationView(QGraphicsView):
@@ -22,10 +55,10 @@ class VisualizationView(QGraphicsView):
     hScrollChanged = Signal(int)
     cycleClicked = Signal(int) # index of the cycle clicked in the view (a click, not a pan)
     cycleHovered = Signal(int) # index of the cycle under the mouse, -1 for none
-    # dragging a handle of the selected cycle: the index of the handle, its new X and Y (XY view) or X and Z
-    # (XZ view, only Z changes), and True if the whole cycle moves with it (Shift)
-    pointDragStarted = Signal()
-    pointDragged = Signal(int, float, float, bool)
+    # dragging a handle of the selected cycle: True for the floor or the top, the index of the handle (Cycle.drag_handle
+    # or drag_z), its new program X and Y (or Z as the second value) and True if the whole cycle moves with it (Shift)
+    pointDragStarted = Signal(bool)
+    pointDragged = Signal(bool, int, float, float, bool)
     pointDragFinished = Signal()
     pointDragCancelled = Signal()
 
@@ -54,8 +87,8 @@ class VisualizationView(QGraphicsView):
         self.viewport().setMouseTracking(True)
         self._drag = None # the handle being dragged: point index, its start in program coordinates, press position
         self._snap_points = [] # (x, y, cycle index, point index) of the shown cycles, for snapping
-        self._handle_points = [] # (x, y) of the handles of the selected cycle, by point index, the sizes last
-        self._size_handles = [] # SizeHandles of the selected cycle, for the last handles
+        self._handles = [] # the handles of the selected cycle: kind, index, program point, directions, frame
+        self._handle_points = [] # (x, y) of the handles in the view, in the order of _handles
         self._active_index = -1
         self._hovered = -1 # the cycle under the mouse in this view, as last emitted
         self._highlighted = -1 # the cycle outlined, hovered here or in the cycle list
@@ -124,7 +157,7 @@ class VisualizationView(QGraphicsView):
                 continue
             center = self.mapFromScene(QPointF(point[0], -point[1]))
             distance = math.hypot(center.x() - pos.x(), center.y() - pos.y())
-            if distance <= best_distance:
+            if distance < best_distance or (best is None and distance == best_distance): # the first of equal ones
                 best, best_distance = index, distance
         return best
 
@@ -134,12 +167,9 @@ class VisualizationView(QGraphicsView):
             point = self.handle_at(self._press_pos)
             if point is not None:
                 # a handle: drag the point instead of panning
-                x, y = self._handle_points[point]
-                size_index = point - (len(self._handle_points) - len(self._size_handles))
-                size = self._size_handles[size_index] if size_index >= 0 else None
-                self._drag = {"point": point, "start": (x, y), "press": self.mapToScene(self._press_pos), "moved": False,
-                              "size": size}
-                self.pointDragStarted.emit()
+                handle = self._handles[point]
+                self._drag = {"handle": handle, "press": self.mapToScene(self._press_pos), "moved": False}
+                self.pointDragStarted.emit(handle["kind"] == "z")
                 return
             self.viewport().setCursor(Qt.ClosedHandCursor)
         super().mousePressEvent(event)
@@ -152,19 +182,27 @@ class VisualizationView(QGraphicsView):
             self._drag["moved"] = True
             whole = bool(event.modifiers() & Qt.ShiftModifier)
             snap = not event.modifiers() & Qt.AltModifier
+            handle = self._drag["handle"]
             moved = self.mapToScene(pos) - self._drag["press"]
-            start_x, start_y = self._drag["start"]
-            x, y = start_x + moved.x(), start_y - moved.y() # the scene is flipped
-            if self.scene.Axes == "xz":
-                x = start_x # the side view only changes heights
-            if self._drag["size"] is not None:
+            right, up = VIEW_AXES[self.scene.Axes]
+            shift = moved.x() * right - moved.y() * up # on the part, the scene is flipped
+            # the program point follows the mouse only along the directions the handle moves in this view
+            rotation = handle["frame"].rotation
+            program = handle["program"] + sum((shift @ (rotation @ d)) * d for d in handle["directions"])
+            if handle["kind"] == "size":
                 # a size: only the distance along its ray counts
-                size = self._drag["size"]
-                value = self.snapped_size(size, x, y) if snap else size.value_at(x, y)
+                size = handle["size"]
+                value = self.snapped_size(handle, program) if snap else size.value_at(program[0], program[1])
                 x, y = size.point(value)
-            elif snap:
-                x, y = self.snapped(x, y, whole)
-            self.pointDragged.emit(self._drag["point"], round(x, 3), round(y, 3), whole)
+                self.pointDragged.emit(False, handle["index"], round(x, 3), round(y, 3), whole)
+                return
+            if snap:
+                program = self.snapped(handle, program, whole)
+            if handle["kind"] == "z":
+                self.pointDragged.emit(True, handle["index"], 0.0, round(float(program[2]), 3), whole)
+            else:
+                self.pointDragged.emit(False, handle["index"], round(float(program[0]), 3), round(float(program[1]), 3),
+                                       whole)
             return
         if not event.buttons():
             # the cursor tells whether a press would move a point or pan the view
@@ -205,6 +243,27 @@ class VisualizationView(QGraphicsView):
         pen = getattr(item, "pen", None)
         return callable(pen) and not pen().isCosmetic()
 
+    @staticmethod
+    def area_path(item):
+        # the area of an item without its thin outline: shape() adds a cosmetic pen as a stroke one unit (1 mm) wide,
+        # which would put extra lines around and inside the area. A wide stroke is the area itself
+        pen = getattr(item, "pen", None)
+        if callable(pen) and not pen().isCosmetic():
+            return item.shape()
+        path = QPainterPath()
+        if isinstance(item, QGraphicsPathItem):
+            return item.path()
+        if isinstance(item, QGraphicsPolygonItem):
+            path.addPolygon(item.polygon())
+            path.closeSubpath()
+        elif isinstance(item, QGraphicsEllipseItem):
+            path.addEllipse(item.rect())
+        elif isinstance(item, QGraphicsRectItem):
+            path.addRect(item.rect())
+        else:
+            return item.shape()
+        return path
+
     def paint_highlight(self):
         # the outline over the shapes of the highlighted cycle, again after every repaint of the scene
         if self._highlight_item is not None:
@@ -213,13 +272,13 @@ class VisualizationView(QGraphicsView):
         if self._highlighted < 0:
             return
         outline = QPainterPath()
-        outline.setFillRule(Qt.WindingFill)
         for item in self.scene.items():
             if item.data(0) == self._highlighted and self.has_area(item):
-                outline.addPath(item.mapToScene(item.shape()))
+                # a union keeps the fill rule of each shape (a turned cut is filled even-odd), one outline around all
+                outline = outline.united(item.mapToScene(self.area_path(item)))
         if outline.isEmpty():
             return # not shown, e.g. after the selected cycle
-        outline = outline.simplified() # one outline around all its shapes instead of one per shape
+        outline = outline.simplified() # drops seams without area, e.g. along the middle of a slot
         pen = QPen(QColor(*HOVER_COLOR))
         pen.setCosmetic(True)
         pen.setWidthF(2.5)
@@ -237,39 +296,51 @@ class VisualizationView(QGraphicsView):
             return
         super().keyPressEvent(event)
 
-    def snapped(self, x, y, whole):
-        # a point of another cycle (or the stock corners, the zero) within SNAP_DISTANCE px, else the grid.
-        # In the side view only the height counts: the floors and tops of the other cycles
+    def grid_step(self):
         scale = self.transform().m11() # px per mm
-        heights = self.scene.Axes == "xz"
-        own = self._drag["point"]
-        best, best_distance = None, SNAP_DISTANCE / scale
-        for px, py, cycle, point in self._snap_points:
-            if cycle == self._active_index and (whole or point == own):
-                continue # the moving points themselves
-            distance = abs(py - y) if heights else math.hypot(px - x, py - y)
-            if distance <= best_distance:
-                best, best_distance = (x if heights else px, py), distance
-        if best is not None:
-            return best
-        step = next((step for step in GRID_SNAPS if step * scale >= GRID_SNAP_PIXELS), GRID_SNAPS[-1])
-        return (x if heights else round(x / step) * step), round(y / step) * step
+        return next((step for step in GRID_SNAPS if step * scale >= GRID_SNAP_PIXELS), GRID_SNAPS[-1])
 
-    def snapped_size(self, size, x, y):
-        # the value of a size handle at x, y: that of a point of another cycle within SNAP_DISTANCE px (the zero, the
-        # stock corners), else a round value at the step of the grid
-        scale = self.transform().m11() # px per mm
-        best, best_distance = None, SNAP_DISTANCE / scale
-        for px, py, cycle, point in self._snap_points:
-            if cycle == self._active_index:
+    def snapped(self, handle, program, whole):
+        # a point of another cycle (or the stock corners, the zero) within SNAP_DISTANCE px, else the grid. Distances
+        # count only along the directions the handle moves: the side view of an unturned cycle snaps heights only
+        frame, directions = handle["frame"], handle["directions"]
+        family = "z" if handle["kind"] == "z" else "point"
+        seen = [frame.rotation @ d for d in directions] # the directions on the part, in the plane of the view
+        part = to_part(frame, program)
+        best, best_distance = None, SNAP_DISTANCE / self.transform().m11()
+        for point, cycle, kind, index in self._snap_points:
+            if kind not in (family, None):
+                continue
+            if cycle == self._active_index and (whole or index == handle["index"]):
+                continue # the moving points themselves
+            along = [(point - part) @ w for w in seen]
+            distance = math.hypot(*along)
+            if distance <= best_distance:
+                best, best_distance = along, distance
+        if best is not None:
+            return program + sum(a * d for a, d in zip(best, directions))
+        step = self.grid_step()
+        for d in directions: # program axes, each one at a round value
+            program = program + (round((program @ d) / step) * step - program @ d) * d
+        return program
+
+    def snapped_size(self, handle, program):
+        # the value of a size handle: that of a point of another cycle within SNAP_DISTANCE px (the zero, the stock
+        # corners), else a round value at the step of the grid
+        size, frame, view = handle["size"], handle["frame"], self.scene.Axes
+        x, y = to_view(to_part(frame, program), view)
+        best, best_distance = None, SNAP_DISTANCE / self.transform().m11()
+        for point, cycle, kind, index in self._snap_points:
+            if kind not in ("point", None) or cycle == self._active_index:
                 continue # its own points lie on the ray, the center would make it 0
+            px, py = to_view(point, view)
             distance = math.hypot(px - x, py - y)
             if distance <= best_distance:
-                best, best_distance = (px, py), distance
+                best, best_distance = point, distance
         if best is not None:
-            return size.value_at(*best)
-        step = next((step for step in GRID_SNAPS if step * scale >= GRID_SNAP_PIXELS), GRID_SNAPS[-1])
-        return round(size.value_at(x, y) / step) * step
+            return size.value_at(*frame.to_program(best)[:2])
+        step = self.grid_step()
+        return round(size.value_at(program[0], program[1]) / step) * step
 
     def mouseReleaseEvent(self, event):
         if self._drag is not None and event.button() == Qt.LeftButton:
@@ -319,58 +390,77 @@ class VisualizationView(QGraphicsView):
         self.viewport().update()
 
     def add_handles(self, program, frames, active_index, last_index):
-        # handles on the points of the selected cycle (XY) or its floor and top (XZ), and the points to snap to:
-        # those of the shown cycles that lie in program coordinates (not turned), a defined stock and the zero
+        # handles of the selected cycle: its points and sizes, the floor and the top, each in the views that show the
+        # direction it moves in (an unturned cycle: points and sizes in XY, floor and top in XZ). And the points to
+        # snap to, on the part: those of the shown cycles, a defined stock and the zero
         cycles = program.program_array
-        side = self.scene.Axes == "xz"
-        points_of = (lambda cycle: cycle.z_handle_points()) if side else (lambda cycle: cycle.handle_points())
+        view = self.scene.Axes
         self._active_index = active_index
-        self._snap_points = [(0.0, 0.0, -1, -1)]
+        self._snap_points = [(np.zeros(3), -1, None, -1)] # point on the part, cycle, "point"/"z" (None: both), index
         stock = cycles[0] if cycles and cycles[0].pinned else None
         block = stock.block if stock is not None else None
         # not a stock sized from the cycles: it grows with the dragged point, snapping would push it further each move
         if block is not None and not stock.value("AUTO"):
-            if side:
-                self._snap_points += [(0.0, block.z_top, -1, -1), (0.0, block.z_bottom, -1, -1)]
-            else:
-                for x in (block.x_min, block.x_min + block.x_size):
-                    for y in (block.y_min, block.y_min + block.y_size):
-                        self._snap_points.append((x, y, -1, -1))
+            for x in (block.x_min, block.x_min + block.x_size):
+                for y in (block.y_min, block.y_min + block.y_size):
+                    for z in (block.z_bottom, block.z_top):
+                        self._snap_points.append((np.array([x, y, z]), -1, None, -1))
         for i in range(min(last_index + 1, len(cycles))):
-            if not frames[i].turned():
-                self._snap_points += [(*point, i, p) for p, point in enumerate(points_of(cycles[i]))
-                                      if point is not None]
+            frame = cycles[i].handle_frame(frames[i])
+            height = cycles[i].handle_height()
+            self._snap_points += [(to_part(frame, (*point, height)), i, "point", p)
+                                  for p, point in enumerate(cycles[i].handle_points()) if point is not None]
+            self._snap_points += [(to_part(frame, point), i, "z", p) for p, point in enumerate(cycles[i].z_handle_points())]
+        self._handles = []
         self._handle_points = []
-        self._size_handles = []
-        if not 0 <= active_index < len(cycles) or frames[active_index].turned():
-            return # the views show a turned cycle on the part, its points are in other coordinates
+        if not 0 <= active_index < len(cycles):
+            return
         cycle = cycles[active_index]
-        self._handle_points = points_of(cycle)
-        tooltips = [("Drag: move the floor (Z) or the top of the material    Shift: move the whole cut up or down"
-                     if side else "Drag: move this point    Shift: move the whole cycle")] * len(self._handle_points)
-        if not side:
-            # round handles after the points: the sizes, dragged along their ray
-            sizes = cycle.size_handle_points()
-            self._size_handles = cycle.size_handles() if sizes else []
-            self._handle_points += sizes
-            tooltips += [f"Drag: change {cycle.params[handle.key][0]}" for handle in self._size_handles]
+        frame = cycle.handle_frame(frames[active_index])
+        height = cycle.handle_height()
+        points = point_directions(frame, view)
+        partial = "" if len(points) == 2 else f" (only {' and '.join(AXIS_NAMES[a] for a in points)} here)"
+        handles = []
+        if points:
+            directions = [PROGRAM_AXES[a] for a in points]
+            for p, point in enumerate(cycle.handle_points()):
+                if point is not None:
+                    handles.append({"kind": "point", "index": p, "program": np.array([*point, height]),
+                                    "directions": directions,
+                                    "tooltip": "Drag: move this point" + partial + "    Shift: move the whole cycle"})
+            try:
+                sizes = cycle.size_handles()
+                first = len(cycle.handle_points())
+                for k, size in enumerate(sizes):
+                    direction = np.array([*size.direction, 0.0])
+                    if in_view(frame, direction, view):
+                        handles.append({"kind": "size", "index": first + k, "size": size, "directions": [direction],
+                                        "program": np.array([*size.point(cycle.value(size.key)), height]),
+                                        "tooltip": f"Drag: change {cycle.params[size.key][0]}"})
+            except (KeyError, TypeError, ValueError, ZeroDivisionError):
+                pass # no sizes without readable values
+        if in_view(frame, PROGRAM_AXES[2], view):
+            for p, point in enumerate(cycle.z_handle_points()):
+                handles.append({"kind": "z", "index": p, "program": np.array(point), "directions": [PROGRAM_AXES[2]],
+                                "tooltip": "Drag: move the floor (Z) or the top of the material    "
+                                           "Shift: move the whole cut up or down"})
         pen = QPen(QColor(30, 45, 60))
         pen.setCosmetic(True)
-        first_size = len(self._handle_points) - len(self._size_handles)
-        for p, point in enumerate(self._handle_points):
-            if point is None:
-                continue
-            size = HANDLE_SIZE + 1 if p >= first_size else HANDLE_SIZE # a circle looks smaller than a square
-            shape = QGraphicsEllipseItem if p >= first_size else QGraphicsRectItem
-            handle = shape(-size / 2, -size / 2, size, size)
-            tooltip = tooltips[p] + "    Alt: no snapping    Esc: cancel"
-            handle.setFlag(QGraphicsItem.ItemIgnoresTransformations) # the same size at every zoom
-            handle.setPos(point[0], -point[1])
-            handle.setPen(pen)
-            handle.setBrush(QColor(255, 255, 255))
-            handle.setZValue(1000) # above the cycles
-            handle.setToolTip(tooltip)
-            self.scene.addItem(handle)
+        for handle in handles:
+            handle["frame"] = frame
+            x, y = to_view(to_part(frame, handle["program"]), view)
+            self._handles.append(handle)
+            self._handle_points.append((x, y))
+            round_shape = handle["kind"] == "size"
+            size = HANDLE_SIZE + 1 if round_shape else HANDLE_SIZE # a circle looks smaller than a square
+            item = (QGraphicsEllipseItem if round_shape else QGraphicsRectItem)(-size / 2, -size / 2, size, size)
+            item.setFlag(QGraphicsItem.ItemIgnoresTransformations) # the same size at every zoom
+            item.setPos(x, -y)
+            item.setPen(pen)
+            item.setBrush(QColor(255, 255, 255))
+            item.setZValue(1000) # above the cycles
+            item.setToolTip(handle["tooltip"] + "    Alt: no snapping    Esc: cancel")
+            self.scene.addItem(item)
 
     def paint_turned(self, cut, transparency):
         # the cut as it lies on the part, the cycles only know how to paint themselves in their own program coordinates

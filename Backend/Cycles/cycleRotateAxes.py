@@ -3,7 +3,7 @@ from PySide6.QtGui import QColor
 
 from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle
-from Backend.rotaryFrame import Frame
+from Backend.rotaryFrame import Frame, IDENTITY
 
 
 class CycleRotateAxes(Cycle):
@@ -86,6 +86,9 @@ class CycleRotateAxes(Cycle):
         a, b, c = (self.value(key) if key in self.params else previous
                    for key, previous in zip(self.ANGLES, (frame.a, frame.b, frame.c)))
         return Frame(a, b, c, self.value("X"), self.value("Y"), self.value("Z"))
+
+    def handle_frame(self, frame):
+        return IDENTITY # the rotation point is a point of the part in the original coordinates
 
     def paint_icon(self, painter):
         cycleIcon.turn_arrow(painter, QColor(*self.color).darker(115))

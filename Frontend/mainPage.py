@@ -240,9 +240,9 @@ class MainPage(QWidget):
         # the cycle under the mouse in the list or a 2D view is highlighted in all of them and in the 3D view
         for source in (self.cycles_list, self.xy_visualization, self.xz_visualization):
             source.cycleHovered.connect(self.set_hovered_cycle)
-        for view, side in ((self.xy_visualization, False), (self.xz_visualization, True)):
-            view.pointDragStarted.connect(partial(self.point_drag_started, side))
-            view.pointDragged.connect(partial(self.point_dragged, side))
+        for view in (self.xy_visualization, self.xz_visualization):
+            view.pointDragStarted.connect(self.point_drag_started)
+            view.pointDragged.connect(self.point_dragged)
             view.pointDragFinished.connect(self.record_change) # the whole drag is one undo step
             view.pointDragCancelled.connect(self.point_drag_cancelled)
         self.drag_start_values = {} # parameter values of the points when a drag in the view started
@@ -670,15 +670,15 @@ class MainPage(QWidget):
             self.show_cycle_hint()
         self.record_change(merge_key)
 
-    def point_drag_started(self, side):
+    def point_drag_started(self, height):
         cycle = self.handler.active_cycle
-        self.drag_start_values = cycle.z_drag_state() if side else cycle.drag_state()
+        self.drag_start_values = cycle.z_drag_state() if height else cycle.drag_state()
 
-    def point_dragged(self, side, point, x, y, whole):
-        # a handle moved: in the XY view a point (with Shift the whole cycle), in the XZ view the floor or the top
+    def point_dragged(self, height, point, x, y, whole):
+        # a handle moved: a point or size (with Shift the whole cycle), or with height the floor or the top at y
         # (with Shift both). Always from the start of the drag, so releasing Shift puts the other points back
         cycle = self.handler.active_cycle
-        if side:
+        if height:
             cycle.drag_z(self.drag_start_values, point, y, whole)
         else:
             cycle.drag_handle(self.drag_start_values, point, x, y, whole)

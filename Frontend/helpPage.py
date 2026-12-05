@@ -86,6 +86,7 @@ The selected cycle has handles in the 2D views.
 - **Square handles** are positions: drag one to move that point. **Shift** moves the whole cycle.
 - **Round handles** are sizes: a diameter, a width or the stock beside a wall. They move only along their direction.
 - In the side view the handles are the floor (Z) and the top of the material. **Shift** moves both.
+- A cycle after **Rotate Axes** has handles too, where they lie on the part. A view only shows a handle that moves in its plane: tilted with B, the XY view moves the program Y of a point and the XZ view its program X, the floor and the top move along the tool.
 - The handles snap to the points of other cycles, the stock corners, the zero and the grid. **Alt** turns snapping off, **Esc** cancels the drag. Each drag is one undo step.
 
 ## 3D view

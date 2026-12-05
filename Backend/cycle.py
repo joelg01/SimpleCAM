@@ -246,17 +246,35 @@ class Cycle:
         for key, value in values.items():
             self.update_parameter(key, value)
 
+    def handle_frame(self, frame):
+        # the rotary position the handle coordinates are in: that of the cycle (Program.frames()), the rotation point
+        # of Rotate_Axes lies in the original coordinates of the part
+        return frame
+
+    def handle_height(self):
+        # program Z of the point and size handles. The views of an unturned cycle don't show it, in a turned one the
+        # middle of the cut keeps them apart from the handles of the floor and the top
+        try:
+            z = self.value("Z")
+        except (KeyError, TypeError, ValueError):
+            return 0.0
+        try:
+            return z + self.value("STOCK_Z") / 2
+        except (KeyError, TypeError, ValueError):
+            return z
+
     def z_handle_points(self):
-        # (x, z) of the handles in the XZ view: the floor (Z) and the top of the material (Z + Stock in Z), in the
-        # middle of the cycle's points. Empty for a cycle without both parameters (e.g. a tool change)
+        # (x, y, z) of the handles of the floor (Z) and the top of the material (Z + Stock in Z), in the middle of the
+        # cycle's points. Empty for a cycle without both parameters (e.g. a tool change)
         try:
             floor = self.value("Z")
             top = floor + self.value("STOCK_Z")
         except (KeyError, TypeError, ValueError):
             return [] # no handles
-        xs = [point[0] for point in self.handle_points() if point is not None]
-        x = (min(xs) + max(xs)) / 2 if xs else 0.0
-        return [(x, floor), (x, top)]
+        points = [point for point in self.handle_points() if point is not None]
+        x = (min(p[0] for p in points) + max(p[0] for p in points)) / 2 if points else 0.0
+        y = (min(p[1] for p in points) + max(p[1] for p in points)) / 2 if points else 0.0
+        return [(x, y, floor), (x, y, top)]
 
     def z_drag_state(self):
         return {"Z": self.params["Z"][1], "STOCK_Z": self.params["STOCK_Z"][1]}
