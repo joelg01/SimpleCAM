@@ -49,8 +49,9 @@ class CycleMillProfile(Cycle):
     }
     description = ('Mills along a path of G1, G2 and G3 lines, the finished wall follows the path at the Offset. The material '
                    '(Stock in XY wide) lies **on the left of the path**, or on the right with "Material on the Right". '
-                   'A closed path is entered on a ramp and cut in rings. **The CAM calculates the toolpath for the tool of '
-                   'the last Tool Change when saving.**')
+                   'A closed path is entered on a ramp and cut in rings. **Where the tool does not fit (a notch or gap '
+                   'narrower than the tool), it passes by and leaves that material.** **The CAM calculates the toolpath for '
+                   'the tool of the last Tool Change when saving.**')
     _hints = {
         'PATH': 'Path: one move per line. The first line is the start point (G1 X0 Y0), then G1 X Y for a line, '
                 'G2 (clockwise) or G3 (counterclockwise) X Y I J for an arc with its center at I J relative to the start '

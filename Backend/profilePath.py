@@ -1,4 +1,5 @@
 import copy
+import math
 
 import numpy as np
 from manifold3d import CrossSection, FillRule
@@ -35,8 +36,13 @@ def cross(a, b):
     return a[0] * b[1] - a[1] * b[0]
 
 
+def norm(vector):
+    # length of a 2D vector (much faster than np.linalg.norm for one vector)
+    return math.hypot(vector[0], vector[1])
+
+
 def unit(vector):
-    return vector / np.linalg.norm(vector)
+    return vector / norm(vector)
 
 
 def number(value):
@@ -58,13 +64,13 @@ class Segment:
         return self.center is not None
 
     def radius(self):
-        return np.linalg.norm(self.start - self.center)
+        return norm(self.start - self.center)
 
     def full_circle(self):
-        return self.is_arc() and np.linalg.norm(self.end - self.start) < EPS
+        return self.is_arc() and norm(self.end - self.start) < EPS
 
     def angle(self, point):
-        return np.arctan2(point[1] - self.center[1], point[0] - self.center[0])
+        return math.atan2(point[1] - self.center[1], point[0] - self.center[0])
 
     def sweep(self):
         # angle of the arc in its own direction, 0 to 2 pi
@@ -76,7 +82,7 @@ class Segment:
     def length(self):
         if self.is_arc():
             return self.radius() * self.sweep()
-        return np.linalg.norm(self.end - self.start)
+        return norm(self.end - self.start)
 
     def tangent(self, point):
         # direction of travel at a point of the segment
@@ -202,7 +208,7 @@ class Path:
         return self.segments[-1].end
 
     def closed(self):
-        return bool(np.linalg.norm(self.end - self.start) < EPS)
+        return bool(norm(self.end - self.start) < EPS)
 
     def points(self):
         return np.vstack([segment.points() for segment in self.segments])
@@ -327,13 +333,51 @@ class Path:
 
     def offset(self, distance):
         """
-        The path moved by distance to the left (negative: right). Where the path turns away from the offset side
-        the gap is closed with an arc around the corner (G2/G3), where it turns towards it the segments are cut
-        where they cross. Raises a PathError if a segment would vanish or turn around: the offset doesn't fit.
-        Places where far apart parts of the path come too close to each other are not detected.
+        The path moved by distance to the left (negative: right), as one path. Where the path turns away from the
+        offset side the gap is closed with an arc around the corner (G2/G3). Parts that would come closer to the
+        path than the distance are cut away where they cross: inside corners, segments too short for the offset and
+        far apart parts of the path that come close to each other. Raises a PathError if nothing is left, if an open
+        path loses its start or end or breaks into pieces, or if a closed path splits into several loops.
+        """
+        paths = self.offsets(distance)
+        if not paths:
+            raise PathError(f"The offset ({abs(distance):g}) is too large for the path, there is no room for the tool "
+                            f"beside it.")
+        if len(paths) > 1:
+            raise PathError(f"{abs(distance):g} beside the path it splits into {len(paths)} separate parts.")
+        return paths[0]
+
+    def offsets(self, distance):
+        """
+        The path moved by distance to the left (negative: right): an open path as a list with one path from the start
+        to the end, a closed path as all closed loops that are left, possibly none. Like a tool that keeps the
+        distance to the whole path, see offset().
         """
         if abs(distance) < EPS:
-            return copy.deepcopy(self)
+            return [copy.deepcopy(self)]
+        try:
+            # usually nothing vanishes and no part comes too close, then this is the same and much faster
+            simple = self.simple_offset(distance)
+            if self.clear_of(simple, distance):
+                return [simple]
+        except PathError:
+            pass
+        raw = self.raw_offset(distance)
+        pieces = split_at_crossings(raw, self.too_close(raw, distance))
+        if not pieces:
+            return []
+        middles = np.array([middle(piece) for piece, _ in pieces])
+        valid = self.distances(middles) >= abs(distance) - OFFSET_TOLERANCE
+        if self.closed():
+            return [Path(loop) for loop in chain_loops(pieces, valid)]
+        return [Path(self.open_chain(pieces, valid, middles, distance))]
+
+    def simple_offset(self, distance):
+        """
+        The offset when no part of it vanishes: each segment moved, joined with an arc around the corners where the
+        path turns away from the offset side and cut where the segments cross at the others. Raises a PathError if
+        a segment would vanish or turn around. Doesn't check far apart parts of the path, see clear_of().
+        """
         moved = [segment.offset(distance) for segment in self.segments]
         reference = copy.deepcopy(moved) # the untrimmed segments, to check that trimming doesn't turn them around
         closed = self.closed()
@@ -378,6 +422,293 @@ class Path:
                 result.append(join)
         return Path(result)
 
+    def clear_of(self, offset, distance):
+        # True if no part of the offset comes closer to the path than the distance: points along it, and the corners
+        # of the path, which reach into an offset between them
+        tolerance = abs(distance) - OFFSET_TOLERANCE
+        corners = np.array(self.vertices() + [segment.end for segment in self.segments])
+        return bool(self.distances(offset.samples(CLEAR_SAMPLE)).min() >= tolerance
+                    and offset.distances(corners).min() >= tolerance)
+
+    def too_close(self, raw, distance):
+        # for each segment of the raw offset: True if all of it is closer to the path than the distance, then it
+        # needs no crossings. The distance changes at most as much as the position, so points step apart that are
+        # step / 2 closer than the distance prove it
+        counts = [int(min(max(np.ceil(segment.length() / CLEAR_SAMPLE), 2), 50)) for segment in raw]
+        points = np.vstack([segment.samples(segment.length() / count) for segment, count in zip(raw, counts)])
+        gaps = self.distances(points) - abs(distance) + OFFSET_TOLERANCE
+        result, first = [], 0
+        for segment, count in zip(raw, counts):
+            # samples() gives count + 1 points unless the segment is very long
+            number = len(segment.samples(segment.length() / count))
+            result.append(bool(np.max(gaps[first:first + number]) + segment.length() / count / 2 < 0))
+            first += number
+        return result
+
+    def raw_offset(self, distance):
+        # every segment moved by distance, joined in path order: around outside corners with an arc, at inside corners
+        # cut where they cross, or where that point isn't on both of them (a segment vanishes) with a line back to the
+        # next one (cut away later). An arc smaller than the distance becomes a line between the moved ends, which
+        # lies closer to the path than the distance as well
+        closed = self.closed()
+        moved = []
+        collapsed = set()
+        for index, segment in enumerate(self.segments):
+            if segment.is_arc() and segment.radius() + (-distance if segment.ccw else distance) < EPS:
+                start = segment.start + left_normal(segment.tangent_start()) * distance
+                end = segment.end + left_normal(segment.tangent_end()) * distance
+                moved.append(Segment(start, end, line=segment.line) if np.linalg.norm(end - start) > EPS else None)
+                collapsed.add(index)
+            else:
+                moved.append(segment.offset(distance))
+        reference = copy.deepcopy(moved) # before cutting
+        joins = [None] * len(moved) # join after segment index
+        cuts = {} # inside corner index: the point where the segments before and after it cross
+        count = len(moved) if closed else len(moved) - 1
+        for index in range(count):
+            following = (index + 1) % len(moved)
+            original = self.segments[index]
+            ta = original.tangent_end()
+            tb = self.segments[following].tangent_start()
+            turn = cross(ta, tb)
+            end_a = original.end + left_normal(ta) * distance
+            start_b = original.end + left_normal(tb) * distance
+            if abs(turn) < TANGENT_TURN:
+                if np.dot(ta, tb) < 0:
+                    raise PathError(f"The path turns back on itself at the end of path line {original.line}, "
+                                    f"it can't be offset there.", original.line)
+                a, b = moved[index], moved[following]
+                if a is not None and b is not None and a is not b: # the offset points are (nearly) the same
+                    a.end = (a.end + b.start) / 2
+                    b.start = a.end.copy()
+                continue
+            if turn * distance < 0:
+                # the path turns away from the offset side: arc around the corner, in the direction the path turns
+                joins[index] = Segment(end_a, start_b, original.end, turn > 0, original.line)
+                continue
+            joins[index] = Segment(end_a, start_b, line=original.line)
+            a, b = reference[index], reference[following]
+            if index in collapsed or following in collapsed or a is None or b is None:
+                continue
+            point = closest_intersection(a, b, original.end)
+            if (point is not None and -EPS <= a.position(point, at_end=True) <= a.length() + EPS
+                    and -EPS <= b.position(point) <= b.length() + EPS):
+                cuts[index] = point
+        # a segment cut at both ends so that it would turn around vanishes: it is joined with lines instead
+        changed = True
+        while changed:
+            changed = False
+            for index, segment in enumerate(reference):
+                before = (index - 1) % len(moved) if closed or index > 0 else None
+                if before in cuts and index in cuts and before != index and (
+                        segment.position(cuts[before]) >= segment.position(cuts[index], at_end=True) - EPS):
+                    del cuts[before], cuts[index]
+                    changed = True
+        for index, point in cuts.items():
+            moved[index].end = point
+            moved[(index + 1) % len(moved)].start = point.copy()
+            joins[index] = None
+        raw = []
+        for segment, join in zip(moved, joins):
+            for part in (segment, join):
+                if part is not None and (part.full_circle() or np.linalg.norm(part.end - part.start) > EPS):
+                    raw.append(part)
+        return raw
+
+    def open_chain(self, pieces, valid, middles, distance):
+        # the pieces of an open path's offset from its start to its end
+        def blocked(index):
+            # error for the invalid piece index: the tool would cut into the part of the path closest to it
+            near = min(self.segments, key=lambda segment: np.linalg.norm(segment.nearest(middles[index])[0]
+                                                                         - middles[index]))
+            where = pieces[index][0].line
+            return PathError(f"The offset ({abs(distance):g}) doesn't fit beside path line {where}: the tool would cut "
+                             f"into path line {near.line}.", where)
+
+        if not valid[0]:
+            raise blocked(0)
+        if not valid[-1]:
+            raise blocked(len(pieces) - 1)
+        starts = np.array([piece.start for piece, _ in pieces])
+        chain = []
+        used = set()
+        current = 0
+        while True:
+            used.add(current)
+            chain.append(current)
+            if current == len(pieces) - 1:
+                return joined(pieces, chain)
+            following = next_piece(pieces, starts, valid, used, current, None)
+            if following is None:
+                # the next invalid piece shows where
+                after = next((k for k in range(current + 1, len(pieces)) if not valid[k]), current)
+                raise blocked(after)
+            current = following
+
+
+OFFSET_TOLERANCE = 1e-3 # a piece of the offset this much closer to the path than the distance still counts
+TOUCH = OFFSET_TOLERANCE # two crossings with this little space between the segments are a touch, not cut there
+CLEAR_SAMPLE = 0.5 # distance of the points of an offset that are checked against the path
+JOIN_TOLERANCE = 1e-5 # ends of pieces closer than this are connected
+GAP_TOLERANCE = 0.01 # where three crossings almost meet, pieces this far apart are joined with a line
+
+
+def point_at(segment, along):
+    # the point at a distance along a segment from its start
+    if not segment.is_arc():
+        return segment.start + unit(segment.end - segment.start) * along
+    turn = along / segment.radius()
+    angle = segment.angle(segment.start) + (turn if segment.ccw else -turn)
+    return segment.center + segment.radius() * np.array([np.cos(angle), np.sin(angle)])
+
+
+def middle(segment):
+    return point_at(segment, segment.length() / 2)
+
+
+def bounds(segment):
+    # (x min, y min, x max, y max) of a segment
+    points = [segment.start, segment.end]
+    if segment.is_arc():
+        r = segment.radius()
+        for k in range(4): # the points of the circle furthest in x and y that are part of the arc
+            point = segment.center + r * np.array([np.cos(k * np.pi / 2), np.sin(k * np.pi / 2)])
+            if segment.full_circle() or 0 <= segment.position(point) <= segment.length():
+                points.append(point)
+    points = np.array(points)
+    return np.concatenate([points.min(axis=0), points.max(axis=0)])
+
+
+def gap(point, segment):
+    # distance of a point from the line or circle of a segment
+    if segment.is_arc():
+        return abs(norm(point - segment.center) - segment.radius())
+    return abs(cross(unit(segment.end - segment.start), point - segment.start))
+
+
+def crossings(a, b, box_a, box_b):
+    # points where segments a and b cross, with their distance along a and along b. Two crossings with almost no
+    # space between the segments are a touch, they aren't returned
+    if not a.is_arc() and not b.is_arc():
+        da, db = unit(a.end - a.start), unit(b.end - b.start)
+        denominator = cross(da, db)
+        if abs(denominator) < 1e-12:
+            return []
+        candidates = [a.start + cross(b.start - a.start, db) / denominator * da]
+    elif a.is_arc() and b.is_arc():
+        candidates = circle_circle(a.center, a.radius(), b.center, b.radius())
+    else:
+        line, circle_ = (a, b) if b.is_arc() else (b, a)
+        candidates = line_circle(line.start, unit(line.end - line.start), circle_.center, circle_.radius())
+    low, high = np.maximum(box_a[:2], box_b[:2]) - EPS, np.minimum(box_a[2:], box_b[2:]) + EPS
+    result = []
+    for point in candidates:
+        if not (np.all(point >= low) and np.all(point <= high)):
+            continue
+        along_a, along_b = a.position(point), b.position(point)
+        if -EPS <= along_a <= a.length() + EPS and -EPS <= along_b <= b.length() + EPS:
+            result.append((point, along_a, along_b))
+    if len(result) == 2 and gap(point_at(a, (result[0][1] + result[1][1]) / 2), b) < TOUCH:
+        return []
+    return result
+
+
+def split_at_crossings(raw, skip):
+    # the segments of a raw offset cut where they cross each other: list of (piece, index of its raw segment).
+    # skip: True for the segments that are dropped anyway, they aren't cut
+    count = len(raw)
+    cuts = [[] for _ in raw] # (distance along the segment, point)
+    if count > 1:
+        box = np.array([bounds(segment) for segment in raw])
+        keep = ~np.array(skip)
+        overlap = ((box[:, None, 0] <= box[None, :, 2] + EPS) & (box[None, :, 0] <= box[:, None, 2] + EPS)
+                   & (box[:, None, 1] <= box[None, :, 3] + EPS) & (box[None, :, 1] <= box[:, None, 3] + EPS)
+                   & keep[:, None] & keep[None, :])
+        for i, j in zip(*np.nonzero(np.triu(overlap, 1))):
+            for point, along_i, along_j in crossings(raw[i], raw[j], box[i], box[j]):
+                cuts[i].append((along_i, point))
+                cuts[j].append((along_j, point))
+    pieces = []
+    for index, segment in enumerate(raw):
+        length = segment.length()
+        points = [segment.start]
+        last = 0.0
+        for along, point in sorted(cuts[index], key=lambda cut: cut[0]):
+            if along - last > JOIN_TOLERANCE and length - along > JOIN_TOLERANCE:
+                points.append(point)
+                last = along
+        points.append(segment.end)
+        for start, end in zip(points, points[1:]):
+            pieces.append((Segment(start, end, segment.center, segment.ccw, segment.line), index))
+    return pieces
+
+
+def next_piece(pieces, starts, valid, used, current, first):
+    # the valid piece that continues the offset after piece current: the following one of the same raw path if
+    # possible (it doesn't cross there), else one that starts where current ends. starts: the start points of the
+    # pieces. first: the start of a closed loop, which ends it
+    end = pieces[current][0].end
+
+    def free(k):
+        return valid[k] and (k not in used or k == first)
+
+    following = (current + 1) % len(pieces)
+    if free(following) and norm(starts[following] - end) < JOIN_TOLERANCE:
+        return following
+    gaps = np.linalg.norm(starts - end, axis=1)
+    candidates = [int(k) for k in np.nonzero(gaps < JOIN_TOLERANCE)[0] if free(k)]
+    if first in candidates:
+        return first
+    if candidates:
+        return candidates[0]
+    # crossings computed a little apart from each other
+    candidates = [int(k) for k in np.nonzero(gaps < GAP_TOLERANCE)[0] if free(k)]
+    return min(candidates, key=lambda k: gaps[k]) if candidates else None
+
+
+def joined(pieces, chain, closed = False):
+    # the segments of a chain of piece indices, the parts of one raw segment that follow each other joined again
+    groups = []
+    for index in chain:
+        if groups and groups[-1][-1] + 1 == index and pieces[index][1] == pieces[index - 1][1]:
+            groups[-1].append(index)
+        else:
+            groups.append([index])
+    if closed and len(groups) > 1 and groups[-1][-1] + 1 == groups[0][0] and pieces[groups[0][0]][1] == pieces[groups[-1][-1]][1]:
+        groups[0] = groups.pop() + groups[0] # the loop starts in the middle of a raw segment
+    segments = []
+    for group in groups:
+        first, last = pieces[group[0]][0], pieces[group[-1]][0]
+        if segments and np.linalg.norm(first.start - segments[-1].end) > JOIN_TOLERANCE:
+            segments.append(Segment(segments[-1].end, first.start, line=first.line)) # see GAP_TOLERANCE
+        segments.append(Segment(first.start, last.end, first.center, first.ccw, first.line))
+    if closed and np.linalg.norm(segments[0].start - segments[-1].end) > JOIN_TOLERANCE:
+        segments.append(Segment(segments[-1].end, segments[0].start, line=segments[0].line))
+    return segments
+
+
+def chain_loops(pieces, valid):
+    # the closed loops of the valid pieces of a closed path's offset
+    starts = np.array([piece.start for piece, _ in pieces])
+    loops = []
+    used = set()
+    for first in range(len(pieces)):
+        if not valid[first] or first in used:
+            continue
+        chain = []
+        current = first
+        while True:
+            used.add(current)
+            chain.append(current)
+            following = next_piece(pieces, starts, valid, used, current, first)
+            if following is None:
+                raise PathError("The offset of the path couldn't be calculated: a part of it doesn't close.")
+            if following == first:
+                break
+            current = following
+        loops.append(joined(pieces, chain, True))
+    return loops
+
 
 def closed_polygons(path, distance):
     """
@@ -416,7 +747,7 @@ def line_circle(point, direction, center, radius):
 
 
 def circle_circle(center_a, radius_a, center_b, radius_b):
-    distance = np.linalg.norm(center_b - center_a)
+    distance = norm(center_b - center_a)
     if distance < EPS:
         return []
     along = (radius_a ** 2 - radius_b ** 2 + distance ** 2) / (2 * distance)

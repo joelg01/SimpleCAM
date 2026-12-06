@@ -11,7 +11,7 @@ from Backend.profilePath import Path, PathError, Segment, closed_offset, number
 RAMP_SLOPE = 0.05 # depth per distance of the ramp
 MAX_RAMP_LAPS = 40 # a very small ring gets a steeper ramp
 MAX_RINGS = 400
-DISTANCE_TOLERANCE = 0.03 # a ring closer to the path than this below its distance cuts into another part of it
+DISTANCE_TOLERANCE = 0.03 # a straight move between rings this much closer to the path than the ring would touch the wall
 SAMPLE = 0.5 # distance of the points that are checked
 
 
@@ -37,30 +37,30 @@ class Loop:
         return sum(segment.length() for segment in self.path.segments)
 
 
-def fits(path, ring, distance):
-    return bool(path.distances(ring.samples(SAMPLE)).min() >= abs(distance) - DISTANCE_TOLERANCE)
-
-
 def ring_paths(path, distance, wall):
-    # the closed paths of the tool center at the signed distance from path
+    # the closed paths of the tool center at the signed distance from path. Parts where the tool doesn't fit are left
+    # out, a ring can split into several loops. The wall is exact, the other rings may be lines (much faster)
     try:
-        ring = path.offset(distance)
-        if abs(distance) < 1e-6 or fits(path, ring, distance):
-            return [ring]
         if wall:
-            raise PathError(f"The tool is too wide for a part of the path, {abs(distance):g} mm beside it the tool would "
-                            "cut into another part of the path.")
+            rings = path.offsets(distance)
+        else:
+            ring = path.simple_offset(distance)
+            if not path.clear_of(ring, distance):
+                raise PathError("parts of the ring vanish or split")
+            rings = [ring]
     except PathError:
-        if wall:
-            raise # simplifying the wall would leave material without a notice
-    # parts of the ring vanish, or it splits into several
-    return closed_offset(path, distance)
+        rings = closed_offset(path, distance) # always works
+    if wall and not rings:
+        raise PathError(f"The tool doesn't fit anywhere beside the path, its center would be {abs(distance):g} away "
+                        f"from it.")
+    return rings
 
 
 def build_rings(path, side, distance, step, count):
-    # the loop at the wall, with the rings up to count - 1 steps away as children
-    root = Loop(ring_paths(path, side * distance, True)[0], distance)
-    previous = [root]
+    # the loops at the wall (several where the path is too narrow for the tool), with the rings up to count - 1 steps
+    # away as children
+    roots = [Loop(ring, distance) for ring in ring_paths(path, side * distance, True)]
+    previous = roots
     for k in range(1, count):
         loops = []
         for ring in ring_paths(path, side * (distance + k * step), False):
@@ -75,7 +75,7 @@ def build_rings(path, side, distance, step, count):
         if not loops:
             break # everything inside is cut
         previous = loops
-    return root
+    return roots
 
 
 def ring_count(width, step):
@@ -104,7 +104,7 @@ def closed_toolpath(path, side, distance, z0, stock_z, stock_xy, free, tool, z_s
     else: # the slot of the last ring ends at stock_xy
         count, step = ring_count(max(stock_xy - 2 * r_tool, 0), step_xy)
         count += 1
-    root = build_rings(path, side, distance, step, count)
+    roots = build_rings(path, side, distance, step, count)
 
     lines = []
     down = False # the tool is at the depth of the pass
@@ -164,15 +164,16 @@ def closed_toolpath(path, side, distance, z0, stock_z, stock_xy, free, tool, z_s
             lap(child)
             move(loop.path.start)
 
-    for i in range(passes_z):
-        if down:
-            leave(root, move)
-            lift()
-        cut(root, z0 + (passes_z - 1 - i) * step_z)
-    feed("FINISH")
-    lap(root)
-    leave(root, move)
-    lift()
+    for root in roots: # each wall loop (there are several where the path is too narrow for the tool) on its own
+        for i in range(passes_z):
+            if down:
+                leave(root, move)
+                lift()
+            cut(root, z0 + (passes_z - 1 - i) * step_z)
+        feed("FINISH")
+        lap(root)
+        leave(root, move)
+        lift()
     return lines
 
 
