@@ -1,0 +1,5 @@
+.pio/
+.vscode/
+# WiFi password and machine address: only the template is shared
+include/config*.h
+!include/config.example.h

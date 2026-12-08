@@ -18,6 +18,8 @@ There are no tests, linter config, or build step. `temp.py` is a scratch file an
 
 The `Macros/` folder is a copy of the Klipper config directory (`~/printer_data/config` on the machine). Changes there have to be copied to the printer by hand and need a Klipper restart. They can't be run locally.
 
+`Handwheel/` is a PlatformIO project (`src/main.cpp`) for an M5Stack Basic Core (library `M5Unified`) that jogs X/Y/Z through Moonraker's HTTP API (`/printer/gcode/script`, a relative `G1` inside `SAVE`/`RESTORE_GCODE_STATE` plus `M400`). Its WiFi and machine address are in the git-ignored `Handwheel/include/config.h` (template `config.example.h`). Moonraker accepts it without an API key because its network is in `trusted_clients` (`Macros/TestBench/moonraker.conf`, the bench's Moonraker config).
+
 ## The Python ↔ Klipper contract
 
 This is the central coupling. Changes on one side usually need a matching change on the other.
