@@ -1,0 +1,137 @@
+#include "Screen.h"
+
+#include <WiFi.h>
+
+namespace {
+
+const int LABEL_W = 44;  // column of the button labels on the right edge
+const int ROW_H = 52;    // axis list: rows around the middle button
+
+String formatPosition(const JogState &state, int axis) {
+  return state.position.known(axis) ? String(state.position.values[axis], 3) : String("---");
+}
+
+String formatStep(int axis, int stepIndex) {
+  float step = STEPS[stepIndex];
+  return String(step, step < 0.1f ? 2 : step < 1.0f ? 1 : 0) + (isRotary(axis) ? " deg" : " mm");
+}
+
+}  // namespace
+
+Screen::Screen() : canvas_(&M5.Display) {}
+
+void Screen::begin() {
+  M5.Display.setRotation(1);
+  width_ = M5.Display.width();
+  height_ = M5.Display.height();
+  contentW_ = width_ - LABEL_W;
+  // 8 bit colors: a full screen 16 bit sprite doesn't fit without PSRAM
+  canvas_.setColorDepth(8);
+  canvas_.createSprite(width_, height_);
+}
+
+// button heights 65, 160, 255 of 320 like on the case
+int Screen::buttonY(int fromTop) const {
+  static const int Y[] = {65, 160, 255};
+  return Y[fromTop] * height_ / 320;
+}
+
+void Screen::showConnecting(const char *ssid) {
+  M5.Display.fillScreen(TFT_BLACK);
+  M5.Display.setFont(&fonts::FreeSans12pt7b);
+  M5.Display.setTextColor(TFT_WHITE);
+  M5.Display.setTextDatum(middle_center);
+  M5.Display.drawString("Connecting to", contentW_ / 2, height_ / 2 - 15);
+  M5.Display.drawString(ssid, contentW_ / 2, height_ / 2 + 15);
+}
+
+void Screen::drawButtonLabels(const char *top, const char *middle, const char *bottom) {
+  int x = contentW_ + LABEL_W / 2;
+  canvas_.drawFastVLine(contentW_, 0, height_, TFT_DARKGREY);
+  canvas_.setFont(&fonts::FreeSansBold9pt7b);
+  canvas_.setTextColor(TFT_LIGHTGREY);
+  canvas_.setTextDatum(middle_center);
+  canvas_.drawString(top, x, buttonY(0));
+  canvas_.drawString(middle, x, buttonY(1));
+  canvas_.drawString(bottom, x, buttonY(2));
+}
+
+void Screen::drawStatus(const JogState &state) {
+  String text = state.status;
+  bool error = state.statusIsError;
+  if (WiFi.status() != WL_CONNECTED) {
+    text = "WiFi disconnected";
+    error = true;
+  }
+  if (text.length() == 0) return;
+  canvas_.setFont(&fonts::Font2);
+  canvas_.setTextColor(error ? TFT_RED : TFT_GREEN);
+  canvas_.setTextDatum(bottom_center);
+  // at most two lines, broken at the last space that fits
+  int maxW = contentW_ - 4;
+  String first = text;
+  String second = "";
+  if (canvas_.textWidth(text) > maxW) {
+    int cut = text.length();
+    while (cut > 0 && (text[cut] != ' ' || canvas_.textWidth(text.substring(0, cut)) > maxW)) cut--;
+    if (cut == 0) cut = text.length() / 2;
+    first = text.substring(0, cut);
+    second = text.substring(cut);
+    second.trim();
+    while (second.length() > 0 && canvas_.textWidth(second) > maxW) second.remove(second.length() - 1);
+  }
+  int bottomY = height_ - 2;
+  if (second.length() > 0) {
+    canvas_.drawString(second, contentW_ / 2, bottomY);
+    bottomY -= 16;
+  }
+  canvas_.drawString(first, contentW_ / 2, bottomY);
+}
+
+void Screen::drawSelect(const JogState &state, int axis) {
+  canvas_.fillScreen(TFT_BLACK);
+  // the others above and below in the order X Y Z A B C
+  for (int row = -2; row <= 2; row++) {
+    int a = axis + row;
+    if (a < 0 || a >= AXIS_COUNT) continue;
+    int y = buttonY(1) + row * ROW_H;
+    bool selected = row == 0;
+    if (selected) canvas_.fillRoundRect(4, y - ROW_H / 2 + 3, contentW_ - 8, ROW_H - 6, 8, TFT_ORANGE);
+    canvas_.setTextColor(selected ? TFT_BLACK : (row == -2 || row == 2 ? TFT_DARKGREY : TFT_WHITE));
+
+    canvas_.setFont(&fonts::FreeSansBold18pt7b);
+    canvas_.setTextDatum(middle_left);
+    canvas_.drawString(String(AXES[a]), 14, y);
+    canvas_.setFont(&fonts::FreeSans12pt7b);
+    canvas_.setTextDatum(middle_right);
+    canvas_.drawString(formatPosition(state, a), contentW_ - 14, y);
+  }
+  drawStatus(state);
+  drawButtonLabels("^", "OK", "v");
+  canvas_.pushSprite(0, 0);
+}
+
+void Screen::drawJog(const JogState &state, int axis, int stepIndex) {
+  canvas_.fillScreen(TFT_BLACK);
+  int middle = buttonY(1);
+  canvas_.setFont(&fonts::FreeSansBold18pt7b);
+  canvas_.setTextColor(TFT_ORANGE);
+  canvas_.setTextDatum(top_center);
+  canvas_.drawString(String("Jog ") + AXES[axis], contentW_ / 2, 10);
+
+  canvas_.setTextColor(TFT_WHITE);
+  canvas_.setTextDatum(middle_center);
+  canvas_.drawString(formatPosition(state, axis), contentW_ / 2, middle - 20);
+
+  canvas_.setFont(&fonts::FreeSans12pt7b);
+  canvas_.setTextColor(TFT_CYAN);
+  canvas_.drawString(String("Step ") + formatStep(axis, stepIndex), contentW_ / 2, middle + 30);
+  canvas_.setFont(&fonts::Font2);
+  canvas_.setTextColor(TFT_DARKGREY);
+  canvas_.drawString("hold Back: step size", contentW_ / 2, middle + 58);
+  if (isRotary(axis)) canvas_.drawString("turning raises Z first", contentW_ / 2, middle + 78);
+
+  drawStatus(state);
+  drawButtonLabels("+", "Back", "-");
+  canvas_.pushSprite(0, 0);
+}

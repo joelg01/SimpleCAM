@@ -1,0 +1,98 @@
+#include "Moonraker.h"
+
+#include <HTTPClient.h>
+#include <WiFi.h>
+
+namespace {
+
+const unsigned long QUERY_TIMEOUT_MS = 1000;
+
+// Moonraker errors look like {"error": {"code": 400, "message": "...", ...}}
+String errorMessage(const String &body, int code) {
+  int key = body.indexOf("\"message\"");
+  if (key >= 0) {
+    int start = body.indexOf('"', body.indexOf(':', key) + 1);
+    int end = body.indexOf('"', start + 1);
+    if (start >= 0 && end > start) return body.substring(start + 1, end);
+  }
+  if (code < 0) return HTTPClient::errorToString(code);
+  return String("HTTP ") + code;
+}
+
+// Reads count numbers of a JSON array that starts at the first '[' after from
+bool readArray(const String &body, int from, float *values, int count) {
+  int open = from >= 0 ? body.indexOf('[', from) : -1;
+  if (open < 0) return false;
+  const char *p = body.c_str() + open + 1;
+  for (int i = 0; i < count; i++) {
+    char *end;
+    values[i] = strtof(p, &end);
+    if (end == p) return false;
+    p = end;
+    while (*p == ',' || *p == ' ') p++;
+  }
+  return true;
+}
+
+// Reads the number of "name": inside the object that starts at from
+bool readNumber(const String &body, int from, const char *name, float &value) {
+  int key = from >= 0 ? body.indexOf(String("\"") + name + "\"", from) : -1;
+  int colon = key >= 0 ? body.indexOf(':', key) : -1;
+  if (colon < 0) return false;
+  const char *p = body.c_str() + colon + 1;
+  char *end;
+  value = strtof(p, &end);
+  return end != p;
+}
+
+}  // namespace
+
+Moonraker::Moonraker(const char *host, int port, const char *apiKey)
+    : host_(host), port_(port), apiKey_(apiKey) {}
+
+String Moonraker::url(const char *path) const {
+  return String("http://") + host_ + ":" + port_ + path;
+}
+
+void Moonraker::addApiKey(HTTPClient &http) const {
+  if (apiKey_.length() > 0) http.addHeader("X-Api-Key", apiKey_);
+}
+
+bool Moonraker::sendGcode(const String &script, unsigned long timeoutMs, String &error) {
+  if (WiFi.status() != WL_CONNECTED) {
+    error = "No WiFi";
+    return false;
+  }
+  HTTPClient http;
+  http.begin(url("/printer/gcode/script"));
+  http.setTimeout(timeoutMs);
+  http.addHeader("Content-Type", "application/json");
+  addApiKey(http);
+  int code = http.POST("{\"script\": \"" + script + "\"}");
+  String body = http.getString();
+  http.end();
+  if (code == 200) return true;
+  error = errorMessage(body, code);
+  return false;
+}
+
+MachinePosition Moonraker::queryPosition() {
+  MachinePosition result;
+  if (WiFi.status() != WL_CONNECTED) return result;
+  HTTPClient http;
+  http.begin(url("/printer/objects/query?gcode_move=gcode_position&rotary_frame=a,b,c,point"));
+  http.setTimeout(QUERY_TIMEOUT_MS);
+  addApiKey(http);
+  if (http.GET() == 200) {
+    String body = http.getString();
+    result.linearKnown = readArray(body, body.indexOf("\"gcode_position\""), result.values, 3);
+    int frame = body.indexOf("\"rotary_frame\"");
+    result.rotaryKnown = frame >= 0 &&
+                         readNumber(body, frame, "a", result.values[3]) &&
+                         readNumber(body, frame, "b", result.values[4]) &&
+                         readNumber(body, frame, "c", result.values[5]) &&
+                         readArray(body, body.indexOf("\"point\"", frame), result.rotationPoint, 3);
+  }
+  http.end();
+  return result;
+}
