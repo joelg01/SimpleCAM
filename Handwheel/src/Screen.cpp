@@ -11,9 +11,12 @@ String formatPosition(const JogState &state, int axis) {
   return state.position.known(axis) ? String(state.position.values[axis], 3) : String("---");
 }
 
+// Up to 3 decimals without trailing zeros
 String formatStep(int axis, int stepIndex) {
-  float step = STEPS[stepIndex];
-  return String(step, step < 0.1f ? 2 : step < 1.0f ? 1 : 0) + (isRotary(axis) ? " deg" : " mm");
+  String text(stepSize(axis, stepIndex), 3);
+  while (text.endsWith("0")) text.remove(text.length() - 1);
+  if (text.endsWith(".")) text.remove(text.length() - 1);
+  return text + (isRotary(axis) ? " deg" : " mm");
 }
 
 // X red, Y green, Z blue, A B C the same colors light; dim for the outer rows of the list
@@ -133,12 +136,7 @@ void Screen::drawSelect(const JogState &state, int axis) {
     int y = buttonY(1) + row * ROW_H;
     bool selected = row == 0;
     bool outer = row == -2 || row == 2;
-    // a dark fill with an orange frame, so the colored letter stays readable
-    if (selected) {
-      canvas_.fillRoundRect(4, y - ROW_H / 2 + 3, contentW_ - 8, ROW_H - 6, 8, (uint16_t)0x2104);  // RGB565 dark grey
-      canvas_.drawRoundRect(4, y - ROW_H / 2 + 3, contentW_ - 8, ROW_H - 6, 8, TFT_ORANGE);
-      canvas_.drawRoundRect(5, y - ROW_H / 2 + 4, contentW_ - 10, ROW_H - 8, 7, TFT_ORANGE);
-    }
+    if (selected) drawFrame(y);
 
     canvas_.setFont(&fonts::FreeSansBold18pt7b);
     canvas_.setTextDatum(middle_left);
@@ -151,6 +149,36 @@ void Screen::drawSelect(const JogState &state, int axis) {
   }
   drawStatus(state);
   drawButtonLabels("^", "OK", "v");
+  drawBattery();
+  canvas_.pushSprite(0, 0);
+}
+
+// A dark fill with an orange frame, so a colored letter stays readable
+void Screen::drawFrame(int y) {
+  canvas_.fillRoundRect(4, y - ROW_H / 2 + 3, contentW_ - 8, ROW_H - 6, 8, (uint16_t)0x2104);  // RGB565 dark grey
+  canvas_.drawRoundRect(4, y - ROW_H / 2 + 3, contentW_ - 8, ROW_H - 6, 8, TFT_ORANGE);
+  canvas_.drawRoundRect(5, y - ROW_H / 2 + 4, contentW_ - 10, ROW_H - 8, 7, TFT_ORANGE);
+}
+
+void Screen::drawStep(int axis, int stepIndex) {
+  canvas_.fillScreen(TFT_BLACK);
+  canvas_.setFont(&fonts::FreeSans12pt7b);
+  canvas_.setTextDatum(top_center);
+  canvas_.setTextColor(axisColor(axis, false));
+  canvas_.drawString(String(AXES[axis]) + " step", contentW_ / 2, 6);
+  for (int i = 0; i < STEP_COUNT; i++) {
+    int y = buttonY(i);
+    if (i == stepIndex) drawFrame(y);
+    canvas_.setFont(&fonts::FreeSansBold18pt7b);
+    canvas_.setTextDatum(middle_center);
+    canvas_.setTextColor(TFT_WHITE);
+    canvas_.drawString(formatStep(axis, i), contentW_ / 2, y);
+  }
+  canvas_.setFont(&fonts::Font2);
+  canvas_.setTextColor(TFT_DARKGREY);
+  canvas_.setTextDatum(bottom_center);
+  canvas_.drawString("hold middle: axes", contentW_ / 2, height_ - 4);
+  drawButtonLabels("<", "<", "<");
   drawBattery();
   canvas_.pushSprite(0, 0);
 }

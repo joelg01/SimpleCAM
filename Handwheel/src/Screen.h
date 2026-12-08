@@ -13,6 +13,8 @@ class Screen {
   void showConnecting(const char *ssid);
   // The axes above each other, the selected one in the middle next to the middle button
   void drawSelect(const JogState &state, int axis);
+  // The three step sizes next to the buttons, the one chosen last framed
+  void drawStep(int axis, int stepIndex);
   void drawJog(const JogState &state, int axis, int stepIndex);
   // Level 0-100 (the Basic reports 25 % steps, below 0 unknown), external: on USB power.
   // Returns true if it changed.
@@ -23,6 +25,7 @@ class Screen {
   void drawButtonLabels(const char *top, const char *middle, const char *bottom);
   void drawStatus(const JogState &state);
   void drawBattery();
+  void drawFrame(int y);  // the frame of the selected row around height y
 
   M5Canvas canvas_;
   int width_ = 240;

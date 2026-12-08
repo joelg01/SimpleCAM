@@ -3,11 +3,15 @@
 // The three buttons are on the right side of the screen (240 x 320), the labels are next to them.
 // Axis selection: the axes X Y Z A B C are listed above each other, the selected one always in the
 // middle next to the middle button. The top button scrolls up, the bottom one down, the middle one
-// opens the jog screen.
+// opens the step screen.
+// Step screen: the three step sizes (JOG_STEPS_MM / JOG_STEPS_DEG in config.h) next to the buttons,
+// a click on one opens the jog screen with it. Holding the middle button goes back to the axes.
 // Jog screen: the top button moves the axis positive, the bottom one negative (held down it repeats),
-// the middle button goes back to the axis selection, holding it changes the step size.
+// the middle button goes back to the axis selection, holding it goes to the step screen.
 // Power: the screen dims after a while without a button press and goes dark later (not on USB power). A press on the
-// dark screen only wakes it. The CPU runs at 80 MHz, the battery state is shown at the bottom right.
+// dark screen only wakes it. After 5 minutes without a press on battery it turns itself off, the
+// power button on the left side turns it on again. The CPU runs at 80 MHz, the battery state is
+// shown at the bottom right.
 //
 // Files: Moonraker (HTTP requests), Jogger (sends the moves and polls the position in its own task,
 // so the main loop never waits for the network), Buttons (read in their own task, so no click is
@@ -31,11 +35,12 @@
 static const unsigned long REPEAT_DELAY_MS = 400;  // hold this long before a jog repeats
 static const unsigned long DIM_AFTER_MS = 20000;   // without a button press
 static const unsigned long OFF_AFTER_MS = 60000;
+static const unsigned long POWER_OFF_AFTER_MS = 300000;  // on battery, turns the handwheel off
 static const unsigned long BATTERY_POLL_MS = 5000;
 static const uint8_t BRIGHTNESS_ON = 80;  // of 255, the backlight is one of the biggest loads
 static const uint8_t BRIGHTNESS_DIM = 10;
 
-enum class Mode { Select, Jog };
+enum class Mode { Select, Step, Jog };
 
 Moonraker moonraker(MOONRAKER_HOST, MOONRAKER_PORT, MOONRAKER_API_KEY);
 Jogger jogger(moonraker);
@@ -44,7 +49,7 @@ Buttons buttons;
 
 Mode mode = Mode::Select;
 int axis = 0;
-int stepIndex = 2;  // 1 mm or 1 degree
+int stepIndex = 1;  // the middle one of the three
 unsigned long drawnVersion = 0;
 
 enum class Light { On, Dim, Off };
@@ -75,6 +80,7 @@ void setMode(Mode newMode) {
 void draw() {
   JogState state = jogger.state();
   if (mode == Mode::Select) screen.drawSelect(state, axis);
+  else if (mode == Mode::Step) screen.drawStep(axis, stepIndex);
   else screen.drawJog(state, axis, stepIndex);
 }
 
@@ -122,6 +128,8 @@ bool updateLight() {
   for (int b = 0; b < Buttons::COUNT; b++)
     if (buttons.heldFor(static_cast<Buttons::Id>(b), 0)) lastActivity = millis();
   unsigned long idle = millis() - lastActivity;
+  // switches the IP5306 boost back to auto off and sleeps, the IP5306 then cuts the power
+  if (idle >= POWER_OFF_AFTER_MS) M5.Power.powerOff();
   if (idle >= OFF_AFTER_MS) setLight(Light::Off);
   else if (idle >= DIM_AFTER_MS) setLight(Light::Dim);
   return false;
@@ -143,28 +151,38 @@ bool handle(const Buttons::Event &event) {
   if (mode == Mode::Select) {
     if (event.type == Type::Press && event.button == Buttons::Top) axis = (axis + AXIS_COUNT - 1) % AXIS_COUNT;
     else if (event.type == Type::Press && event.button == Buttons::Bottom) axis = (axis + 1) % AXIS_COUNT;
-    else if (event.type == Type::Click && event.button == Buttons::Middle) {
+    else if (event.type == Type::Click && event.button == Buttons::Middle) setMode(Mode::Step);
+    else return false;
+    return true;
+  }
+  if (mode == Mode::Step) {
+    // a click, so the press can't move the axis once the jog screen is open
+    if (event.type == Type::Click) {
+      stepIndex = event.button;  // Top, Middle, Bottom = 0, 1, 2
       setMode(Mode::Jog);
       jogger.clearStatus();
-    } else return false;
+    } else if (event.type == Type::Hold && event.button == Buttons::Middle) setMode(Mode::Select);
+    else return false;
     return true;
   }
   if (event.button == Buttons::Middle) {
-    if (event.type == Type::Hold) stepIndex = (stepIndex + 1) % STEP_COUNT;
+    if (event.type == Type::Hold) setMode(Mode::Step);
     else if (event.type == Type::Click) setMode(Mode::Select);
     else return false;
     return true;
   }
   // every press is a step, the Jogger adds up the ones during a move
-  if (event.type == Type::Press) jogger.queue(axis, event.button == Buttons::Top ? STEPS[stepIndex] : -STEPS[stepIndex]);
+  float step = stepSize(axis, stepIndex);
+  if (event.type == Type::Press) jogger.queue(axis, event.button == Buttons::Top ? step : -step);
   return false;
 }
 
 // A held jog button repeats once the last move is done, so it never runs ahead of the machine
 void repeatHeld() {
   if (mode != Mode::Jog || !jogger.idle() || wakeButton >= 0) return;
-  if (buttons.heldFor(Buttons::Top, REPEAT_DELAY_MS)) jogger.queue(axis, STEPS[stepIndex]);
-  else if (buttons.heldFor(Buttons::Bottom, REPEAT_DELAY_MS)) jogger.queue(axis, -STEPS[stepIndex]);
+  float step = stepSize(axis, stepIndex);
+  if (buttons.heldFor(Buttons::Top, REPEAT_DELAY_MS)) jogger.queue(axis, step);
+  else if (buttons.heldFor(Buttons::Bottom, REPEAT_DELAY_MS)) jogger.queue(axis, -step);
 }
 
 void setup() {
