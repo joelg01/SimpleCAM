@@ -6,7 +6,7 @@
 // opens the jog screen.
 // Jog screen: the top button moves the axis positive, the bottom one negative (held down it repeats),
 // the middle button goes back to the axis selection, holding it changes the step size.
-// Power: the screen dims after a while without a button press and goes dark later. A press on the
+// Power: the screen dims after a while without a button press and goes dark later (not on USB power). A press on the
 // dark screen only wakes it. The CPU runs at 80 MHz, the battery state is shown at the bottom right.
 //
 // Files: Moonraker (HTTP requests), Jogger (sends the moves and polls the position in its own task,
@@ -54,6 +54,7 @@ unsigned long lastActivity = 0;
 int wakeButton = -1;
 bool wakeButtonHeld = false;  // it sent its Hold, so no Click follows
 unsigned long lastBatteryPoll = 0;
+bool onExternalPower = false;
 
 void connectWifi() {
   screen.showConnecting(WIFI_SSID);
@@ -106,14 +107,24 @@ bool ignoreWakeButton(const Buttons::Event &event) {
   return true;
 }
 
-void updateLight() {
+// Returns true if the screen has to be redrawn
+bool updateLight() {
   if (wakeButton >= 0 && wakeButtonHeld && !buttons.heldFor(static_cast<Buttons::Id>(wakeButton), 0)) wakeButton = -1;
+  // on USB power the screen stays on, plugging in wakes it
+  if (onExternalPower) {
+    lastActivity = millis();
+    bool wasOff = light == Light::Off;
+    if (wasOff) M5.Display.wakeup();
+    setLight(Light::On);
+    return wasOff;  // nothing was drawn while it was dark
+  }
   // a held jog button keeps the screen on
   for (int b = 0; b < Buttons::COUNT; b++)
     if (buttons.heldFor(static_cast<Buttons::Id>(b), 0)) lastActivity = millis();
   unsigned long idle = millis() - lastActivity;
   if (idle >= OFF_AFTER_MS) setLight(Light::Off);
   else if (idle >= DIM_AFTER_MS) setLight(Light::Dim);
+  return false;
 }
 
 // Returns true if the battery display changed
@@ -122,8 +133,8 @@ bool pollBattery() {
   lastBatteryPoll = millis();
   int level = M5.Power.getBatteryLevel();
   auto charge = M5.Power.getChargeState();
-  bool external = charge == m5::charge_state_t::charging || charge == m5::charge_state_t::full;
-  return screen.setBattery(level, external);
+  onExternalPower = charge == m5::charge_state_t::charging || charge == m5::charge_state_t::full;
+  return screen.setBattery(level, onExternalPower);
 }
 
 // Returns true if the screen has to be redrawn
@@ -180,8 +191,8 @@ void loop() {
     if (!ignoreWakeButton(event)) changed |= handle(event);
   }
   repeatHeld();
-  updateLight();
   changed |= pollBattery();
+  changed |= updateLight();
 
   // the Jogger's task changes the position and status, redraw when it did. Not while dark,
   // waking redraws.

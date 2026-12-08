@@ -16,6 +16,16 @@ String formatStep(int axis, int stepIndex) {
   return String(step, step < 0.1f ? 2 : step < 1.0f ? 1 : 0) + (isRotary(axis) ? " deg" : " mm");
 }
 
+// X red, Y green, Z blue, A B C the same colors light; dim for the outer rows of the list
+uint32_t axisColor(int axis, bool dim) {
+  static const uint8_t RGB[][3] = {
+      {255, 40, 40}, {40, 220, 40}, {50, 110, 255},     // X Y Z
+      {255, 150, 150}, {150, 255, 150}, {150, 190, 255}  // A B C
+  };
+  const uint8_t *c = RGB[axis];
+  return dim ? M5Canvas::color888(c[0] / 2, c[1] / 2, c[2] / 2) : M5Canvas::color888(c[0], c[1], c[2]);
+}
+
 }  // namespace
 
 Screen::Screen() : canvas_(&M5.Display) {}
@@ -122,12 +132,19 @@ void Screen::drawSelect(const JogState &state, int axis) {
     if (a < 0 || a >= AXIS_COUNT) continue;
     int y = buttonY(1) + row * ROW_H;
     bool selected = row == 0;
-    if (selected) canvas_.fillRoundRect(4, y - ROW_H / 2 + 3, contentW_ - 8, ROW_H - 6, 8, TFT_ORANGE);
-    canvas_.setTextColor(selected ? TFT_BLACK : (row == -2 || row == 2 ? TFT_DARKGREY : TFT_WHITE));
+    bool outer = row == -2 || row == 2;
+    // a dark fill with an orange frame, so the colored letter stays readable
+    if (selected) {
+      canvas_.fillRoundRect(4, y - ROW_H / 2 + 3, contentW_ - 8, ROW_H - 6, 8, (uint16_t)0x2104);  // RGB565 dark grey
+      canvas_.drawRoundRect(4, y - ROW_H / 2 + 3, contentW_ - 8, ROW_H - 6, 8, TFT_ORANGE);
+      canvas_.drawRoundRect(5, y - ROW_H / 2 + 4, contentW_ - 10, ROW_H - 8, 7, TFT_ORANGE);
+    }
 
     canvas_.setFont(&fonts::FreeSansBold18pt7b);
     canvas_.setTextDatum(middle_left);
+    canvas_.setTextColor(axisColor(a, outer));
     canvas_.drawString(String(AXES[a]), 14, y);
+    canvas_.setTextColor(outer ? TFT_DARKGREY : TFT_WHITE);
     canvas_.setFont(&fonts::FreeSans12pt7b);
     canvas_.setTextDatum(middle_right);
     canvas_.drawString(formatPosition(state, a), contentW_ - 14, y);
@@ -142,9 +159,13 @@ void Screen::drawJog(const JogState &state, int axis, int stepIndex) {
   canvas_.fillScreen(TFT_BLACK);
   int middle = buttonY(1);
   canvas_.setFont(&fonts::FreeSansBold18pt7b);
+  canvas_.setTextDatum(top_left);
+  String letter(AXES[axis]);
+  int titleX = (contentW_ - canvas_.textWidth("Jog " + letter)) / 2;
   canvas_.setTextColor(TFT_ORANGE);
-  canvas_.setTextDatum(top_center);
-  canvas_.drawString(String("Jog ") + AXES[axis], contentW_ / 2, 10);
+  canvas_.drawString("Jog ", titleX, 10);
+  canvas_.setTextColor(axisColor(axis, false));
+  canvas_.drawString(letter, titleX + canvas_.textWidth("Jog "), 10);
 
   canvas_.setTextColor(TFT_WHITE);
   canvas_.setTextDatum(middle_center);
