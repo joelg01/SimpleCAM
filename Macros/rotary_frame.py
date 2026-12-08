@@ -65,6 +65,7 @@ class RotaryFrame:
         self.a_axis = self._optional_pair(config, 'a_axis_y', 'a_axis_z')
         self.c_axis = self._optional_pair(config, 'c_axis_x', 'c_axis_y')
         self.angles = [0., 0., 0.]
+        self.point = [0., 0., 0.] # rotation point of the last SET_ROTARY_FRAME, from the work zero at all axes 0
         self.matrix = IDENTITY
         self.offset = [0., 0., 0.]
         self.zero = None # machine position of the work zero without tool length, while the axes are turned
@@ -107,6 +108,8 @@ class RotaryFrame:
             'has_c': self.c_axis is not None,
             # like toolhead.position, but in the rotated system: macros that write G92 need this one
             'position': {'x': position[0], 'y': position[1], 'z': position[2]},
+            # the handwheel passes it on when it turns one axis, so the program zero stays where it is
+            'point': list(self.point),
         }
 
     # Commands
@@ -131,6 +134,7 @@ class RotaryFrame:
         self.angles = [a, b, c]
         if not self.active():
             point = [0., 0., 0.] # straight again: the original zero, not a shifted one
+        self.point = point
         self.matrix, self.offset = self._calculate(point)
         if not self.active():
             self.zero = None
