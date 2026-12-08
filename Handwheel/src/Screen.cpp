@@ -56,6 +56,32 @@ void Screen::drawButtonLabels(const char *top, const char *middle, const char *b
   canvas_.drawString(bottom, x, buttonY(2));
 }
 
+bool Screen::setBattery(int level, bool external) {
+  if (level == batteryLevel_ && external == batteryExternal_) return false;
+  batteryLevel_ = level;
+  batteryExternal_ = external;
+  return true;
+}
+
+// A small battery below the bottom button label, a yellow flash while on USB power
+void Screen::drawBattery() {
+  const int w = 28, h = 13;
+  int x = contentW_ + (LABEL_W - w - 3) / 2;
+  int y = height_ - h - 8;
+  uint16_t color = batteryLevel_ < 0 ? TFT_DARKGREY : batteryLevel_ > 50 ? TFT_GREEN
+                 : batteryLevel_ > 25 ? TFT_YELLOW : TFT_RED;
+  canvas_.drawRect(x, y, w, h, TFT_LIGHTGREY);
+  canvas_.fillRect(x + w, y + 4, 3, h - 8, TFT_LIGHTGREY);  // the tip
+  if (batteryLevel_ > 0) canvas_.fillRect(x + 2, y + 2, (w - 4) * min(batteryLevel_, 100) / 100, h - 4, color);
+  if (batteryExternal_) {
+    int cx = x + w / 2, cy = y + h / 2;
+    canvas_.fillTriangle(cx + 2, y - 2, cx - 5, cy + 1, cx + 1, cy + 1, TFT_BLACK);
+    canvas_.fillTriangle(cx - 2, y + h + 1, cx + 5, cy - 1, cx - 1, cy - 1, TFT_BLACK);
+    canvas_.fillTriangle(cx + 1, y, cx - 4, cy + 1, cx, cy + 1, TFT_YELLOW);
+    canvas_.fillTriangle(cx - 1, y + h - 1, cx + 4, cy - 1, cx, cy - 1, TFT_YELLOW);
+  }
+}
+
 void Screen::drawStatus(const JogState &state) {
   String text = state.status;
   bool error = state.statusIsError;
@@ -108,6 +134,7 @@ void Screen::drawSelect(const JogState &state, int axis) {
   }
   drawStatus(state);
   drawButtonLabels("^", "OK", "v");
+  drawBattery();
   canvas_.pushSprite(0, 0);
 }
 
@@ -133,5 +160,6 @@ void Screen::drawJog(const JogState &state, int axis, int stepIndex) {
 
   drawStatus(state);
   drawButtonLabels("+", "Back", "-");
+  drawBattery();
   canvas_.pushSprite(0, 0);
 }
