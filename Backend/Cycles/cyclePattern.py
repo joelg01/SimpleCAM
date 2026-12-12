@@ -94,9 +94,16 @@ class PatternMixin:
     def paint_icon(self, painter):
         self.inner.paint_icon(painter)
 
-    def paint_inner_icon(self, painter, x, y, scale, mirrored = False):
-        # the icon of the repeated cycle, smaller, its top left corner at x, y (the top right one if mirrored)
+    def paint_inner_icon(self, painter, x, y, scale, mirrored = False, angle = 0):
+        # the icon of the repeated cycle, smaller, its top left corner at x, y (the top right one if mirrored),
+        # turned counterclockwise by angle (degrees) around its center
         painter.save()
+        if angle:
+            half = scale * cycleIcon.ICON_BOX / 2
+            center = (x - half if mirrored else x + half), y + half
+            painter.translate(*center)
+            painter.rotate(-angle) # Qt turns clockwise on the screen (Y down)
+            painter.translate(-center[0], -center[1])
         painter.translate(x, y)
         painter.scale(-scale if mirrored else scale, scale)
         self.inner.paint_icon(painter)
@@ -322,7 +329,7 @@ class CyclePatternCircle(PatternMixin, Cycle):
         return errors
 
     def paint_icon(self, painter):
-        # three copies of the repeated cycle on a circle
+        # three copies of the repeated cycle on a circle, each turned with the pattern (the top one as it is)
         c = cycleIcon.CENTER
         painter.setPen(cycleIcon.pen(cycleIcon.OUTLINE, 0.8))
         painter.setBrush(Qt.NoBrush)
@@ -331,4 +338,4 @@ class CyclePatternCircle(PatternMixin, Cycle):
         for angle in (90, 210, 330):
             x = c + 5 * np.cos(np.deg2rad(angle)) - size / 2
             y = c - 5 * np.sin(np.deg2rad(angle)) - size / 2
-            self.paint_inner_icon(painter, x, y, 0.4)
+            self.paint_inner_icon(painter, x, y, 0.4, angle = angle - 90)
