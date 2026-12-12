@@ -6,6 +6,7 @@ from Backend.Cycles.cycleRotateAxes import CycleRotateAxes
 from Backend.Cycles.cycleResetRotation import CycleResetRotation
 from Backend.Cycles.cycleMillFace import CycleMillFace
 from Backend.Cycles.cycleMillLine import CycleMillLine
+from Backend.Cycles.cycleMillArc import CycleMillArc
 from Backend.Cycles.cycleMillOpenRectPocket import CycleMillOpenRectPocket
 from Backend.Cycles.cycleMillRectPocket import CycleMillRectPocket
 from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket

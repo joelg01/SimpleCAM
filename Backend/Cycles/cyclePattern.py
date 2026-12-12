@@ -224,7 +224,7 @@ class CyclePatternMirror(PatternMixin, Cycle):
         result = super().copies()
         if ("X_END", "Y_END") in self.inner._points and not self.inner.mirror_keeps_direction:
             params = result[1].params
-            for start, end in (("X_START", "X_END"), ("Y_START", "Y_END")):
+            for start, end in [("X_START", "X_END"), ("Y_START", "Y_END")] + list(self.inner.mirror_swapped_params):
                 params[start][1], params[end][1] = params[end][1], params[start][1]
         return result
 

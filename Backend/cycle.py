@@ -54,6 +54,9 @@ class Cycle:
     legacy_code = None
     # True: a mirrored copy keeps Start and End instead of swapping them, keep_direction in Pattern_Mirror must match
     mirror_keeps_direction = False
+    # (start key, end key) of parameters that belong to Start and End, a mirrored copy swaps them with the points.
+    # swapped_params in Pattern_Mirror must list them
+    mirror_swapped_params = []
     # parameters shown as a checkbox, their value is 1 or 0
     bool_params = []
     # text parameters with several lines (e.g. a path), shown as a text box
