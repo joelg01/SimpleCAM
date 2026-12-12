@@ -137,6 +137,17 @@ The tool database is stored apart from the programs, so every program uses the s
 - The views show cycles on the turned part in purple, where they land on the part.
 - The views assume all axes are at 0 when the program starts.
 """),
+    ("Machine", """
+The **Machine** page runs the program of the Program page on the machine, through Moonraker (the server Mainsail uses too). Mainsail keeps working next to it.
+
+- Enter the **IP address** of the machine on the right and press Connect. Port 7125 is used unless the address ends in :port. The app reconnects by itself and remembers the address.
+- The bar at the top shows the connection, the job with its progress and the feed override of the potentiometer.
+- **Send Program** saves the program, uploads it into the folder SimpleCAM on the machine and starts it.
+- **Send Selected** runs only the selected cycles, **Start from Selected** the program from the first selected cycle to the end. Both first set **the tool and the rotary position the program has there**, so they run like inside the program.
+- Every start asks first. Cycles with errors are refused, correct them on the Program page.
+- **Pause**, **Resume** and **Cancel** control the running job. The feed override stays on the potentiometer.
+- The machine uses **the work zero it has now**, set it before starting.
+"""),
     ("Machine Setup (Klipper)", """
 The macros that run the programs are in the folder **Macros** of the app, a copy of the Klipper config directory (~/printer_data/config).
 

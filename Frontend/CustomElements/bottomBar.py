@@ -22,7 +22,7 @@ class BottomBar(QWidget):
     The bar at the bottom of the window, the same on every page: the actions of the shown page on the left, a button
     per page on the right, the one of the shown page marked (like a tab, not a button that names another state)
     """
-    PAGES = ("Program", "Prepare", "Help")
+    PAGES = ("Program", "Machine", "Prepare", "Help")
     HEIGHT = 46 # px, room for one row of buttons
     pageRequested = Signal(str) # name of the page button clicked
 

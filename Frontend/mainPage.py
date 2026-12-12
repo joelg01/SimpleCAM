@@ -4,27 +4,24 @@ from functools import partial
 
 from PySide6.QtCore import QMimeData, QSize, QTimer
 from PySide6.QtGui import QCursor, QKeySequence, QShortcut, Qt
-from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QPushButton, QCheckBox, QButtonGroup, \
-    QListWidgetItem, QFileDialog, QMenu, QSplitter, QLabel, QMessageBox, QStackedWidget, QSizePolicy, QListView, QApplication
+from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QFileDialog, QMenu, \
+    QMessageBox, QSizePolicy, QListView, QApplication
 
 from Backend.cycle import Cycle
 from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
 from Backend.program import Program
 from Backend.expression import evaluate
 import Backend.Cycles # registers all cycle classes
-from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
 from Frontend.CustomElements.cycleIcon import cycle_icon
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.hintBar import HintBar
 from Frontend.CustomElements.panelRow import panel_row
+from Frontend.CustomElements.visualizationPanel import VisualizationPanel
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget, \
     ParameterToolWidget, ParameterCheckboxWidget, ParameterTextWidget, ParameterMaterialWidget
 from Frontend.CustomElements.pushButton import PushButton
-from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
-from Frontend.CustomElements.view3D import View3D
-from Frontend.CustomElements.visualizationView import VisualizationView
 from Frontend.colors import Colors
 from Frontend.mainPageHandler import MainPageHandler
 from Frontend.recentPrograms import add_recent_program, menu_labels, recent_programs
@@ -90,59 +87,9 @@ class MainPage(QWidget):
         param_box.addWidget(self.param_list)
 
         # Visualization Box
-        visu_widget = UserNoInteractWidget()
-
-
-        splitter = QSplitter(Qt.Vertical)
-        visu_box = QVBoxLayout(visu_widget)
-        visu_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        self.xy_visualization = VisualizationView(scene_class=XYVisualizationScene)
-        self.xz_visualization = VisualizationView(scene_class=XZVisualizationScene)
-        splitter.addWidget(self.xy_visualization)
-        splitter.addWidget(self.xz_visualization)
-        # XY 2/3, XZ 1/3 of the height, also after resizing the window
-        splitter.setStretchFactor(0, 2)
-        splitter.setStretchFactor(1, 1)
-        splitter.setSizes([2000, 1000])
-
-        # the 2D views or the 3D view, the button in the header switches
-        self.view_3d = View3D()
-        self.visu_stack = QStackedWidget()
-        self.visu_stack.addWidget(splitter)
-        self.visu_stack.addWidget(self.view_3d)
-        # 2D or 3D as two tabs, the active one highlighted (a single button would have to name the other one)
-        self.view_2d_tab = QPushButton("2D")
-        self.view_3d_tab = QPushButton("3D")
-        view_tabs = QButtonGroup(self)
-        for tab in (self.view_2d_tab, self.view_3d_tab):
-            tab.setCheckable(True)
-            tab.setFixedWidth(50)
-            tab.setStyleSheet(f"QPushButton {{ background-color: {Colors.background_button}; }}"
-                              f"QPushButton:checked {{ background-color: {Colors.background_page}; color: white; }}")
-            view_tabs.addButton(tab)
-        self.view_2d_tab.setChecked(True)
-        self.grid_box = QCheckBox("Grid")
-        self.grid_box.setChecked(True)
-        self.grid_box.setToolTip("Ticked: the 3D view shows the grid and the axes")
-        self.grid_box.hide() # only for the 3D view
-        # the views show the cycles up to the selected one (stepping through the program) or all of them
-        # a checkbox, its tick shows the state (a button would have to name the other one)
-        self.show_all_box = QCheckBox("Show all cycles")
-        self.show_all_box.setToolTip("Ticked: the views show the whole program. "
-                                     "Not ticked: only the cycles up to the selected one, to step through the program")
-        for box in (self.show_all_box, self.grid_box):
-            box.setStyleSheet(f"QCheckBox {{ background-color: {Colors.background_button}; color: black; "
-                              f"font-weight: bold; padding: 0px 8px; }}")
-        visu_header = QHBoxLayout()
-        visu_header.setContentsMargins(0, 0, 0, 0)
-        visu_header.setSpacing(0)
-        visu_header.addWidget(UserBigLabel("Visualization"))
-        visu_header.addWidget(self.grid_box)
-        visu_header.addWidget(self.show_all_box)
-        visu_header.addWidget(self.view_2d_tab)
-        visu_header.addWidget(self.view_3d_tab)
-        visu_box.addLayout(visu_header)
-        visu_box.addWidget(self.visu_stack)
+        self.visualization = VisualizationPanel(self.handler, self.library)
+        visu_widget = self.visualization
+        self.xy_visualization, self.xz_visualization = self.visualization.views_2d()
 
         # the three boxes side by side, their widths can be dragged
         middle_widget, self.middle_splitter = panel_row([(cycles_widget, self.CYCLES_MIN_WIDTH, self.CYCLES_MIN_WIDTH),
@@ -184,18 +131,11 @@ class MainPage(QWidget):
         self.save_program_button.clicked.connect(self.save_program_clicked)
         self.load_program_button.clicked.connect(self.load_program_clicked)
         self.create_program_button.clicked.connect(self.create_program_clicked)
-        self.view_3d_tab.toggled.connect(self.set_3d_view)
-        self.grid_box.toggled.connect(self.view_3d.set_grid_visible)
-        self.show_all_box.toggled.connect(self.set_show_all)
 
         # Connect Signals
         self.cycles_list.action_requested.connect(self.list_action_requested)
         self.cycles_list.cycles_dropped.connect(self.select_cycles) # keeps the dragged cycles selected
         self.cycles_list.cycle_toggled.connect(self.cycle_toggled)
-        self.xy_visualization.scaleChanged.connect(self.xz_visualization.scaleView)
-        self.xz_visualization.scaleChanged.connect(self.xy_visualization.scaleView)
-        self.xy_visualization.hScrollChanged.connect(self.xz_visualization.setHScroll)
-        self.xz_visualization.hScrollChanged.connect(self.xy_visualization.setHScroll)
         self.xy_visualization.cycleClicked.connect(self.load_all)
         self.xz_visualization.cycleClicked.connect(self.load_all)
         # the cycle under the mouse in the list or a 2D view is highlighted in all of them and in the 3D view
@@ -428,20 +368,7 @@ class MainPage(QWidget):
         self.cycles_widget.setMinimumWidth(max(self.CYCLES_MIN_WIDTH, self.cycles_list.fitting_width()))
 
     def update_visualization(self):
-        self.handler.active_program.sync_stock(self.library)
-        self.xy_visualization.update_visu(self.handler, self.library)
-        self.xz_visualization.update_visu(self.handler, self.library)
-        if self.visu_stack.currentWidget() is self.view_3d: # carving is only worth it while it is visible
-            self.view_3d.update_visu(self.handler, self.library)
-
-    def set_3d_view(self, show_3d):
-        self.visu_stack.setCurrentWidget(self.view_3d if show_3d else self.visu_stack.widget(0))
-        self.grid_box.setVisible(show_3d)
-        self.update_visualization()
-
-    def set_show_all(self, show_all):
-        self.handler.show_all_cycles = show_all
-        self.update_visualization()
+        self.visualization.refresh()
 
     def set_hovered_cycle(self, index):
         # -1 for none. The stock isn't highlighted, it is the whole block
@@ -449,8 +376,7 @@ class MainPage(QWidget):
         if 0 <= index < len(cycles) and cycles[index].pinned:
             index = -1
         self.cycles_list.set_highlighted(index)
-        for view in (self.xy_visualization, self.xz_visualization, self.view_3d):
-            view.set_highlighted(index)
+        self.visualization.set_highlighted(index)
 
     def add_button_clicked(self):
         self.show_add_menu(other=False)
@@ -561,6 +487,15 @@ class MainPage(QWidget):
         if answer == QMessageBox.Save:
             return self.save_program_clicked()
         return answer == QMessageBox.Discard
+
+    def confirm_save_for(self, title, purpose):
+        # True when the file holds the program as it is, after asking to save it (e.g. before sending it to the machine)
+        program = self.handler.active_program
+        if not self.handler.modified() and os.path.isfile(program.file_path):
+            return True
+        answer = QMessageBox.question(self, title, f"{program.file_name} has to be saved to {purpose}. Save it now?",
+                                      QMessageBox.Save | QMessageBox.Cancel, QMessageBox.Save)
+        return answer == QMessageBox.Save and self.save_program_clicked()
 
     def restore_hint(self):
         # the hint that was replaced by the save message, also if the selection changed in the meantime

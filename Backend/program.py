@@ -4,6 +4,8 @@ from Backend.cycle import Cycle, CycleError, OFF_PREFIX
 from Backend.cyclehelper import TOOL_RADIUS
 from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
 from Backend.Cycles.cycleStock import CycleStock
+from Backend.Cycles.cycleResetRotation import CycleResetRotation
+from Backend.Cycles.cycleRotateAxes import CycleRotateAxes
 from Backend.Cycles.cycleToolChange import CycleToolChange
 from Backend.rotaryFrame import IDENTITY
 from Backend.stock import COMMENT_PREFIX, MATERIAL_PREFIX, Stock
@@ -116,19 +118,58 @@ class Program:
 
     def save(self, library):
         # library: the tool library, cycles that calculate their moves in the CAM (Mill Profile) need the active tool
-        lines = ["# " + os.path.basename(self.file_path)]
-        stock = self.stock_cycle.stock()
-        if stock is not None:
-            lines.append(stock.comment())
-        material = self.stock_cycle.material_comment()
-        if material is not None:
-            lines.append(material)
-        lines += [cycle.program_gcode(self.library_tool(index, library)) if cycle.enabled else cycle.stored_gcode()
-                  for index, cycle in enumerate(self.program_array) if index > 0]
-        lines += ["# End of Program", "Resting_Position"]
+        text, _ = self.gcode_text(library)
         # UTF-8 like Klipper reads it, names of tools and materials can have umlauts
         with open(self.file_path, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines))
+            f.write(text)
+
+    def gcode_text(self, library, rows = None):
+        """
+        The text of the program file, or with rows (sorted indices) a job of only those cycles that runs like they do
+        in the program: the tool and the rotary position active before the first of them are set first. Turned off
+        cycles are left out of a job. Returns the text and per row the byte offset of its first line in the UTF-8
+        text (the machine reports the position in the file it runs)
+        """
+        lines = ["# " + os.path.basename(self.file_path)]
+        starts = {}
+        if rows is None:
+            stock = self.stock_cycle.stock()
+            if stock is not None:
+                lines.append(stock.comment())
+            material = self.stock_cycle.material_comment()
+            if material is not None:
+                lines.append(material)
+            rows = range(1, len(self.program_array))
+        else:
+            rows = [row for row in rows if row > 0 and self.program_array[row].enabled]
+            if rows:
+                lines[0] += f": cycles {self.label(rows[0]).split(':')[0]} to {self.label(rows[-1]).split(':')[0]}"
+                lines += self.setup_lines(rows[0], library)
+        offset = sum(len(line.encode("utf-8")) + 1 for line in lines)
+        for row in rows:
+            cycle = self.program_array[row]
+            text = cycle.program_gcode(self.library_tool(row, library)) if cycle.enabled else cycle.stored_gcode()
+            starts[row] = offset
+            lines.append(text)
+            offset += len(text.encode("utf-8")) + 1
+        lines += ["# End of Program", "Resting_Position"]
+        return "\n".join(lines), starts
+
+    def setup_lines(self, row, library):
+        # the lines that put the machine into the state the program has before cycle row: its tool (with the tool data)
+        # and its rotary position, a reset if the program turned the axes and turned them back
+        lines = []
+        tool_number = self.active_tool(row - 1)
+        if tool_number is not None:
+            lines.append(CycleToolChange(f"M6 T{tool_number}").program_gcode(self.library_tool(row - 1, library)))
+        frame = self.frames()[row - 1]
+        if frame.turned():
+            x, y, z = frame.point
+            lines.append(f"{CycleRotateAxes.code} A={frame.a:g} B={frame.b:g} C={frame.c:g} X={x:g} Y={y:g} Z={z:g}")
+        elif any(cycle.enabled and isinstance(cycle, (CycleRotateAxes, CycleResetRotation))
+                 for cycle in self.program_array[1:row]):
+            lines.append(CycleResetRotation.code)
+        return lines
 
     def save_warnings(self, library):
         # per cycle whose saved lines can't run on the machine: "<label>: <reason>"

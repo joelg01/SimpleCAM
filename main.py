@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QStyle,
 from Frontend.helpPage import HelpPage
 from Frontend.colors import Colors
 from Frontend.CustomElements.bottomBar import BottomBar
+from Frontend.machinePage import MachinePage
 from Frontend.mainPage import MainPage
 from Frontend.preparePage import PreparePage
 from Backend.toolLibrary import ToolLibrary
@@ -37,9 +38,11 @@ class MainWindow(QMainWindow):
         # Create pages
         self.library = ToolLibrary() # one tool library for all pages
         self.main_page = MainPage(self.library)
+        self.machine_page = MachinePage(self.main_page, self.library) # runs the program of the main page
         self.prepare_page = PreparePage(self.library) # tools, DXF import
         self.about_page = HelpPage()
-        self.pages = {"Program": self.main_page, "Prepare": self.prepare_page, "Help": self.about_page}
+        self.pages = {"Program": self.main_page, "Machine": self.machine_page, "Prepare": self.prepare_page,
+                      "Help": self.about_page}
         for page in self.pages.values():
             self.stack.addWidget(page)
 
@@ -58,9 +61,10 @@ class MainWindow(QMainWindow):
         if name == "Help":
             self.open_help() # before switching, it opens on the topic of the page shown
         elif name == "Program" and self.stack.currentWidget() is not self.main_page:
-            # tools may have changed on the tools page, rebuild the tool selections
-            index = self.main_page.handler.active_cycle_index
-            self.main_page.load_all(index if index >= 0 else 9999)
+            # tools may have changed on the tools page, rebuild the tool selections; the selection of the machine page stays
+            handler = self.main_page.handler
+            index = handler.active_cycle_index
+            self.main_page.load_all(index if index >= 0 else 9999, sorted(handler.selected_indices))
         page = self.pages[name]
         self.stack.setCurrentWidget(page)
         self.bottom_bar.show_page(name, page.actions)
@@ -72,6 +76,8 @@ class MainWindow(QMainWindow):
             handler = self.main_page.handler
             if 0 <= handler.active_cycle_index < len(handler.active_program.program_array):
                 self.about_page.show_cycle_topic(type(handler.active_cycle))
+        elif current is self.machine_page:
+            self.about_page.show_guide("Machine")
         elif current is self.prepare_page:
             self.about_page.show_guide(("Tools", "Tools", "Tools", "DXF Import")[self.prepare_page.stack.currentIndex()])
 

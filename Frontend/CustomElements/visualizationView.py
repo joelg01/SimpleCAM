@@ -85,6 +85,7 @@ class VisualizationView(QGraphicsView):
         self.viewport().setCursor(Qt.OpenHandCursor)
         # moves without a pressed button too: the cursor over a handle and the cycle under the mouse
         self.viewport().setMouseTracking(True)
+        self.editable = True # False: no handles, the views only show the program (machine page)
         self._drag = None # the handle being dragged: point index, its start in program coordinates, press position
         self._snap_points = [] # (x, y, cycle index, point index) of the shown cycles, for snapping
         self._handles = [] # the handles of the selected cycle: kind, index, program point, directions, frame
@@ -416,7 +417,7 @@ class VisualizationView(QGraphicsView):
             self._snap_points += [(to_part(frame, point), i, "z", p) for p, point in enumerate(cycles[i].z_handle_points())]
         self._handles = []
         self._handle_points = []
-        if not 0 <= active_index < len(cycles):
+        if not self.editable or not 0 <= active_index < len(cycles):
             return
         cycle = cycles[active_index]
         frame = cycle.handle_frame(frames[active_index])
