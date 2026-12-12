@@ -9,7 +9,9 @@ from Backend.expression import evaluate
 from Backend.tool import Tool
 from Backend.toolLibrary import Cutter
 from Frontend.CustomElements.cuttingDataTable import CuttingDataTable
+from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.hintBar import HintBar
+from Frontend.CustomElements.panelRow import panel_row
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.userLabels import UserBigLabel
 from Frontend.CustomElements.userWidgets import ParameterItemWidget, ParameterTextWidget, UserInteractWidget, \
@@ -51,7 +53,7 @@ class DatabasePage(QWidget):
     by_material = True # the table rows are the materials of the selected entry, else its cutters
     add_label = "New"
 
-    def __init__(self, switch_page, library):
+    def __init__(self, library):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
         self.library = library
@@ -61,7 +63,6 @@ class DatabasePage(QWidget):
         self.hint_label = HintBar()
 
         list_widget = UserInteractWidget()
-        list_widget.setFixedWidth(200)
         list_box = QVBoxLayout(list_widget)
         list_box.setContentsMargins(0, 0, 0, 0)
         list_box.addWidget(UserBigLabel(self.entries_title))
@@ -71,7 +72,6 @@ class DatabasePage(QWidget):
         list_box.addWidget(self.entry_list)
 
         param_widget = UserNoInteractWidget()
-        param_widget.setFixedWidth(250)
         param_box = QVBoxLayout(param_widget)
         param_box.setContentsMargins(0, 0, 0, 0)
         self.param_label = UserBigLabel(self.title)
@@ -86,37 +86,24 @@ class DatabasePage(QWidget):
         self.table = CuttingDataTable(library)
         table_box.addWidget(self.table)
 
-        middle_widget = QWidget()
-        middle_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
-        middle = QHBoxLayout(middle_widget)
-        middle.addWidget(list_widget)
-        middle.addWidget(param_widget)
-        middle.addWidget(table_widget)
+        # the boxes side by side, their widths can be dragged
+        middle_widget, _ = panel_row([(list_widget, 200, 150), (param_widget, 250, 200), (table_widget, None, 300)])
 
-        bottom_bar_widget = QWidget()
-        bottom_bar_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
-        bottom_bar_widget.setFixedHeight(110)
-        bottom_bar = QHBoxLayout(bottom_bar_widget)
+        # actions in the bottom bar of the window
         self.new_button = PushButton(self.add_label)
         self.modify_button = PushButton("Modify")
         self.add_data_button = PushButton("Add Cutting Data")
-        return_button = PushButton("Return")
-        help_button = PushButton("Help")
-        for button in (self.new_button, self.modify_button, self.add_data_button, return_button, help_button):
-            bottom_bar.addWidget(button)
+        self.actions = ActionBar([self.new_button, self.modify_button, self.add_data_button])
 
         layout = QVBoxLayout(self)
         layout.addWidget(self.hint_label)
         layout.addWidget(middle_widget)
-        layout.addWidget(bottom_bar_widget)
 
         self.entry_list.itemClicked.connect(lambda: self.entry_selected(self.entry_list.currentRow()))
         self.entry_list.customContextMenuRequested.connect(self.show_list_menu)
         self.new_button.clicked.connect(self.new_clicked)
         self.modify_button.clicked.connect(lambda: self.show_modify_menu(QCursor.pos()))
         self.add_data_button.clicked.connect(lambda: self.show_add_data_menu(QCursor.pos()))
-        return_button.clicked.connect(lambda: switch_page(0))
-        help_button.clicked.connect(lambda: switch_page(10))
         self.table.keyFocused.connect(self.show_table_hint)
         self.table.changed.connect(lambda: self.show_table_hint(self.table.column_key(self.table.currentColumn())))
         self.table.customContextMenuRequested.connect(self.show_table_menu)

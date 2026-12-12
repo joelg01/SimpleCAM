@@ -8,7 +8,9 @@ from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QL
 from Backend.cycle import Cycle
 import Backend.Cycles # registers all cycle classes
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
+from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
+from Frontend.CustomElements.panelRow import panel_row
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.sketchView import SketchView
 from Frontend.CustomElements.userLabels import UserBigLabel
@@ -43,10 +45,10 @@ SimpleCAM puts a milling program together from cycles: a pocket, a slot, a hole,
 
 ## The usual way
 - **Prepare > Cutters** and **Materials**: enter your cutters and their cutting data per material once, **Prepare > Tools** puts the cutters into numbered tools.
-- **Create new Program** or **Load Program**, choose the **Material** on the Stock entry.
+- **New** or **Load** in the bottom bar of the Program page, choose the **Material** on the Stock entry.
 - **Add Other > Tool Change** selects the tool for the cycles after it.
 - **Add Cycle** adds the machining, its parameters are in the middle column.
-- Check the views and the red marks of errors, then **Save Program**.
+- Check the views and the red marks of errors, then **Save**.
 - Upload the .gcode file in Mainsail and start it like a print.
 
 ## Coordinates
@@ -55,6 +57,8 @@ Z is the floor of a cut and **Stock in Z** the material above it that gets remov
 The program doesn't set the workpiece zero, the machine keeps its current one. Set it on the machine before starting.
 """),
     ("Program and Cycle List", """
+The buttons on the right of the bottom bar switch between the pages **Program**, **Prepare** and **Help**, the one shown is marked; left of them are the actions of the page. The boxes of a page can be made wider or narrower by dragging the gap between them.
+
 The left column lists the cycles in the order the machine runs them. The **Stock** at the top is the raw material, it doesn't move the machine.
 
 - **Add Cycle** and **Add Other** insert a new cycle below the selected one.
@@ -64,7 +68,7 @@ The left column lists the cycles in the order the machine runs them. The **Stock
 - **Copy and paste** works between programs: the cycles go to the clipboard as program lines and are pasted below the selected cycle. Lines of a program copied from a text editor can be pasted as well.
 - **Modify Program** shifts or rotates all cycles at once and has Undo and Redo.
 - A cycle with a **red background** would stop the program on the machine, its tooltip and the top bar say why.
-- **Load Program** offers the programs opened last, "Browse..." opens any file.
+- **Load** offers the programs opened last, "Browse..." opens any file.
 - The program name shows a * while there are unsaved changes. Loading another program or closing the window asks to save them.
 """),
     ("Parameters", """
@@ -178,7 +182,7 @@ class HelpPage(QWidget):
     Help: guides to the app and a topic per cycle with its description, pictures and the hint of every parameter,
     the texts the cycle classes show in the hint bar of the main page
     """
-    def __init__(self, switch_page):
+    def __init__(self):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
         self.cycle = None # the cycle of the topic shown, None for a guide
@@ -186,7 +190,6 @@ class HelpPage(QWidget):
 
         # Topics Box
         topics_widget = UserInteractWidget()
-        topics_widget.setFixedWidth(240)
         topics_box = QVBoxLayout(topics_widget)
         topics_box.setContentsMargins(0, 0, 0, 0)
         topics_box.addWidget(UserBigLabel("Help"))
@@ -228,25 +231,12 @@ class HelpPage(QWidget):
         self.text.setFont(font)
         content_box.addWidget(self.text)
 
-        middle_widget = QWidget()
-        middle_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
-        middle = QHBoxLayout(middle_widget)
-        middle.addWidget(topics_widget)
-        middle.addWidget(content_widget)
-
-        # Bottom bar
-        bottom_bar_widget = QWidget()
-        bottom_bar_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
-        bottom_bar_widget.setFixedHeight(110)
-        bottom_bar = QHBoxLayout(bottom_bar_widget)
-        bottom_bar.addStretch()
-        return_button = PushButton("Return")
-        return_button.clicked.connect(lambda: switch_page(-1)) # back to the page the help was opened from
-        bottom_bar.addWidget(return_button)
+        # the boxes side by side, their widths can be dragged
+        middle_widget, _ = panel_row([(topics_widget, 240, 180), (content_widget, None, 400)])
+        self.actions = ActionBar() # nothing to do in the bottom bar besides the page buttons
 
         main_layout = QVBoxLayout(self)
         main_layout.addWidget(middle_widget)
-        main_layout.addWidget(bottom_bar_widget)
 
         self.topics = [] # per topic: (title, text) of a guide or a cycle class
         self.fill_topics()

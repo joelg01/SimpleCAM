@@ -10,7 +10,9 @@ from Backend.dxfDrawing import DxfDrawing, DxfError
 from Backend.profilePath import PathError
 from Frontend.CustomElements.dxfView import DxfView
 from Frontend.CustomElements.gridScene import GridScene
+from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.hintBar import HintBar
+from Frontend.CustomElements.panelRow import panel_row
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.userLabels import UserBigLabel
 from Frontend.CustomElements.userWidgets import ParameterItemWidget, UserInteractWidget, UserNoInteractWidget
@@ -23,7 +25,7 @@ SELECT_HINT = ("Click an element to select its whole contour (a closed path star
 
 class DxfPage(QWidget):
     """Loads a DXF, joins selected elements to a path and shows it as the G-code that Mill Profile takes as Path."""
-    def __init__(self, switch_page):
+    def __init__(self):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
         self.drawing = None
@@ -47,7 +49,6 @@ class DxfPage(QWidget):
         ################################################################################################################
         # Layers and Position Box
         layers_widget = UserInteractWidget()
-        layers_widget.setFixedWidth(180)
         layers_box = QVBoxLayout(layers_widget)
         layers_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         layers_box.addWidget(UserBigLabel("Layers"))
@@ -78,7 +79,6 @@ class DxfPage(QWidget):
 
         # G-code Box
         gcode_widget = UserNoInteractWidget()
-        gcode_widget.setFixedWidth(280)
         gcode_box = QVBoxLayout(gcode_widget)
         gcode_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         gcode_box.addWidget(UserBigLabel("Profile G-Code"))
@@ -88,42 +88,25 @@ class DxfPage(QWidget):
         self.gcode.setLineWrapMode(QPlainTextEdit.NoWrap)
         gcode_box.addWidget(self.gcode)
 
-        # Main middle Box
-        middle_widget = QWidget()
-        middle_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
-        middle = QHBoxLayout(middle_widget)
-        middle.addWidget(layers_widget)
-        middle.addWidget(view_widget)
-        middle.addWidget(gcode_widget)
+        # the boxes side by side, their widths can be dragged
+        middle_widget, _ = panel_row([(layers_widget, 180, 150), (view_widget, None, 300), (gcode_widget, 280, 200)])
 
-        ################################################################################################################
-        ############################### Bottom bar
-        ################################################################################################################
-        bottom_bar_widget = QWidget()
-        bottom_bar_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
-        bottom_bar_widget.setFixedHeight(110)
-        bottom_bar = QHBoxLayout(bottom_bar_widget)
+        # actions in the bottom bar of the window
         self.load_button = PushButton("Load DXF")
         self.zero_button = PushButton("Set Zero")
         self.reverse_button = PushButton("Reverse Path")
         self.start_button = PushButton("Next Start Point")
         self.copy_button = PushButton("Copy G-Code")
-        return_button = PushButton("Return")
-        help_button = PushButton("Help")
         for button, action in ((self.load_button, self.load_clicked), (self.zero_button, self.zero_clicked),
                                (self.reverse_button, self.reverse_clicked), (self.start_button, self.start_clicked),
-                               (self.copy_button, self.copy_clicked), (return_button, lambda: switch_page(0)),
-                               (help_button, lambda: switch_page(10))):
+                               (self.copy_button, self.copy_clicked)):
             button.clicked.connect(action)
-            bottom_bar.addWidget(button)
+        self.actions = ActionBar([self.load_button, self.zero_button, self.reverse_button, self.start_button,
+                                  self.copy_button])
 
-        ################################################################################################################
-        ############################### Combine into a main vertical layout
-        ################################################################################################################
         main_layout = QVBoxLayout(self)
         main_layout.addWidget(self.hint_label)
         main_layout.addWidget(middle_widget)
-        main_layout.addWidget(bottom_bar_widget)
 
         self.layers_list.itemChanged.connect(self.layers_changed)
         self.view.elementClicked.connect(self.element_clicked)

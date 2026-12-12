@@ -1,42 +1,50 @@
 import os
 
-from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget
+from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QStyle, QVBoxLayout, QWidget
 
 from Frontend.helpPage import HelpPage
 from Frontend.colors import Colors
+from Frontend.CustomElements.bottomBar import BottomBar
 from Frontend.mainPage import MainPage
 from Frontend.preparePage import PreparePage
-from Frontend.stockMaterialPage import StockMaterialPage
 from Backend.toolLibrary import ToolLibrary
 
 
 class MainWindow(QMainWindow):
+    MINIMUM_SIZE = (1024, 600) # px, fits a laptop screen at 150 % scaling
+    START_SIZE = (1500, 900) # px, smaller screens start maximized
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("SimpleCAM")
-        self.setMinimumSize(1000, 850)
+        self.setMinimumSize(*self.MINIMUM_SIZE)
         self.setStyleSheet(f"background-color: {Colors.background_page};")
 
-        # Create a stacked widget
+        # the pages above the bottom bar, which shows the actions of the page and a button per page
         self.stack = QStackedWidget()
-        self.setCentralWidget(self.stack)
+        self.bottom_bar = BottomBar()
+        self.bottom_bar.pageRequested.connect(self.show_page)
+        central = QWidget()
+        layout = QVBoxLayout(central)
+        margin = self.style().pixelMetric(QStyle.PM_LayoutLeftMargin) # in line with the boxes of the pages
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.stack)
+        layout.addWidget(self.bottom_bar)
+        self.bottom_bar.layout().setContentsMargins(margin, 4, margin, 6)
+        self.setCentralWidget(central)
 
         # Create pages
         self.library = ToolLibrary() # one tool library for all pages
-        self.main_page = MainPage(self.switch_page, self.library)
-        self.prepare_page = PreparePage(self.switch_page, self.library) # tools, DXF import
-        self.stock_material_page = StockMaterialPage(self.switch_page)
-        self.about_page = HelpPage(self.switch_page)
-        self.help_return = 0 # the page the help was opened from, its Return goes back there
-
-        # Add them to the stack
-        self.stack.addWidget(self.main_page)
-        self.stack.addWidget(self.prepare_page)
-        self.stack.addWidget(self.stock_material_page)
-        self.stack.addWidget(self.about_page)
+        self.main_page = MainPage(self.library)
+        self.prepare_page = PreparePage(self.library) # tools, DXF import
+        self.about_page = HelpPage()
+        self.pages = {"Program": self.main_page, "Prepare": self.prepare_page, "Help": self.about_page}
+        for page in self.pages.values():
+            self.stack.addWidget(page)
 
         # Start with main page
-        self.stack.setCurrentWidget(self.main_page)
+        self.show_page("Program")
         self.main_page.show_program_name() # the window title, the page had no window while it loaded
 
     def closeEvent(self, event):
@@ -46,42 +54,38 @@ class MainWindow(QMainWindow):
         else:
             event.ignore()
 
-    def switch_page(self, index):
-        if index == -1:
-            index = self.help_return
-        match index:
-            case 0:
-                # tools may have changed on the tools page, rebuild the tool selections
-                index = self.main_page.handler.active_cycle_index
-                self.main_page.load_all(index if index >= 0 else 9999)
-                self.stack.setCurrentWidget(self.main_page)
-            case 1:
-                self.stack.setCurrentWidget(self.prepare_page)
-            case 2:
-                self.stack.setCurrentWidget(self.stock_material_page)
-            case 10:
-                self.open_help()
+    def show_page(self, name):
+        if name == "Help":
+            self.open_help() # before switching, it opens on the topic of the page shown
+        elif name == "Program" and self.stack.currentWidget() is not self.main_page:
+            # tools may have changed on the tools page, rebuild the tool selections
+            index = self.main_page.handler.active_cycle_index
+            self.main_page.load_all(index if index >= 0 else 9999)
+        page = self.pages[name]
+        self.stack.setCurrentWidget(page)
+        self.bottom_bar.show_page(name, page.actions)
 
     def open_help(self):
         # the help shows the topic of what was on screen: the selected cycle, the tools or the DXF import
         current = self.stack.currentWidget()
-        if current is self.about_page:
-            return
         if current is self.main_page:
-            self.help_return = 0
             handler = self.main_page.handler
             if 0 <= handler.active_cycle_index < len(handler.active_program.program_array):
                 self.about_page.show_cycle_topic(type(handler.active_cycle))
         elif current is self.prepare_page:
-            self.help_return = 1
             self.about_page.show_guide(("Tools", "Tools", "Tools", "DXF Import")[self.prepare_page.stack.currentIndex()])
+
+    def show_fitting(self):
+        # the start size, maximized on a screen that is too small for it
+        available = self.screen().availableGeometry()
+        if available.width() < self.START_SIZE[0] or available.height() < self.START_SIZE[1]:
+            self.showMaximized()
         else:
-            self.help_return = self.stack.indexOf(current)
-        self.stack.setCurrentWidget(self.about_page)
+            self.resize(*self.START_SIZE)
+            self.show()
 
 
-if __name__ == "__main__":
-    app = QApplication([])
+def apply_style(app):
     # Global style settings
     app.setStyleSheet("""
         QWidget {
@@ -157,7 +161,12 @@ if __name__ == "__main__":
     """.replace("CHECK_ICON", os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                           "Frontend", "icons", "check.svg").replace("\\", "/")))
 
+
+if __name__ == "__main__":
+    app = QApplication([])
+    apply_style(app)
+
     # ... load your windows or widgets
     window = MainWindow()
-    window.show()
+    window.show_fitting()
     app.exec()

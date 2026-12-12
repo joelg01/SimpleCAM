@@ -15,7 +15,9 @@ import Backend.Cycles # registers all cycle classes
 from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
 from Frontend.CustomElements.cycleIcon import cycle_icon
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
+from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.hintBar import HintBar
+from Frontend.CustomElements.panelRow import panel_row
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget, \
     ParameterToolWidget, ParameterCheckboxWidget, ParameterTextWidget, ParameterMaterialWidget
@@ -45,7 +47,7 @@ CLIPBOARD_FORMAT = "application/x-simplecam-cycles" # copied cycles, besides the
 class MainPage(QWidget):
     CYCLES_MIN_WIDTH = 150 # px, the cycle list grows for longer names
 
-    def __init__(self, switch_page, library):
+    def __init__(self, library):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
         self.handler = MainPageHandler()
@@ -65,8 +67,7 @@ class MainPage(QWidget):
         ############################### Middle (main part)
         ################################################################################################################
         # Cycles Box
-        cycles_widget = UserInteractWidget()
-        cycles_widget.setFixedWidth(self.CYCLES_MIN_WIDTH) # wider for long names, fit_cycles_width()
+        cycles_widget = UserInteractWidget() # at least as wide as its longest name, fit_cycles_width()
         self.cycles_widget = cycles_widget
         self.cycles_list = CyclesListWidget(handler=self.handler, library=self.library)
         cycles_box = QVBoxLayout(cycles_widget)
@@ -77,7 +78,6 @@ class MainPage(QWidget):
 
         # Parameters Box
         param_widget = UserNoInteractWidget()
-        param_widget.setFixedWidth(240)
         param_box = QVBoxLayout(param_widget)
         param_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         self.param_label = UserBigLabel("Parameters")
@@ -144,57 +144,21 @@ class MainPage(QWidget):
         visu_box.addLayout(visu_header)
         visu_box.addWidget(self.visu_stack)
 
-        # Main middle Box
-        middle_widget = QWidget()
-        middle_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
-        middle = QHBoxLayout(middle_widget)
-        middle.addWidget(cycles_widget)
-        middle.addWidget(param_widget)
-        middle.addWidget(visu_widget)
+        # the three boxes side by side, their widths can be dragged
+        middle_widget, self.middle_splitter = panel_row([(cycles_widget, self.CYCLES_MIN_WIDTH, self.CYCLES_MIN_WIDTH),
+                                                         (param_widget, 240, 200), (visu_widget, None, 300)])
 
         ################################################################################################################
-        ############################### Bottom bar
+        ############################### Actions in the bottom bar of the window
         ################################################################################################################
-        bottom_bar_widget = QWidget()
-        bottom_bar_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
-        bottom_bar_widget.setFixedHeight(110)
-
-        add_cycle_widget = UserInteractWidget()
-        add_cycle_box = QVBoxLayout(add_cycle_widget)
-        add_cycle_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-
-
-
-        bottom_bar = QHBoxLayout(bottom_bar_widget)
-
         self.add_cycle_button = PushButton("Add Cycle")
-        add_cycle_box.addWidget(self.add_cycle_button)
-        bottom_bar.addWidget(self.add_cycle_button)
-
         self.add_other_button = PushButton("Add Other")
-        bottom_bar.addWidget(self.add_other_button)
-
         self.modify_program_button = PushButton("Modify Program")
-        bottom_bar.addWidget(self.modify_program_button)
-
-        save_program_widget = UserInteractWidget()
-        save_program_widget.setStyleSheet(f"background-color: {Colors.background_button};") # holds buttons
-        save_program_box = QVBoxLayout(save_program_widget)
-        save_program_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        self.save_program_button = QPushButton("Save Program")
-        save_program_box.addWidget(self.save_program_button)
-        self.load_program_button = QPushButton("Load Program")
-        save_program_box.addWidget(self.load_program_button)
-        self.create_program_button = QPushButton("Create new Program")
-        save_program_box.addWidget(self.create_program_button)
-        bottom_bar.addWidget(save_program_widget)
-
-        prepare_button = PushButton("Prepare")
-        prepare_button.clicked.connect(lambda: switch_page(1))
-        bottom_bar.addWidget(prepare_button)
-        help_button = PushButton("Help")
-        help_button.clicked.connect(lambda: switch_page(10))
-        bottom_bar.addWidget(help_button)
+        self.save_program_button = PushButton("Save")
+        self.load_program_button = PushButton("Load")
+        self.create_program_button = PushButton("New")
+        self.actions = ActionBar([self.add_cycle_button, self.add_other_button, self.modify_program_button,
+                                  self.save_program_button, self.load_program_button, self.create_program_button])
 
         ################################################################################################################
         ############################### Combine into a main vertical layout
@@ -202,7 +166,6 @@ class MainPage(QWidget):
         main_layout = QVBoxLayout()
         main_layout.addWidget(top_bar_widget)
         main_layout.addWidget(middle_widget)
-        main_layout.addWidget(bottom_bar_widget)
 
         # Apply layout to the widget
         self.setLayout(main_layout)
@@ -461,8 +424,8 @@ class MainPage(QWidget):
             self.load_all(index)
 
     def fit_cycles_width(self):
-        # the cycle list as wide as its longest name, so that no name is cut off
-        self.cycles_widget.setFixedWidth(max(self.CYCLES_MIN_WIDTH, self.cycles_list.fitting_width()))
+        # the cycle list at least as wide as its longest name, so that no name is cut off
+        self.cycles_widget.setMinimumWidth(max(self.CYCLES_MIN_WIDTH, self.cycles_list.fitting_width()))
 
     def update_visualization(self):
         self.handler.active_program.sync_stock(self.library)

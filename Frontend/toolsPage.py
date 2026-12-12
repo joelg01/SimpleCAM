@@ -9,7 +9,9 @@ from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QL
 from Backend.expression import evaluate
 from Backend.tool import Tool
 from Backend.toolLibrary import Cutter, ToolLibrary
+from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.hintBar import HintBar
+from Frontend.CustomElements.panelRow import panel_row
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.toolView import ToolView
 from Frontend.CustomElements.userLabels import UserBigLabel
@@ -21,7 +23,7 @@ from Frontend.colors import Colors
 
 
 class ToolsPage(QWidget):
-    def __init__(self, switch_page, library):
+    def __init__(self, library):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
         self.library = library # shared with the main page
@@ -41,7 +43,6 @@ class ToolsPage(QWidget):
         ################################################################################################################
         # Tools Box
         tools_widget = UserInteractWidget()
-        tools_widget.setFixedWidth(200)
         tools_box = QVBoxLayout(tools_widget)
         tools_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         tools_box.addWidget(UserBigLabel("Tools"))
@@ -57,7 +58,6 @@ class ToolsPage(QWidget):
 
         # Parameters Box
         param_widget = UserNoInteractWidget()
-        param_widget.setFixedWidth(250)
         param_box = QVBoxLayout(param_widget)
         param_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
         self.param_label = UserBigLabel("Tool Data")
@@ -73,44 +73,19 @@ class ToolsPage(QWidget):
         self.tool_view = ToolView()
         view_box.addWidget(self.tool_view)
 
-        # Main middle Box
-        middle_widget = QWidget()
-        middle_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
-        middle = QHBoxLayout(middle_widget)
-        middle.addWidget(tools_widget)
-        middle.addWidget(param_widget)
-        middle.addWidget(view_widget)
+        # the boxes side by side, their widths can be dragged
+        middle_widget, _ = panel_row([(tools_widget, 200, 150), (param_widget, 250, 200), (view_widget, None, 250)])
 
-        ################################################################################################################
-        ############################### Bottom bar
-        ################################################################################################################
-        bottom_bar_widget = QWidget()
-        bottom_bar_widget.setStyleSheet(f"background-color: {Colors.background_medium};")
-        bottom_bar_widget.setFixedHeight(110)
-        bottom_bar = QHBoxLayout(bottom_bar_widget)
-
+        # actions in the bottom bar of the window
         self.new_tool_button = PushButton("New Tool")
-        bottom_bar.addWidget(self.new_tool_button)
         self.modify_tool_button = PushButton("Modify Tool")
-        bottom_bar.addWidget(self.modify_tool_button)
         self.export_button = PushButton("Export to Machine")
-        bottom_bar.addWidget(self.export_button)
         self.import_button = PushButton("Import from Machine")
-        bottom_bar.addWidget(self.import_button)
-        return_button = PushButton("Return")
-        return_button.clicked.connect(lambda: switch_page(0))
-        bottom_bar.addWidget(return_button)
-        help_button = PushButton("Help")
-        help_button.clicked.connect(lambda: switch_page(10))
-        bottom_bar.addWidget(help_button)
+        self.actions = ActionBar([self.new_tool_button, self.modify_tool_button, self.export_button, self.import_button])
 
-        ################################################################################################################
-        ############################### Combine into a main vertical layout
-        ################################################################################################################
         main_layout = QVBoxLayout()
         main_layout.addWidget(top_bar_widget)
         main_layout.addWidget(middle_widget)
-        main_layout.addWidget(bottom_bar_widget)
         self.setLayout(main_layout)
 
         # Connect Buttons
