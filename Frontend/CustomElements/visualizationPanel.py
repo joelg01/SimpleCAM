@@ -114,6 +114,11 @@ class VisualizationPanel(UserNoInteractWidget):
         for view in (self.xy, self.xz, self.view_3d):
             view.set_tool(tool)
 
+    def set_preview(self, preview):
+        # a cycle that isn't in the program, (cycle, tool radius) or None, in the 2D views
+        for view in (self.xy, self.xz):
+            view.set_preview(preview)
+
     def set_highlighted(self, index):
         for view in (self.xy, self.xz, self.view_3d):
             view.set_highlighted(index)

@@ -1,9 +1,10 @@
 import html
 import os
+from copy import deepcopy
 
-from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import QAbstractItemView, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, \
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QBrush, QColor, QDesktopServices
+from PySide6.QtWidgets import QAbstractItemView, QButtonGroup, QFrame, QStackedWidget, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, \
     QProgressBar, QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget
 
 from Backend.cyclehelper import TOOL_RADIUS
@@ -14,6 +15,7 @@ from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
 from Frontend.CustomElements.jogPanel import JogPanel
 from Frontend.CustomElements.messagesPanel import MessagesPanel
 from Frontend.CustomElements.panelRow import panel_row
+from Frontend.CustomElements.singleCyclePanel import JOB_FILE as SINGLE_FILE, SingleCyclePanel
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.userLabels import UserBigLabel
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget
@@ -117,14 +119,39 @@ class MachinePage(QWidget):
         status_row.addWidget(self.status_label, 1)
         status_row.addWidget(self.progress)
 
-        # the program: its cycles to select what to send
+        # left: the program (its cycles to select what to send) or a single cycle, two tabs
         cycles_widget = UserInteractWidget()
         cycles_box = QVBoxLayout(cycles_widget)
         cycles_box.setContentsMargins(0, 0, 0, 0)
+        cycles_box.setSpacing(0)
+        tabs_row = QHBoxLayout()
+        tabs_row.setSpacing(0)
+        self.program_tab = QPushButton("Program")
+        self.single_tab = QPushButton("Single Cycle")
+        tabs = QButtonGroup(self)
+        for tab in (self.program_tab, self.single_tab):
+            tab.setCheckable(True)
+            tab.setStyleSheet(f"QPushButton {{ background-color: {Colors.background_button}; }}"
+                              f"QPushButton:checked {{ background-color: {Colors.background_page}; color: white; }}")
+            tabs.addButton(tab)
+            tabs_row.addWidget(tab)
+        self.program_tab.setChecked(True)
+        self.program_tab.setToolTip("The cycles of the program, select the ones to send")
+        self.single_tab.setToolTip("Program one cycle here and run it, without changing the program")
+        cycles_box.addLayout(tabs_row)
+        self.left_stack = QStackedWidget()
+        program_widget = QWidget()
+        program_box = QVBoxLayout(program_widget)
+        program_box.setContentsMargins(0, 0, 0, 0)
+        program_box.setSpacing(0)
         self.program_label = UserBigLabel("Program")
-        cycles_box.addWidget(self.program_label)
+        program_box.addWidget(self.program_label)
         self.cycles_list = MachineCycleList()
-        cycles_box.addWidget(self.cycles_list)
+        program_box.addWidget(self.cycles_list)
+        self.left_stack.addWidget(program_widget)
+        self.single = SingleCyclePanel(library, lambda: self.handler.active_program.material())
+        self.left_stack.addWidget(self.single)
+        cycles_box.addWidget(self.left_stack)
 
         # the views above the messages of the machine
         self.visualization = VisualizationPanel(self.handler, library, editable=False)
@@ -165,6 +192,15 @@ class MachinePage(QWidget):
         address_row.addWidget(self.address_input, 1)
         address_row.addWidget(self.connect_button)
         machine_box.addLayout(address_row)
+        mainsail_row = QHBoxLayout()
+        mainsail_row.setContentsMargins(6, 2, 6, 0)
+        self.mainsail_button = QPushButton("Open Mainsail")
+        self.mainsail_button.setStyleSheet(f"QPushButton {{ background-color: {Colors.background_button}; }}"
+                                           f"QPushButton:disabled {{ color: #6f8f99; }}")
+        self.mainsail_button.setToolTip("The web interface of the machine in the browser, e.g. for its console, "
+                                        "config and webcam")
+        mainsail_row.addWidget(self.mainsail_button)
+        machine_box.addLayout(mainsail_row)
         self.position_label = QLabel()
         self.position_label.setTextFormat(Qt.RichText)
         self.position_label.setStyleSheet("padding: 6px; font-weight: normal;")
@@ -179,7 +215,7 @@ class MachinePage(QWidget):
         machine_box.addWidget(self.machine_label)
         machine_box.addStretch()
 
-        middle_widget, _ = panel_row([(cycles_widget, 190, 150), (center, None, 300), (machine_widget, 290, 260)])
+        middle_widget, _ = panel_row([(cycles_widget, 240, 200), (center, None, 300), (machine_widget, 290, 260)])
 
         layout = QVBoxLayout(self)
         layout.addWidget(status_bar)
@@ -211,7 +247,12 @@ class MachinePage(QWidget):
         self.resume_button.clicked.connect(self.client.resume)
         self.cancel_button.clicked.connect(self.cancel_clicked)
         self.connect_button.clicked.connect(self.connect_clicked)
+        self.mainsail_button.clicked.connect(self.open_mainsail)
         self.address_input.returnPressed.connect(self.connect_clicked)
+        self.single_tab.toggled.connect(self.show_single)
+        self.single.changed.connect(self.show_preview)
+        self.single.runRequested.connect(self.run_single)
+        self.single.addRequested.connect(self.add_single)
         self.cycles_list.itemClicked.connect(self.cycle_clicked)
         self.cycles_list.itemSelectionChanged.connect(self.update_buttons)
         for view in self.visualization.views_2d():
@@ -232,9 +273,45 @@ class MachinePage(QWidget):
     ############################### Program and selection
 
     def showEvent(self, event):
-        # the program page may have changed the program or the selection
+        # the program page may have changed the program or the selection, the prepare page the tools
         super().showEvent(event)
+        self.single.refresh_tools(active_tool(self.client.status))
         self.load_program()
+
+    ############################### Single cycle
+
+    def show_single(self, single):
+        self.left_stack.setCurrentIndex(1 if single else 0)
+        self.show_preview()
+
+    def show_preview(self):
+        # the single cycle over the program while its tab is shown
+        shown = self.single_tab.isChecked() and self.single.cycle is not None
+        self.visualization.set_preview((self.single.cycle, self.single.tool_radius()) if shown else None)
+        self.update_buttons()
+
+    def run_single(self):
+        if not self.can_send() or self.single.errors():
+            return
+        cycle = self.single.cycle
+        number = self.single.tool_number()
+        change = (f"The machine changes to T{number} first." if number != self.single.machine_tool else
+                  f"It runs with T{number}, the tool the machine has.")
+        answer = QMessageBox.question(self, "Run Cycle", f"Run {cycle.name} on the machine?\n\n{change}\n"
+                                      "The machine uses the work zero and the rotary position it has now.",
+                                      QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel)
+        if answer != QMessageBox.Yes:
+            return
+        self.job = (f"{UPLOAD_FOLDER}/{SINGLE_FILE}", {})
+        self.client.upload(SINGLE_FILE, self.single.job_text(), start=True)
+
+    def add_single(self):
+        # a copy into the program below the selected cycle, an undo step of the program page
+        copy = deepcopy(self.single.cycle)
+        row = self.handler.insert_cycles([copy])
+        self.main_page.load_all(row)
+        self.load_program()
+        self.messages.add_message(f"Added {self.handler.active_program.label(row)} to the program.", False)
 
     def load_program(self):
         program = self.handler.active_program
@@ -275,6 +352,16 @@ class MachinePage(QWidget):
         settings().setValue(ADDRESS_KEY, address)
         self.client.set_address(address)
         self.update_status()
+
+    def mainsail_url(self):
+        # the web interface on the normal web port of the machine, also when Moonraker is reached on its own port
+        host = self.address_input.text().strip().partition(":")[0]
+        return f"http://{host}/" if host else ""
+
+    def open_mainsail(self):
+        url = self.mainsail_url()
+        if url:
+            QDesktopServices.openUrl(QUrl(url))
 
     def can_send(self):
         return self.client.ready() and not self.client.busy()
@@ -345,6 +432,7 @@ class MachinePage(QWidget):
         self.resume_button.setEnabled(state == "paused")
         self.cancel_button.setEnabled(state in ("printing", "paused"))
         self.jog_panel.set_enabled(self.can_send())
+        self.single.set_enabled(self.can_send())
         self.messages.set_enabled(client.ready())
 
     def update_status(self):
@@ -381,6 +469,7 @@ class MachinePage(QWidget):
         self.progress.setVisible(client.ready() and client.busy())
         self.status_label.setText(" &nbsp;·&nbsp; ".join(parts))
         self.connect_button.setText("Reconnect" if client.host else "Connect")
+        self.mainsail_button.setEnabled(bool(self.mainsail_url()))
         self.update_machine_info()
         self.update_position()
         self.update_buttons()
@@ -415,6 +504,8 @@ class MachinePage(QWidget):
             self.position_label.setText("")
             return
         number = active_tool(status)
+        if number != self.single.machine_tool:
+            self.single.refresh_tools(number)
         radius = machine_tool_radius(status, number)
         if radius is None and number is not None and self.library.geometry(number) is not None:
             radius = self.library.geometry(number).values["diameter"] / 2

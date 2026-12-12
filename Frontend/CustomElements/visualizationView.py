@@ -90,6 +90,8 @@ class VisualizationView(QGraphicsView):
         self.editable = True # False: no handles, the views only show the program (machine page)
         self._tool = None # (tip on the part, axis up the tool, radius) of the machine's tool, None: not drawn
         self._tool_items = []
+        self._preview = None # (cycle, tool radius) drawn over the program, not part of it (single cycle, machine page)
+        self._preview_items = []
         self._drag = None # the handle being dragged: point index, its start in program coordinates, press position
         self._snap_points = [] # (x, y, cycle index, point index) of the shown cycles, for snapping
         self._handles = [] # the handles of the selected cycle: kind, index, program point, directions, frame
@@ -411,9 +413,34 @@ class VisualizationView(QGraphicsView):
         self.scene.addItem(cross)
         self._tool_items = [item, cross]
 
+    def set_preview(self, preview):
+        # a cycle that isn't in the program, drawn over it: (cycle, tool radius) or None. Only its items change
+        self._preview = preview
+        self.paint_preview()
+
+    def paint_preview(self):
+        for item in self._preview_items:
+            self.scene.removeItem(item)
+        self._preview_items = []
+        if self._preview is None:
+            return
+        cycle, tool_radius = self._preview
+        before = set(self.scene.items())
+        try:
+            if self.scene.Axes == "xy":
+                cycle.paint_xy(self.scene, tool_radius, True)
+            else:
+                cycle.paint_xz(self.scene, tool_radius, True)
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            pass # parameters that can't be drawn yet (e.g. while typing)
+        self._preview_items = list(set(self.scene.items()) - before)
+        for item in self._preview_items:
+            item.setZValue(item.zValue() + 500) # above the program, below the tool
+
     def update_visu(self, handler, library):
         self.scene.clear()
         self._tool_items = [] # deleted with the scene, drawn again at the end
+        self._preview_items = []
         self._highlight_item = None # deleted with the scene
         program = handler.get_active_program()
         cycles = program.program_array
@@ -444,6 +471,7 @@ class VisualizationView(QGraphicsView):
                 item.setData(0, i) # the cycle index, for selecting it with a click
         self.add_handles(program, frames, handler.active_cycle_index, handler.last_shown_index())
         self.paint_highlight()
+        self.paint_preview()
         self.paint_tool()
         self.viewport().update()
 
