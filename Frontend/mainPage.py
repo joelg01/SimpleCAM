@@ -226,11 +226,9 @@ class MainPage(QWidget):
         self.show_all_box.toggled.connect(self.set_show_all)
 
         # Connect Signals
-        self.cycles_list.cycle_deleted.connect(self.load_all)
-        self.cycles_list.clipboard_requested.connect(self.clipboard_requested)
-        self.cycles_list.cycle_shifted.connect(self.load_all)
-        self.cycles_list.cycle_moved.connect(self.cycle_moved)
-        self.cycles_list.cycle_dropped.connect(self.load_all) # selects the dropped cycle
+        self.cycles_list.action_requested.connect(self.list_action_requested)
+        self.cycles_list.cycles_dropped.connect(self.select_cycles) # keeps the dragged cycles selected
+        self.cycles_list.cycle_toggled.connect(self.cycle_toggled)
         self.xy_visualization.scaleChanged.connect(self.xz_visualization.scaleView)
         self.xz_visualization.scaleChanged.connect(self.xy_visualization.scaleView)
         self.xy_visualization.hScrollChanged.connect(self.xz_visualization.setHScroll)
@@ -271,6 +269,7 @@ class MainPage(QWidget):
                                     (keys["copy"], self.copy_selected, False),
                                     (keys["cut"], self.cut_selected, False),
                                     (keys["paste"], self.paste_cycles, False),
+                                    (keys["toggle"], self.toggle_selected, False),
                                     (ADD_CYCLE_KEY, self.add_button_clicked, False),
                                     (ADD_OTHER_KEY, self.add_other_clicked, False),
                                     (SHIFT_ALL_KEY, self.shift_all_cycles, False),
@@ -285,54 +284,108 @@ class MainPage(QWidget):
             shortcut.setAutoRepeat(repeat) # holding a key must not delete or duplicate a whole row of cycles
             shortcut.activated.connect(action)
 
-    def selected_row(self):
-        # row of the selected cycle if a cycle action can work on it, else None (nothing selected, or the stock)
+    def selected_rows(self):
+        # sorted rows of the selected cycles a cycle action works on: those selected in the list (without the stock),
+        # else the active cycle, empty if that is the stock or there is none
+        rows = self.cycles_list.selected_rows()
+        if rows:
+            return rows
         row = self.handler.active_cycle_index
         cycles = self.handler.active_program.program_array
-        return row if 0 <= row < len(cycles) and not cycles[row].pinned else None
+        return [row] if 0 <= row < len(cycles) and not cycles[row].pinned else []
+
+    def selected_cycles(self):
+        cycles = self.handler.active_program.program_array
+        return [cycles[row] for row in self.selected_rows()]
+
+    def select_cycles(self, chosen, active = None):
+        # selects the cycles (objects, they keep their identity when rows move), active shows its parameters
+        # (else the last one of them)
+        cycles = self.handler.active_program.program_array
+        ids = {id(cycle) for cycle in chosen}
+        rows = [row for row, cycle in enumerate(cycles) if id(cycle) in ids]
+        active = self.handler.active_cycle if active is None else active
+        active_row = next((row for row, cycle in enumerate(cycles) if cycle is active and row in rows),
+                          rows[-1] if rows else len(cycles) - 1)
+        self.load_all(active_row, rows)
 
     def move_selected(self, up):
-        row = self.selected_row()
-        if row is not None:
-            (self.handler.move_cycle_up if up else self.handler.move_cycle_down)(row)
-            self.handler.update_active_cycle_index()
-            self.load_all(self.handler.active_cycle_index)
+        chosen = self.selected_cycles()
+        if self.handler.move_cycles_by(self.selected_rows(), -1 if up else 1):
+            self.select_cycles(chosen)
 
     def duplicate_selected(self):
-        row = self.selected_row()
-        if row is not None:
-            self.handler.duplicate_cycle(row)
-            self.load_all(row + 1) # the copy, so that it can be edited right away
+        rows = self.selected_rows()
+        if not rows:
+            return
+        copies = self.handler.duplicate_cycles(rows)
+        # the copy of the active cycle shows its parameters, so that it can be edited right away
+        active = rows.index(self.handler.active_cycle_index) if self.handler.active_cycle_index in rows else -1
+        self.select_cycles(copies, copies[active])
 
     def shift_selected(self):
-        row = self.selected_row()
-        if row is not None and self.handler.active_cycle.movable():
-            self.handler.shift_cycle(row, self.handler.show_shift_menu())
-            self.load_all(row)
+        chosen = self.selected_cycles()
+        movable = [cycle for cycle in chosen if cycle.movable()]
+        if movable:
+            shift = self.handler.show_shift_menu()
+            for cycle in movable:
+                cycle.shift(*shift)
+            self.select_cycles(chosen)
 
     def rotate_selected(self):
-        row = self.selected_row()
-        if row is not None and self.handler.active_cycle.movable() and self.handler.active_cycle.rotatable():
-            self.handler.rotate_cycle(row, self.handler.show_rotate_menu())
-            self.load_all(row)
+        # each cycle around the zero, or with "Rotate around Start" around its own start
+        chosen = self.selected_cycles()
+        rotatable = [cycle for cycle in chosen if cycle.movable() and cycle.rotatable()]
+        if rotatable:
+            angle, around_start = self.handler.show_rotate_menu()
+            for cycle in rotatable:
+                cycle.rotate(angle, around_start)
+            self.select_cycles(chosen)
 
-    def clipboard_requested(self, action, row):
-        # from the right-click menu: the clicked row (-1: the last one) becomes the selected one, then like the hotkey
-        self.load_all(row if row >= 0 else self.cycles_list.count() - 1)
-        {"copy": self.copy_selected, "cut": self.cut_selected, "paste": self.paste_cycles}[action]()
+    def toggle_selected(self):
+        # turns the selected cycles off, or on if all of them are off
+        chosen = self.selected_cycles()
+        if chosen:
+            enabled = not any(cycle.enabled for cycle in chosen)
+            for cycle in chosen:
+                cycle.enabled = enabled
+            self.select_cycles(chosen)
+
+    def cycle_toggled(self, row):
+        # a checkbox in the list: the following cycles can get another tool or rotary position, so errors and views change
+        self.cycles_list.mark_errors()
+        self.update_visualization()
+        if self.hint_key is not None:
+            self.show_parameter_hint(self.hint_key)
+        elif 0 <= self.handler.active_cycle_index < self.cycles_list.count():
+            self.show_cycle_hint()
+        self.record_change()
+
+    def list_action_requested(self, action, row):
+        # from the right-click menu: the clicked row (-1: the last one) is selected unless it is one of the selected
+        # cycles, then like the hotkey
+        if row < 0:
+            row = self.cycles_list.count() - 1
+        if row not in self.cycles_list.selected_rows():
+            self.load_all(row)
+        {"copy": self.copy_selected, "cut": self.cut_selected, "paste": self.paste_cycles,
+         "toggle": self.toggle_selected, "up": partial(self.move_selected, True),
+         "down": partial(self.move_selected, False), "duplicate": self.duplicate_selected,
+         "shift": self.shift_selected, "rotate": self.rotate_selected, "delete": self.delete_selected}[action]()
 
     def copy_selected(self):
-        # the cycle as its G-code lines, the same text as in a program file. The own format marks it as cycles, so
+        # the cycles as their G-code lines, the same text as in a program file. The own format marks it as cycles, so
         # paste takes custom G-code from it too; as plain text it can be pasted into an editor or another program
-        row = self.selected_row()
-        if row is None:
+        chosen = self.selected_cycles()
+        if not chosen:
             return False
-        text = self.handler.active_cycle.create_gcode()
+        text = "\n".join(cycle.stored_gcode() for cycle in chosen)
         data = QMimeData()
         data.setText(text)
         data.setData(CLIPBOARD_FORMAT, text.encode("utf-8"))
         QApplication.clipboard().setMimeData(data)
-        self.hint_label.show_success(f"✓  Copied {self.active_label()}. Paste it with {CyclesListWidget.SHORTCUTS['paste']} "
+        what = self.active_label() if len(chosen) == 1 and chosen[0] is self.handler.active_cycle else f"{len(chosen)} cycles"
+        self.hint_label.show_success(f"✓  Copied {what}. Paste with {CyclesListWidget.SHORTCUTS['paste']} "
                                      f"below the selected cycle, also in another program.")
         self.saved_timer.start()
         return True
@@ -353,15 +406,18 @@ class MainPage(QWidget):
                                         f"({CyclesListWidget.SHORTCUTS['copy']}), or lines of a program file.")
             self.saved_timer.start() # back to the hint after a moment
             return
-        self.load_all(self.handler.insert_cycles(cycles)) # selects the last pasted cycle
+        last = self.handler.insert_cycles(cycles)
+        self.load_all(last, list(range(last - len(cycles) + 1, last + 1))) # the pasted cycles selected
 
     def delete_selected(self):
-        row = self.selected_row()
-        if row is not None:
-            self.handler.delete_cycle(row)
-            self.load_all(min(row, len(self.handler.active_program.program_array) - 1)) # the next one, not the last
+        rows = self.selected_rows()
+        if rows:
+            self.handler.delete_cycles(rows)
+            # the cycle that moved up into the first deleted row, not the last one
+            self.load_all(min(rows[0], len(self.handler.active_program.program_array) - 1))
 
-    def load_all(self, cycle_index = 9999):
+    def load_all(self, cycle_index = 9999, selection = None):
+        # rebuilds the page with cycle_index active (its parameters shown) and the rows of selection selected with it
         self.cycles_list.update()
         self.fit_cycles_width()
         if cycle_index == 9999:
@@ -369,8 +425,13 @@ class MainPage(QWidget):
         if self.cycles_list.count() > cycle_index and cycle_index >= 0:
             self.handler.set_active_cycle(cycle_index)
             self.cycles_list.setCurrentRow(cycle_index)
+            rows = {row for row in (selection or []) if 0 <= row < self.cycles_list.count()} | {cycle_index}
+            for row in rows:
+                self.cycles_list.item(row).setSelected(True)
+            self.handler.selected_indices = rows
             self.update_params_list(self.handler.active_cycle)
         else:
+            self.handler.selected_indices = set()
             self.param_list.clear()
             self.param_label.setText("Parameters")
             self.show_hint("Add a cycle with \"Add Cycle\" or load a program. Select a cycle to see what it does, "
@@ -499,8 +560,13 @@ class MainPage(QWidget):
         self.load_all()
 
     def cycle_selected_clicked(self):
+        # a click, Ctrl + click or Shift + click: keeps what Qt selected. Ctrl + click on a selected cycle deselects it,
+        # then the last selected one shows its parameters
+        rows = sorted(self.cycles_list.row(item) for item in self.cycles_list.selectedItems())
         row = self.cycles_list.currentRow()
-        self.load_all(row)
+        if rows and row not in rows:
+            row = rows[-1]
+        self.load_all(row, rows)
 
     def save_program_clicked(self):
         # True if the program was saved
@@ -749,7 +815,8 @@ class MainPage(QWidget):
         cycle = self.handler.active_cycle
         errors = self.cycle_errors()
         error = ("Error: " + " ".join(error.text for error in errors)) if errors else ""
-        self.show_hint(f"**{cycle.name}:** {cycle.description}", error, cycle.sketches(None))
+        off = "" if cycle.enabled else "**Turned off, the machine skips it** (tick it in the list to turn it on). "
+        self.show_hint(f"**{cycle.name}:** {off}{cycle.description}", error, cycle.sketches(None))
         self.mark_error_parameters(errors)
 
     def mark_error_parameters(self, errors):
@@ -774,12 +841,6 @@ class MainPage(QWidget):
         self.hint_label.set_sketches(cycle.sketches(key), key, cycle.selected_sketch(key))
         self.hint_key = key
         self.mark_error_parameters(errors)
-
-    def cycle_moved(self):
-        self.handler.update_active_cycle_index()
-        self.cycles_list.setCurrentRow(self.handler.active_cycle_index)
-        self.param_label.setText(self.active_label())
-        self.record_change() # moved or duplicated from the right-click menu
 
     ################################################################################################################
     ############################### Add functionality to Buttons etc.

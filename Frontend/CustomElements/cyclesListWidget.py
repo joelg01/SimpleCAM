@@ -1,6 +1,6 @@
 from PySide6.QtCore import Qt, QPoint, QSize, Signal
 from PySide6.QtGui import QColor, QBrush, QFont, QFontMetrics
-from PySide6.QtWidgets import QMenu, QListWidget, QAbstractItemView
+from PySide6.QtWidgets import QMenu, QListWidget, QAbstractItemView, QStyle
 
 from Frontend.colors import Colors
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
@@ -8,15 +8,14 @@ from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
 class CyclesListWidget(QListWidget):
     # hotkeys of the actions on a cycle, MainPage binds them to the selected cycle, the right-click menu shows them
     SHORTCUTS = {"up": "Ctrl+Up", "down": "Ctrl+Down", "duplicate": "Ctrl+D", "shift": "Ctrl+T", "rotate": "Ctrl+R",
-                 "delete": "Del", "copy": "Ctrl+C", "cut": "Ctrl+X", "paste": "Ctrl+V"}
+                 "delete": "Del", "copy": "Ctrl+C", "cut": "Ctrl+X", "paste": "Ctrl+V", "toggle": "Ctrl+E"}
+    OFF_COLOR = "#5f7f8c" # text of a turned off cycle
 
-    # "copy", "cut" or "paste" from the right-click menu, with the row clicked (-1: below the last one). MainPage
-    # selects the row and does it like the hotkey
-    clipboard_requested = Signal(str, int)
-    cycle_deleted = Signal()
-    cycle_moved = Signal()
-    cycle_shifted = Signal()
-    cycle_dropped = Signal(int) # new index of the dragged cycle
+    # an action of the right-click menu (a key of SHORTCUTS), with the row clicked (-1: below the last one). MainPage
+    # selects the row if it isn't selected and does it like the hotkey, on all selected cycles
+    action_requested = Signal(str, int)
+    cycles_dropped = Signal(list) # the dragged cycles, at their new place
+    cycle_toggled = Signal(int) # row whose checkbox turned the cycle on or off
     cycleHovered = Signal(int) # row under the mouse, -1 for none
 
     def __init__(self, handler, library):
@@ -33,6 +32,9 @@ class CyclesListWidget(QListWidget):
             QListWidget::item:selected {{ background-color: {Colors.background_label}; color: white; }}
         """)
         self.currentItemChanged.connect(self.mark_current_item)
+        self.itemChanged.connect(self.item_changed)
+        # several cycles with Ctrl and Shift, the actions of the menu and the hotkeys work on all of them
+        self.setSelectionMode(QAbstractItemView.ExtendedSelection)
         # reorder by drag and drop, Qt draws a line where the cycle will land
         self.setDragDropMode(QAbstractItemView.InternalMove)
         self.setDropIndicatorShown(True)
@@ -75,6 +77,15 @@ class CyclesListWidget(QListWidget):
         else:
             item.setBackground(QColor(Colors.error) if row in self._error_rows else QBrush())
 
+    def program(self):
+        return self.handler.get_active_program()
+
+    def selected_rows(self):
+        # sorted rows of the selected cycles, without the stock
+        cycles = self.program().program_array
+        return sorted(row for row in (self.row(item) for item in self.selectedItems())
+                      if 0 <= row < len(cycles) and not cycles[row].pinned)
+
     def dropEvent(self, event):
         source = self.currentRow()
         pos = event.position().toPoint()
@@ -86,67 +97,79 @@ class CyclesListWidget(QListWidget):
             target = self.row(item) + (pos.y() > self.visualItemRect(item).center().y())
         # Qt must not move the item itself, the list is rebuilt from the program
         event.ignore()
-        if source < 0:
+        rows = self.selected_rows()
+        if source not in rows: # dragged without being selected
+            if source < 1:
+                return
+            rows = [source]
+        cycles = self.program().program_array
+        moved = [cycles[row] for row in rows]
+        self.handler.move_cycles(rows, target)
+        self.cycles_dropped.emit(moved)
+
+    def item_changed(self, item):
+        # the checkbox of a row turns its cycle on or off. Other changes of an item (font, tooltip, color) end here too,
+        # they don't change the check state
+        row = self.row(item)
+        cycles = self.program().program_array
+        if not 0 <= row < len(cycles) or cycles[row].pinned:
             return
-        index = self.handler.move_cycle(source, target)
-        self.cycle_dropped.emit(index)
+        enabled = item.checkState() == Qt.Checked
+        if enabled == cycles[row].enabled:
+            return
+        cycles[row].enabled = enabled
+        self.style_row(row)
+        self.cycle_toggled.emit(row)
+
+    def style_row(self, row):
+        # a turned off cycle in gray italics
+        item = self.item(row)
+        enabled = self.program().program_array[row].enabled
+        blocked = self.blockSignals(True) # also while fill() blocks them
+        font = item.font()
+        font.setItalic(not enabled)
+        item.setFont(font)
+        item.setForeground(QBrush() if enabled else QColor(self.OFF_COLOR))
+        self.blockSignals(blocked)
 
     def show_context_menu(self, pos: QPoint):
-        # Get the item at the click position
         item = self.itemAt(pos)
         row = self.row(item)
         keys = self.SHORTCUTS
-        if item is None or self.handler.get_active_program().program_array[row].pinned:
-            # the stock or below the cycles: only paste, below the stock or at the end
-            menu = QMenu()
-            action_paste = menu.addAction(f"Paste\t{keys['paste']}")
-            if menu.exec_(self.mapToGlobal(pos)) == action_paste:
-                self.clipboard_requested.emit("paste", row if item is not None else -1)
-            return
+        cycles = self.program().program_array
         menu = QMenu()
-        action_copy = menu.addAction(f"Copy\t{keys['copy']}")
-        action_cut = menu.addAction(f"Cut\t{keys['cut']}")
-        action_paste = menu.addAction(f"Paste below\t{keys['paste']}")
-        menu.addSeparator()
-        action_move_up = menu.addAction(f"Move up\t{keys['up']}")
-        action_move_down = menu.addAction(f"Move down\t{keys['down']}")
-        action_duplicate = menu.addAction(f"Duplicate\t{keys['duplicate']}")
-        action_shift_position = menu.addAction(f"Shift Position\t{keys['shift']}")
-        action_rotate = menu.addAction(f"Rotate\t{keys['rotate']}")
+        if item is None or cycles[row].pinned:
+            # the stock or below the cycles: only paste, below the stock or at the end
+            actions = {menu.addAction(f"Paste\t{keys['paste']}"): "paste"}
+            action = menu.exec_(self.mapToGlobal(pos))
+            if action in actions:
+                self.action_requested.emit("paste", row if item is not None else -1)
+            return
+        # the selected cycles if the clicked one is one of them, else only the clicked one
+        rows = self.selected_rows()
+        if row not in rows:
+            rows = [row]
+        chosen = [cycles[r] for r in rows]
+        if len(rows) > 1:
+            menu.addSection(f"{len(rows)} cycles")
+        entries = [("copy", "Copy"), ("cut", "Cut"), ("paste", "Paste below"), None,
+                   ("toggle", "Turn off" if any(cycle.enabled for cycle in chosen) else "Turn on"),
+                   ("up", "Move up"), ("down", "Move down"), ("duplicate", "Duplicate")]
         # e.g. tool change or custom G-code have no position, hide the entries
-        cycle = self.handler.get_active_program().program_array[row]
-        action_shift_position.setVisible(cycle.movable())
-        action_rotate.setVisible(cycle.movable() and cycle.rotatable())
-        action_delete = menu.addAction(f"Delete\t{keys['delete']}")
+        if any(cycle.movable() for cycle in chosen):
+            entries.append(("shift", "Shift Position"))
+        if any(cycle.movable() and cycle.rotatable() for cycle in chosen):
+            entries.append(("rotate", "Rotate"))
+        entries.append(("delete", "Delete"))
+        actions = {}
+        for entry in entries:
+            if entry is None:
+                menu.addSeparator()
+            else:
+                actions[menu.addAction(f"{entry[1]}\t{keys[entry[0]]}")] = entry[0]
         action = menu.exec_(self.mapToGlobal(pos))
-        for clipboard_action, name in ((action_copy, "copy"), (action_cut, "cut"), (action_paste, "paste")):
-            if action == clipboard_action:
-                self.clipboard_requested.emit(name, row)
-        if action == action_move_up:
-            self.handler.move_cycle_up(row)
-            self.update()
-            self.cycle_moved.emit()
-        if action == action_move_down:
-            self.handler.move_cycle_down(row)
-            self.update()
-            self.cycle_moved.emit()
-        if action == action_duplicate:
-            self.handler.duplicate_cycle(row)
-            self.update()
-            self.cycle_moved.emit()
-        if action == action_shift_position:
-            shift_values = self.handler.show_shift_menu()
-            self.handler.shift_cycle(row, shift_values)
-            self.cycle_shifted.emit()
-        if action == action_rotate:
-            rotate_values = self.handler.show_rotate_menu()
-            self.handler.rotate_cycle(row, rotate_values)
-            self.cycle_shifted.emit()
-        if action == action_delete:
-            self.handler.delete_cycle(row)
-            self.update()
-            self.cycle_deleted.emit()
-
+        if action in actions:
+            self.action_requested.emit(actions[action], row)
 
     def mark_current_item(self, current, previous):
         # bold text for the selected cycle (font-weight isn't reliable in item stylesheets)
@@ -163,18 +186,31 @@ class CyclesListWidget(QListWidget):
         font.setBold(True)
         metrics = QFontMetrics(font)
         text = max((metrics.horizontalAdvance(self.item(i).text()) for i in range(self.count())), default=0)
-        return (text + self.iconSize().width() + 6 + 2 * 4 + 2 * self.frameWidth()
+        checkbox = self.style().pixelMetric(QStyle.PM_IndicatorWidth) + 8
+        return (text + checkbox + self.iconSize().width() + 6 + 2 * 4 + 2 * self.frameWidth()
                 + self.verticalScrollBar().sizeHint().width() + 4)
 
     def update(self):
+        # without signals: a checkable item reads as unchecked until its state is set, item_changed would turn it off
+        self.blockSignals(True)
+        self.fill()
+        self.blockSignals(False)
+        self.mark_errors()
+
+    def fill(self):
         self.clear()
         active_program = self.handler.get_active_program()
-        for i in range(len(active_program.program_array)):
+        for i, cycle in enumerate(active_program.program_array):
             self.addItem(active_program.label(i))
-            self.item(i).setIcon(cycle_icon(active_program.program_array[i], pixel_ratio=self.devicePixelRatioF()))
-            if active_program.program_array[i].pinned:
-                self.item(i).setFlags(self.item(i).flags() & ~Qt.ItemIsDragEnabled)
-        self.mark_errors()
+            item = self.item(i)
+            item.setIcon(cycle_icon(cycle, pixel_ratio=self.devicePixelRatioF()))
+            if cycle.pinned:
+                item.setFlags(item.flags() & ~Qt.ItemIsDragEnabled)
+            else:
+                # the checkbox turns the cycle on or off
+                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+                item.setCheckState(Qt.Checked if cycle.enabled else Qt.Unchecked)
+                self.style_row(i)
 
     def mark_errors(self):
         # cycles the machine would refuse get a red background, the tooltip lists the errors
@@ -184,6 +220,9 @@ class CyclesListWidget(QListWidget):
             errors = program.errors(i, self.library)
             if errors:
                 self._error_rows.add(i)
-            self.item(i).setToolTip("\n".join(error.text for error in errors))
+            if program.program_array[i].enabled:
+                self.item(i).setToolTip("\n".join(error.text for error in errors))
+            else:
+                self.item(i).setToolTip("Turned off: saved as a comment, the machine skips it. Tick it to turn it on.")
             self.paint_row(i)
 

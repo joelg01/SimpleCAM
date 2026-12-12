@@ -13,6 +13,9 @@ CycleError = namedtuple("CycleError", ["text", "key"], defaults=[None])
 # material a cycle removes: its area (Backend/cutShapes.py), the floor Z, the top of the material Z + STOCK_Z,
 # and the Frame that places these program coordinates on the part
 Cut = namedtuple("Cut", ["shape", "z", "top", "frame"], defaults=[IDENTITY])
+# start of each line of a turned off cycle in the program file: a comment the machine skips, Program.load() reads
+# the cycle back from it
+OFF_PREFIX = "; Off: "
 
 
 class SizeHandle(namedtuple("SizeHandle", ["key", "anchor", "direction", "scale", "offset"], defaults=[1, 0])):
@@ -66,6 +69,9 @@ class Cycle:
     block_end = None
     # RGB of the area the cycle paints in the 2D views, also the color of its icon in the cycle list
     color = (120, 130, 140)
+    # False: turned off in the cycle list, saved as comment lines (OFF_PREFIX), skipped by the machine, the views, the
+    # tool and rotary position of the following cycles and the error checks
+    enabled = True
 
     SAFE_DISTANCE_Z = 5 # save_distance_z in the macros
 
@@ -119,6 +125,11 @@ class Cycle:
         for key in self.params.keys():
             gcode += " " + key + "=" + str(self.params[key][1])
         return gcode
+
+    def stored_gcode(self):
+        # the lines of create_gcode(), as comments while the cycle is turned off. For undo, copy and saving a turned off cycle
+        text = self.create_gcode()
+        return text if self.enabled else "\n".join(OFF_PREFIX + line for line in text.splitlines())
 
     def program_gcode(self, tool):
         # the lines written to the program file, tool: the active Tool of the library (None if unknown).

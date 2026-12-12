@@ -368,9 +368,12 @@ class VisualizationView(QGraphicsView):
 
         frames = program.frames()
         cuts = program.cuts(library)
+        selected = handler.selected_indices | {handler.active_cycle_index}
         for i in range(handler.last_shown_index() + 1):
+            if not cycles[i].enabled and i not in selected:
+                continue # turned off, shown only while it is selected to edit it
             tool_radius = program.tool_radius(i, library)
-            highlight = i == handler.active_cycle_index
+            highlight = i in selected
             painted = set(self.scene.items())
             if frames[i].turned():
                 if cuts[i] is not None: # a tool change or similar has nothing to show

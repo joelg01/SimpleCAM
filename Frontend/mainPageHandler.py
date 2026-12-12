@@ -19,12 +19,14 @@ class MainPageHandler:
         self.active_cycle_index = -1
         self.history = History() # undo, redo and unsaved changes of active_program
         self.show_all_cycles = False # the views show all cycles, else those up to the selected one
+        # rows selected in the cycle list, with active_cycle_index (the one whose parameters are shown)
+        self.selected_indices = set()
 
     def last_shown_index(self):
         # the last cycle the views show
         if self.show_all_cycles:
             return len(self.active_program.program_array) - 1
-        return self.active_cycle_index
+        return min(max([self.active_cycle_index, *self.selected_indices]), len(self.active_program.program_array) - 1)
 
     def add_cycle(self, cycle_class):
         index = min(self.active_cycle_index + 1, len(self.active_program.program_array))
@@ -44,26 +46,24 @@ class MainPageHandler:
     def update_parameter(self, key, value):
         self.active_cycle.update_parameter(key, value)
 
-    def move_cycle_up(self, index):
-        if index > 1: # index 0 is the stock, nothing goes above it
-            cycle = self.active_program.program_array.pop(index)
-            self.active_program.program_array.insert(index - 1, cycle)
-        return
-
-    def move_cycle_down(self, index):
+    def move_cycles_by(self, rows, step):
+        # the cycles of the sorted rows one row up (step -1) or down (1), False if the first or last one is at the end
         cycle_array = self.active_program.program_array
-        if index < len(cycle_array):
-            cycle = cycle_array.pop(index)
-            cycle_array.insert(index + 1, cycle)
+        if not rows or rows[0] + step < 1 or rows[-1] + step >= len(cycle_array): # nothing goes above the stock
+            return False
+        for row in (rows if step < 0 else reversed(rows)):
+            cycle_array.insert(row + step, cycle_array.pop(row))
+        return True
 
-    def move_cycle(self, index, target):
-        # target: insert position counted before the cycle is removed, returns the new index of the cycle
+    def move_cycles(self, rows, target):
+        # the cycles of the sorted rows together to target, an insert position counted before they are removed
         cycle_array = self.active_program.program_array
         target = max(target, 1) # below the stock
-        if target > index:
-            target -= 1
-        cycle_array.insert(target, cycle_array.pop(index))
-        return target
+        moved = [cycle_array[row] for row in rows]
+        target -= sum(1 for row in rows if row < target)
+        for row in reversed(rows):
+            cycle_array.pop(row)
+        cycle_array[target:target] = moved
 
     def insert_cycles(self, cycles):
         # pasted cycles below the selected one (below the stock if it is selected), returns the index of the last one
@@ -71,11 +71,16 @@ class MainPageHandler:
         self.active_program.program_array[index:index] = cycles
         return index + len(cycles) - 1
 
-    def duplicate_cycle(self, index):
-        self.active_program.program_array.insert(index + 1, copy.deepcopy(self.active_program.program_array[index]))
+    def duplicate_cycles(self, rows):
+        # copies of the cycles of the sorted rows, together below the last one, returns the copies
+        cycle_array = self.active_program.program_array
+        copies = [copy.deepcopy(cycle_array[row]) for row in rows]
+        cycle_array[rows[-1] + 1:rows[-1] + 1] = copies
+        return copies
 
-    def delete_cycle(self, index):
-        self.active_program.program_array.pop(index)
+    def delete_cycles(self, rows):
+        for row in sorted(rows, reverse=True):
+            self.active_program.program_array.pop(row)
 
     def show_shift_menu(self):
         widget_x = ParameterItemWidget("Shift in X", 0)
@@ -85,10 +90,6 @@ class MainPageHandler:
         if dialog.exec_at_cursor():
             return [widget_x.input.value(), widget_y.input.value(), widget_z.input.value()]
         return [0, 0, 0]
-
-    def shift_cycle(self, index, val):
-        cycle = self.active_program.program_array[index]
-        cycle.shift(val[0], val[1], val[2])
 
     def shift_all_cycles(self, val):
         # cycles on a turned part are measured from the rotation point, they follow when it shifts
@@ -104,10 +105,6 @@ class MainPageHandler:
         if dialog.exec_at_cursor():
             return [widget_aa.input.value(), widget_origin.input.isChecked()]
         return [0, False]
-
-    def rotate_cycle(self, index, val):
-        cycle = self.active_program.program_array[index]
-        cycle.rotate(val[0], val[1])
 
     def rotate_all_cycles(self, val):
         for cycle in self.active_program.program_array:

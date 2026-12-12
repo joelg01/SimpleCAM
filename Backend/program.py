@@ -1,6 +1,6 @@
 import os
 
-from Backend.cycle import Cycle, CycleError
+from Backend.cycle import Cycle, CycleError, OFF_PREFIX
 from Backend.cyclehelper import TOOL_RADIUS
 from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
 from Backend.Cycles.cycleStock import CycleStock
@@ -39,6 +39,9 @@ class Program:
         frames = []
         frame = IDENTITY
         for cycle in self.program_array:
+            if not cycle.enabled:
+                frames.append(frame) # the machine skips it, the axes stay
+                continue
             try:
                 frame = cycle.frame_after(frame)
             except (KeyError, ValueError, TypeError):
@@ -50,6 +53,9 @@ class Program:
         # per cycle the material it removes, None if it removes nothing or has unreadable parameters (written by hand)
         cuts = []
         for index, (cycle, frame) in enumerate(zip(self.program_array, self.frames())):
+            if not cycle.enabled:
+                cuts.append(None)
+                continue
             try:
                 cut = cycle.cut(self.tool_radius(index, library))
             except (KeyError, ValueError, TypeError):
@@ -66,7 +72,8 @@ class Program:
         # tool number selected by the last tool change up to cycle "index", None without a tool change
         tool_number = None
         for cycle in self.program_array[:index + 1]:
-            tool_number = cycle.tool_after(tool_number)
+            if cycle.enabled:
+                tool_number = cycle.tool_after(tool_number)
         return tool_number
 
     def material(self):
@@ -92,6 +99,8 @@ class Program:
         # errors that would abort the program on the machine at cycle "index", checked with its active tool. A tool
         # change also tells why the library can't give its tool data, the stock a material the library doesn't have
         cycle = self.program_array[index]
+        if not cycle.enabled:
+            return [] # the machine skips it
         try:
             errors = cycle.errors(self.library_tool(index, library))
         except (KeyError, ValueError, TypeError):
@@ -114,7 +123,7 @@ class Program:
         material = self.stock_cycle.material_comment()
         if material is not None:
             lines.append(material)
-        lines += [cycle.program_gcode(self.library_tool(index, library))
+        lines += [cycle.program_gcode(self.library_tool(index, library)) if cycle.enabled else cycle.stored_gcode()
                   for index, cycle in enumerate(self.program_array) if index > 0]
         lines += ["# End of Program", "Resting_Position"]
         # UTF-8 like Klipper reads it, names of tools and materials can have umlauts
@@ -125,6 +134,8 @@ class Program:
         # per cycle whose saved lines can't run on the machine: "<label>: <reason>"
         warnings = []
         for index, cycle in enumerate(self.program_array):
+            if not cycle.enabled:
+                continue
             warning = cycle.save_warning(self.library_tool(index, library))
             if warning:
                 warnings.append(f"{self.label(index)}: {warning}")
@@ -155,14 +166,18 @@ class Program:
         """
         The cycles of program lines, a whole file or a pasted part of one. Stops at "# End of Program", skips comments
         and Resting_Position, gives a stock comment to stock (if there is one). A line without a matching cycle class
-        becomes a CycleCustomGcode.
+        becomes a CycleCustomGcode. Lines starting with OFF_PREFIX are a turned off cycle.
         """
+        lines = [line.strip() for line in lines]
+        off = [line.startswith(OFF_PREFIX) for line in lines]
+        lines = [line[len(OFF_PREFIX):].strip() if is_off else line for line, is_off in zip(lines, off)]
         cycle_classes = {subclass.code: subclass for subclass in Cycle.__subclasses__()}
         cycle_classes.update({subclass.legacy_code: subclass for subclass in Cycle.__subclasses__() if subclass.legacy_code})
         cycles = []
         index = 0
         while index < len(lines):
-            line = lines[index].strip()
+            line = lines[index]
+            line_off = off[index]
             index += 1
             if line == "# End of Program":
                 break
@@ -192,7 +207,9 @@ class Program:
                     index += 1
                 line = "\n".join(block)
             try:
-                cycles.append(cycle_classes[code](line))
+                cycle = cycle_classes[code](line)
             except (KeyError, ValueError): # no such cycle, or a pattern of a cycle the CAM can't repeat
-                cycles.append(CycleCustomGcode(line))
+                cycle = CycleCustomGcode(line)
+            cycle.enabled = not line_off
+            cycles.append(cycle)
         return cycles

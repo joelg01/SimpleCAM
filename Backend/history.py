@@ -26,8 +26,9 @@ class History:
 
     @staticmethod
     def signature(cycles):
-        # the lines the cycles write cover every parameter, the repeated cycle of a pattern and custom G-code
-        return tuple(cycle.create_gcode() for cycle in cycles)
+        # the lines the cycles write cover every parameter, the repeated cycle of a pattern, custom G-code and whether
+        # a cycle is turned off
+        return tuple(cycle.stored_gcode() for cycle in cycles)
 
     def commit(self, cycles, merge_key = None):
         signature = self.signature(cycles)

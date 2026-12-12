@@ -13,7 +13,7 @@ from Frontend.colors import Colors
 
 COLOR_TOP = np.array([0.80, 0.82, 0.85]) # surface of the stock
 COLOR_DEEP = np.array([0.42, 0.48, 0.60]) # lowest floors, so that depths can be told apart
-COLOR_ACTIVE = np.array([1.00, 0.55, 0.15]) # area of the selected cycle
+COLOR_ACTIVE = np.array([1.00, 0.55, 0.15]) # area of the selected cycles
 COLOR_HOVER = np.array([1.00, 0.85, 0.35]) # area of the cycle under the mouse in the 2D views or the cycle list
 LIGHT = np.array([0.35, -0.45, 0.82]) # direction to the light, baked into the vertex colors
 AMBIENT = 0.40
@@ -83,7 +83,7 @@ def depth_along(points, axis, stock):
     return np.clip(distance / (np.abs(axis) @ (high - low)), 0, 1)
 
 
-def mesh_arrays(solid, cuts, active_index, stock):
+def mesh_arrays(solid, cuts, selected, stock):
     # vertices, faces and vertex colors of a SolidMesh, every triangle with its own corners so that edges stay sharp,
     # and per vertex the index of the cut that made it (-1 for the block) and its lighting, to color it again
     corners = solid.vertices[solid.triangles]
@@ -100,7 +100,7 @@ def mesh_arrays(solid, cuts, active_index, stock):
         where = source == index
         depth[where] = depth_along(points[where], cuts[index].frame.tool_axis(), stock)
     colors = COLOR_TOP + (COLOR_DEEP - COLOR_TOP) * depth[..., np.newaxis]
-    colors[source == active_index] = COLOR_ACTIVE
+    colors[np.isin(source, list(selected))] = COLOR_ACTIVE
     light = np.repeat(shade, 3)[..., np.newaxis]
     return points, np.arange(len(points)).reshape(-1, 3), colors * light, source, light
 
@@ -202,7 +202,7 @@ class View3D(gl.GLViewWidget):
                 self.mesh.hide()
             return
         solid = carve(stock, cuts, handler.last_shown_index())
-        vertices, faces, self.colors, self.source, self.light = mesh_arrays(solid, cuts, handler.active_cycle_index, stock)
+        vertices, faces, self.colors, self.source, self.light = mesh_arrays(solid, cuts, handler.selected_indices | {handler.active_cycle_index}, stock)
         self.show_mesh(vertices, faces, self.highlight_colors())
         if not stock.same_block(self.fitted_stock):
             self.fit_camera(stock)

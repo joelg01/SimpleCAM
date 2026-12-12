@@ -27,10 +27,11 @@ def shortcuts_text():
             ("Save, load, create a program", f"{mainPage.SAVE_KEY}, {mainPage.LOAD_KEY}, {mainPage.NEW_KEY}"),
             ("Undo, redo", f"{mainPage.UNDO_KEY}, {mainPage.REDO_KEY} or Ctrl+Shift+Z"),
             ("Copy, cut, paste cycles", f"{keys['copy']}, {keys['cut']}, {keys['paste']}"),
-            ("Move the selected cycle up, down", f"{keys['up']}, {keys['down']}"),
-            ("Duplicate the selected cycle", keys["duplicate"]),
-            ("Shift, rotate the selected cycle", f"{keys['shift']}, {keys['rotate']}"),
-            ("Delete the selected cycle", keys["delete"]),
+            ("Move the selected cycles up, down", f"{keys['up']}, {keys['down']}"),
+            ("Duplicate the selected cycles", keys["duplicate"]),
+            ("Shift, rotate the selected cycles", f"{keys['shift']}, {keys['rotate']}"),
+            ("Turn the selected cycles off or on", keys["toggle"]),
+            ("Delete the selected cycles", keys["delete"]),
             ("Shift, rotate all cycles", f"{mainPage.SHIFT_ALL_KEY}, {mainPage.ROTATE_ALL_KEY}")]
     return "\n".join(f"- {action}: **{key}**" for action, key in rows)
 
@@ -57,7 +58,9 @@ The program doesn't set the workpiece zero, the machine keeps its current one. S
 The left column lists the cycles in the order the machine runs them. The **Stock** at the top is the raw material, it doesn't move the machine.
 
 - **Add Cycle** and **Add Other** insert a new cycle below the selected one.
-- Drag a cycle in the list to move it, or right-click it to move, duplicate, shift, rotate, copy, cut or delete it.
+- Drag a cycle in the list to move it, or right-click it to move, duplicate, shift, rotate, copy, cut, turn off or delete it.
+- **Ctrl + click** selects several cycles, **Shift + click** a range of them. Moving, dragging, duplicating, shifting, rotating, copying, turning off and deleting then work on all of them, the parameters show the one clicked last.
+- The **checkbox** of a cycle turns it off without deleting it: **the machine skips it** (it is saved as a comment), the views leave it out unless it is selected, and a turned off tool change or Rotate Axes doesn't change the following cycles. Tick it to turn it on again.
 - **Copy and paste** works between programs: the cycles go to the clipboard as program lines and are pasted below the selected cycle. Lines of a program copied from a text editor can be pasted as well.
 - **Modify Program** shifts or rotates all cycles at once and has Undo and Redo.
 - A cycle with a **red background** would stop the program on the machine, its tooltip and the top bar say why.
