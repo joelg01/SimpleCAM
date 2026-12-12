@@ -3,14 +3,16 @@ import os
 
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, \
-    QProgressBar, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, \
+    QProgressBar, QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget
 
 from Backend.cyclehelper import TOOL_RADIUS
 from Backend.machinePosition import active_tool, tool_position, tool_radius as machine_tool_radius
 from Frontend.colors import Colors
 from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
+from Frontend.CustomElements.jogPanel import JogPanel
+from Frontend.CustomElements.messagesPanel import MessagesPanel
 from Frontend.CustomElements.panelRow import panel_row
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.userLabels import UserBigLabel
@@ -124,13 +126,35 @@ class MachinePage(QWidget):
         self.cycles_list = MachineCycleList()
         cycles_box.addWidget(self.cycles_list)
 
+        # the views above the messages of the machine
         self.visualization = VisualizationPanel(self.handler, library, editable=False)
+        self.messages = MessagesPanel(self.client)
+        center = QSplitter(Qt.Vertical)
+        center.setChildrenCollapsible(False)
+        center.setHandleWidth(8)
+        center.setStyleSheet("QSplitter::handle { background-color: transparent; }")
+        center.addWidget(self.visualization)
+        center.addWidget(self.messages)
+        center.setStretchFactor(0, 3)
+        center.setStretchFactor(1, 1)
+        center.setSizes([3000, 1000])
 
-        # the machine: where it is and its state
+        # the machine: where it is, jogging, its state. Scrolls if the window is too low for it
         machine_widget = UserNoInteractWidget()
-        machine_box = QVBoxLayout(machine_widget)
+        outer_box = QVBoxLayout(machine_widget)
+        outer_box.setContentsMargins(0, 0, 0, 0)
+        outer_box.setSpacing(0)
+        outer_box.addWidget(UserBigLabel("Machine"))
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        inner = QWidget()
+        machine_box = QVBoxLayout(inner)
         machine_box.setContentsMargins(0, 0, 0, 0)
-        machine_box.addWidget(UserBigLabel("Machine"))
+        machine_box.setSpacing(0)
+        scroll.setWidget(inner)
+        outer_box.addWidget(scroll)
         address_row = QHBoxLayout()
         address_row.setContentsMargins(6, 4, 6, 0)
         self.address_input = QLineEdit(settings().value(ADDRESS_KEY, "") or "")
@@ -145,6 +169,8 @@ class MachinePage(QWidget):
         self.position_label.setTextFormat(Qt.RichText)
         self.position_label.setStyleSheet("padding: 6px; font-weight: normal;")
         machine_box.addWidget(self.position_label)
+        self.jog_panel = JogPanel(self.client)
+        machine_box.addWidget(self.jog_panel)
         self.machine_label = QLabel()
         self.machine_label.setTextFormat(Qt.RichText)
         self.machine_label.setWordWrap(True)
@@ -153,8 +179,7 @@ class MachinePage(QWidget):
         machine_box.addWidget(self.machine_label)
         machine_box.addStretch()
 
-        middle_widget, _ = panel_row([(cycles_widget, 200, 150), (self.visualization, None, 300),
-                                      (machine_widget, 260, 220)])
+        middle_widget, _ = panel_row([(cycles_widget, 190, 150), (center, None, 300), (machine_widget, 290, 260)])
 
         layout = QVBoxLayout(self)
         layout.addWidget(status_bar)
@@ -194,13 +219,11 @@ class MachinePage(QWidget):
         self.client.connectionChanged.connect(lambda connected: self.update_status())
         self.client.klippyStateChanged.connect(lambda state: self.update_status())
         self.client.statusChanged.connect(lambda status: self.update_timer.start())
-        self.client.message.connect(self.show_message)
         # the status comes in many small updates while the machine moves, the page shows them together
         self.update_timer = QTimer(self)
         self.update_timer.setSingleShot(True)
         self.update_timer.setInterval(UPDATE_MS)
         self.update_timer.timeout.connect(self.update_status)
-        self.last_message = ("", False)
 
         if self.address_input.text().strip():
             self.client.set_address(self.address_input.text())
@@ -311,10 +334,6 @@ class MachinePage(QWidget):
 
     ############################### Status
 
-    def show_message(self, text, error):
-        self.last_message = (text, error)
-        self.update_status()
-
     def update_buttons(self):
         client = self.client
         state = client.job_state() if client.ready() else ""
@@ -325,6 +344,8 @@ class MachinePage(QWidget):
         self.pause_button.setEnabled(state == "printing")
         self.resume_button.setEnabled(state == "paused")
         self.cancel_button.setEnabled(state in ("printing", "paused"))
+        self.jog_panel.set_enabled(self.can_send())
+        self.messages.set_enabled(client.ready())
 
     def update_status(self):
         client = self.client
@@ -424,8 +445,4 @@ class MachinePage(QWidget):
                 lines.append(message)
         elif client.connected:
             lines.append(client.value("webhooks", "state_message", "") or f"Klipper is {client.klippy_state}.")
-        text, error = self.last_message
-        if text:
-            color = Colors.error if error else "black"
-            lines.append(f"<span style='color: {color};'>{html.escape(text)}</span>")
         self.machine_label.setText("<br>".join(lines))

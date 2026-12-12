@@ -165,14 +165,15 @@ class MoonrakerClient(QObject):
 
     ############################### Commands
 
-    def gcode(self, script, callback = None):
-        # runs G-code like the console of Mainsail. The answer comes when Klipper has run it, errors also as a message
+    def gcode(self, script, callback = None, label = None):
+        # runs G-code like the console of Mainsail. The answer comes when Klipper has run it, errors also as a message.
+        # label: what the messages show instead of the script (e.g. "Jog X +1" for the lines of a jog)
         def done(result, error):
             if error:
                 self.message.emit(error, True)
             if callback is not None:
                 callback(result, error)
-        self.message.emit(script, False)
+        self.message.emit(label or script, False)
         self.call("printer.gcode.script", {"script": script}, done)
 
     def pause(self):

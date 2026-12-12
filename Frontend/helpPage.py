@@ -149,6 +149,10 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - While a job of this program runs, its **current cycle is marked green** in the list and named in the top bar. A cycle macro is one line, so the mark moves from cycle to cycle.
 - **Pause**, **Resume** and **Cancel** control the running job. The feed override stays on the potentiometer.
 - The machine uses **the work zero it has now**, set it before starting.
+- **Jog** moves X, Y and Z by the chosen step (A, B and C by an angle, only the axes the machine has, with Rotate_Axes around the current rotation point). Off while a job runs.
+- **Work Zero**: X = 0, Y = 0, Z = 0 make the tool tip that coordinate (G92), **Datum** saves and loads work zeros by number. A zero set while the axes are turned is only valid until the next Rotate_Axes.
+- **Move To**: Home homes the axes that aren't homed, Rest and Tool Change move to those positions.
+- **Messages** shows what the machine answers (errors in red) and what the app sent. The line below sends a single command, Up and Down bring back earlier ones.
 """),
     ("Machine Setup (Klipper)", """
 The macros that run the programs are in the folder **Macros** of the app, a copy of the Klipper config directory (~/printer_data/config).
