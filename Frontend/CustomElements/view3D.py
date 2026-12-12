@@ -4,6 +4,7 @@ import numpy as np
 from OpenGL import GL
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QSurfaceFormat, QVector3D
+import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 
 from Backend.solid import carve
@@ -25,6 +26,8 @@ GRID_SIZE_MAX = GridScene.SIZE // 2
 GRID_COLOR = (200 / 255, 200 / 255, 200 / 255, 1)
 GRID_WIDTH = 0.75
 AXIS_COLOR = (0, 0, 0, 1)
+TOOL_COLOR = (0.08, 0.59, 0.24, 0.75) # the tool of the machine at its live position (machine page)
+TOOL_LENGTH = 30 # mm of the tool drawn above its tip
 ZOOM_PER_DEGREE = 0.999 # of the wheel (120 a notch), like pyqtgraph
 
 
@@ -131,6 +134,7 @@ class View3D(gl.GLViewWidget):
         self.axis_lines = gl.GLLinePlotItem(pos=axis_lines(self.grid_size), color=AXIS_COLOR, width=1, mode="lines",
                                             glOptions=line_options(depth_range=(0, 0.999999)))
         self.addItem(self.axis_lines)
+        self.tool = None # cylinder of the machine's tool, made when it is first shown
 
     def set_grid_visible(self, visible):
         # the grid with its axes, the small colored marker at the workpiece zero stays
@@ -206,6 +210,28 @@ class View3D(gl.GLViewWidget):
         self.show_mesh(vertices, faces, self.highlight_colors())
         if not stock.same_block(self.fitted_stock):
             self.fit_camera(stock)
+
+    def set_tool(self, tool):
+        # the tool of the machine: (tip in part coordinates, unit vector up the tool, radius), None hides it
+        if tool is None:
+            if self.tool is not None:
+                self.tool.hide()
+            return
+        tip, axis, radius = (np.asarray(tool[0], dtype=float), np.asarray(tool[1], dtype=float), float(tool[2]))
+        if self.tool is None:
+            # a unit cylinder from z 0 to 1, placed and sized by its transform; translucent so the cut stays visible
+            data = gl.MeshData.cylinder(rows=1, cols=24, radius=[1.0, 1.0], length=1.0)
+            self.tool = gl.GLMeshItem(meshdata=data, color=TOOL_COLOR, smooth=True, shader="shaded", glOptions="translucent")
+            self.tool.setDepthValue(5) # after the part
+            self.addItem(self.tool)
+        # columns: two directions across the tool (radius), the axis (length), the tip
+        side = np.cross(axis, (1.0, 0, 0) if abs(axis[0]) < 0.9 else (0, 1.0, 0))
+        side /= np.linalg.norm(side)
+        other = np.cross(axis, side)
+        matrix = np.identity(4)
+        matrix[:3, 0], matrix[:3, 1], matrix[:3, 2], matrix[:3, 3] = side * radius, other * radius, axis * TOOL_LENGTH, tip
+        self.tool.setTransform(pg.Transform3D(*matrix.flatten()))
+        self.tool.show()
 
     def set_highlighted(self, index):
         # a cycle in COLOR_HOVER (-1 for none), only the colors change

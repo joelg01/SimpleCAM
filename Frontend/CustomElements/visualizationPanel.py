@@ -109,6 +109,11 @@ class VisualizationPanel(UserNoInteractWidget):
         self.handler.show_all_cycles = show_all
         self.refresh()
 
+    def set_tool(self, tool):
+        # the machine's tool in all views, (tip on the part, axis, radius) or None
+        for view in (self.xy, self.xz, self.view_3d):
+            view.set_tool(tool)
+
     def set_highlighted(self, index):
         for view in (self.xy, self.xz, self.view_3d):
             view.set_highlighted(index)

@@ -6,6 +6,8 @@ from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, \
     QProgressBar, QPushButton, QVBoxLayout, QWidget
 
+from Backend.cyclehelper import TOOL_RADIUS
+from Backend.machinePosition import active_tool, tool_position, tool_radius as machine_tool_radius
 from Frontend.colors import Colors
 from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
@@ -24,12 +26,15 @@ FROM_FILE = "_from_cycle.gcode"
 JOB_STATES = {"standby": "No job", "printing": "Running", "paused": "Paused", "complete": "Finished",
               "cancelled": "Cancelled", "error": "Stopped by an error"}
 OFF_COLOR = "#5f7f8c" # a turned off cycle, like in the cycle list of the program page
+RUNNING_COLOR = "#8fe0a6" # the cycle the machine runs, green like the tool in the views
+RUNNING_MARK = "\u25b6 " # in front of its name
 
 
 class MachineCycleList(QListWidget):
     """The cycles of the program on the machine page: selectable (several with Ctrl and Shift), not editable"""
     def __init__(self):
         super().__init__()
+        self.running = -1 # row of the cycle the machine runs, -1 for none
         self.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
         self.setStyleSheet(f"""
@@ -42,6 +47,7 @@ class MachineCycleList(QListWidget):
     def fill(self, program, active, selected):
         self.blockSignals(True)
         self.clear()
+        self.running = -1
         for row, cycle in enumerate(program.program_array):
             self.addItem(program.label(row))
             item = self.item(row)
@@ -62,6 +68,21 @@ class MachineCycleList(QListWidget):
     def selected_rows(self):
         return sorted(self.row(item) for item in self.selectedItems())
 
+    def set_running(self, row):
+        # marks the cycle the machine runs (-1: none) and keeps it in sight
+        if row == self.running:
+            return
+        for old, new in ((self.running, False), (row, True)):
+            item = self.item(old) if 0 <= old < self.count() else None
+            if item is None:
+                continue
+            text = item.text().removeprefix(RUNNING_MARK)
+            item.setText(RUNNING_MARK + text if new else text)
+            item.setBackground(QColor(RUNNING_COLOR) if new else QBrush())
+        self.running = row
+        if 0 <= row < self.count():
+            self.scrollToItem(self.item(row))
+
 
 class MachinePage(QWidget):
     """
@@ -77,6 +98,7 @@ class MachinePage(QWidget):
         self.library = library
         self.client = MoonrakerClient()
         self.job = None # (file below the gcodes folder, {row: byte offset}) of the job sent last
+        self.program_starts = None # (file name, offsets) of the program file, for a job started elsewhere
 
         # status bar: connection, job, feed
         self.status_label = QLabel()
@@ -119,6 +141,10 @@ class MachinePage(QWidget):
         address_row.addWidget(self.address_input, 1)
         address_row.addWidget(self.connect_button)
         machine_box.addLayout(address_row)
+        self.position_label = QLabel()
+        self.position_label.setTextFormat(Qt.RichText)
+        self.position_label.setStyleSheet("padding: 6px; font-weight: normal;")
+        machine_box.addWidget(self.position_label)
         self.machine_label = QLabel()
         self.machine_label.setTextFormat(Qt.RichText)
         self.machine_label.setWordWrap(True)
@@ -191,8 +217,9 @@ class MachinePage(QWidget):
         program = self.handler.active_program
         self.program_label.setText(program.name + (" *" if self.handler.modified() else ""))
         self.cycles_list.fill(program, self.handler.active_cycle_index, self.handler.selected_indices)
+        self.program_starts = None # the program may have changed
         self.visualization.refresh()
-        self.update_buttons()
+        self.update_status()
 
     def cycle_clicked(self):
         # like on the program page: Ctrl and Shift select several, the one clicked last is the active one
@@ -321,23 +348,73 @@ class MachinePage(QWidget):
                 job += f" {progress * 100:.0f} %"
                 self.progress.setValue(round(progress * 1000))
             parts.append(job)
+            running = self.running_row()
+            if running >= 0:
+                parts.append("Cycle " + html.escape(self.handler.active_program.label(running)))
+            self.cycles_list.set_running(running)
             speed = client.value("gcode_move", "speed_factor")
             if speed is not None:
                 parts.append(f"Feed {speed * 100:.0f} %")
+        else:
+            self.cycles_list.set_running(-1)
         self.progress.setVisible(client.ready() and client.busy())
         self.status_label.setText(" &nbsp;·&nbsp; ".join(parts))
         self.connect_button.setText("Reconnect" if client.host else "Connect")
         self.update_machine_info()
+        self.update_position()
         self.update_buttons()
+
+    def running_row(self):
+        # the cycle of the program the machine runs, -1 if no job of this program runs. The machine reports the start
+        # of the line it runs (a whole cycle macro is one line), the job knows where each cycle starts
+        client = self.client
+        if not client.busy():
+            return -1
+        file = client.job_file()
+        program = self.handler.active_program
+        if self.job is not None and file == self.job[0]:
+            starts = self.job[1]
+        elif file == f"{UPLOAD_FOLDER}/{program.file_name}":
+            # sent before (or from Mainsail): the offsets of the program as it is now
+            if self.program_starts is None or self.program_starts[0] != file:
+                self.program_starts = (file, program.gcode_text(self.library)[1])
+            starts = self.program_starts[1]
+        else:
+            return -1
+        position = client.value("virtual_sdcard", "file_position", 0) or 0
+        started = [row for row, offset in starts.items() if offset <= position]
+        return max(started) if started else -1
+
+    def update_position(self):
+        # the tool in the views and the positions in numbers
+        status = self.client.status if self.client.ready() else {}
+        position = tool_position(status)
+        if position is None:
+            self.visualization.set_tool(None)
+            self.position_label.setText("")
+            return
+        number = active_tool(status)
+        radius = machine_tool_radius(status, number)
+        if radius is None and number is not None and self.library.geometry(number) is not None:
+            radius = self.library.geometry(number).values["diameter"] / 2
+        self.visualization.set_tool((position.part, position.axis, radius or TOOL_RADIUS))
+        frame = position.frame
+        rows = [("Program", position.program), ("Machine", position.machine)]
+        text = "<table cellspacing='4'><tr><td></td><td><b>X</b></td><td><b>Y</b></td><td><b>Z</b></td></tr>"
+        for name, values in rows:
+            text += f"<tr><td><b>{name}</b></td>" + "".join(f"<td align='right'>{v:.3f}</td>" for v in values) + "</tr>"
+        text += "</table>"
+        if frame.turned():
+            text += f"<b>Turned:</b> A {frame.a:g}°  B {frame.b:g}°  C {frame.c:g}°"
+        self.position_label.setText(text)
 
     def update_machine_info(self):
         client = self.client
         lines = []
         if client.ready():
             message = client.value("webhooks", "state_message", "")
-            variables = client.value("save_variables", "variables", {}) or {}
-            tool = variables.get("active_tool")
-            lines.append(f"<b>Active tool:</b> {'T' + str(tool) if tool not in (None, '') else 'none'}")
+            tool = active_tool(client.status)
+            lines.append(f"<b>Active tool:</b> {'none' if tool is None else f'T{tool}'}")
             homed = (client.value("toolhead", "homed_axes", "") or "").upper()
             lines.append(f"<b>Homed axes:</b> {homed or 'none'}")
             job_message = client.value("print_stats", "message", "")

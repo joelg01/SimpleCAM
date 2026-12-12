@@ -24,6 +24,8 @@ VIEW_NORMAL = {"xy": np.array([0, 0, 1.0]), "xz": np.array([0, 1.0, 0])}
 PROGRAM_AXES = np.eye(3)
 IN_PLANE = 1e-6 # largest part of a direction along the line of sight that still counts as lying in the view
 AXIS_NAMES = "XYZ"
+TOOL_COLOR = (20, 150, 60) # the tool of the machine at its live position (machine page)
+TOOL_LENGTH = 30 # mm of the tool drawn above its tip
 
 
 def in_view(frame, direction, view):
@@ -86,6 +88,8 @@ class VisualizationView(QGraphicsView):
         # moves without a pressed button too: the cursor over a handle and the cycle under the mouse
         self.viewport().setMouseTracking(True)
         self.editable = True # False: no handles, the views only show the program (machine page)
+        self._tool = None # (tip on the part, axis up the tool, radius) of the machine's tool, None: not drawn
+        self._tool_items = []
         self._drag = None # the handle being dragged: point index, its start in program coordinates, press position
         self._snap_points = [] # (x, y, cycle index, point index) of the shown cycles, for snapping
         self._handles = [] # the handles of the selected cycle: kind, index, program point, directions, frame
@@ -359,8 +363,57 @@ class VisualizationView(QGraphicsView):
                 self.cycleClicked.emit(item.data(0))
                 return
 
+    def set_tool(self, tool):
+        # the tool of the machine: (tip in part coordinates, unit vector up the tool, radius), None hides it. Only its
+        # items change, the program isn't drawn again
+        self._tool = tool
+        self.paint_tool()
+
+    def paint_tool(self):
+        for item in self._tool_items:
+            self.scene.removeItem(item)
+        self._tool_items = []
+        if self._tool is None:
+            return
+        tip, axis, radius = self._tool
+        view = self.scene.Axes
+        x, y = to_view(tip, view)
+        dx, dy = to_view(axis, view)
+        pen = QPen(QColor(*TOOL_COLOR), 2)
+        pen.setCosmetic(True) # the same width at every zoom
+        brush = QBrush(QColor(*TOOL_COLOR, 70))
+        if math.hypot(dx, dy) < 1e-6:
+            # looking along the tool: its circle
+            item = QGraphicsEllipseItem(x - radius, -y - radius, 2 * radius, 2 * radius)
+        else:
+            # from the side: the outline from the tip up the tool
+            length = math.hypot(dx, dy)
+            ux, uy = dx / length, dy / length
+            nx, ny = -uy * radius, ux * radius
+            top_x, top_y = x + dx * TOOL_LENGTH, y + dy * TOOL_LENGTH
+            item = QGraphicsPolygonItem(QPolygonF([QPointF(x + nx, -(y + ny)), QPointF(top_x + nx, -(top_y + ny)),
+                                                   QPointF(top_x - nx, -(top_y - ny)), QPointF(x - nx, -(y - ny))]))
+        item.setPen(pen)
+        item.setBrush(brush)
+        item.setZValue(1000) # above the program
+        item.setToolTip("Tool of the machine")
+        self.scene.addItem(item)
+        cross = QGraphicsPathItem()
+        path = QPainterPath()
+        size = max(radius * 0.6, 0.5)
+        path.moveTo(x - size, -y)
+        path.lineTo(x + size, -y)
+        path.moveTo(x, -y - size)
+        path.lineTo(x, -y + size)
+        cross.setPath(path)
+        cross.setPen(pen)
+        cross.setZValue(1001)
+        self.scene.addItem(cross)
+        self._tool_items = [item, cross]
+
     def update_visu(self, handler, library):
         self.scene.clear()
+        self._tool_items = [] # deleted with the scene, drawn again at the end
         self._highlight_item = None # deleted with the scene
         program = handler.get_active_program()
         cycles = program.program_array
@@ -391,6 +444,7 @@ class VisualizationView(QGraphicsView):
                 item.setData(0, i) # the cycle index, for selecting it with a click
         self.add_handles(program, frames, handler.active_cycle_index, handler.last_shown_index())
         self.paint_highlight()
+        self.paint_tool()
         self.viewport().update()
 
     def add_handles(self, program, frames, active_index, last_index):

@@ -145,6 +145,8 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - **Send Program** saves the program, uploads it into the folder SimpleCAM on the machine and starts it.
 - **Send Selected** runs only the selected cycles, **Start from Selected** the program from the first selected cycle to the end. Both first set **the tool and the rotary position the program has there**, so they run like inside the program.
 - Every start asks first. Cycles with errors are refused, correct them on the Program page.
+- The views show **the tool of the machine in green** where it is now, on the turned part too, and the right column its position in program and machine coordinates.
+- While a job of this program runs, its **current cycle is marked green** in the list and named in the top bar. A cycle macro is one line, so the mark moves from cycle to cycle.
 - **Pause**, **Resume** and **Cancel** control the running job. The feed override stays on the potentiometer.
 - The machine uses **the work zero it has now**, set it before starting.
 """),
