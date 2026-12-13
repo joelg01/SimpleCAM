@@ -75,6 +75,8 @@ class RotaryFrame:
                                desc="Turn the work coordinate system for the rotary axes")
         gcode.register_command('ROTARY_FRAME_RETRACT', self.cmd_ROTARY_FRAME_RETRACT,
                                desc="Raise Z to an absolute machine height")
+        gcode.register_command('ROTARY_FRAME_MOVE', self.cmd_ROTARY_FRAME_MOVE,
+                               desc="Move to absolute machine coordinates, past the rotary frame")
 
     def _optional_pair(self, config, first, second):
         values = config.getfloat(first, None), config.getfloat(second, None)
@@ -110,6 +112,8 @@ class RotaryFrame:
             'position': {'x': position[0], 'y': position[1], 'z': position[2]},
             # the handwheel passes it on when it turns one axis, so the program zero stays where it is
             'point': list(self.point),
+            # machine coordinates (without work zero, tool length and rotary frame), what ROTARY_FRAME_MOVE takes
+            'machine_position': list(self.next_transform.get_position()[:3]),
         }
 
     # Commands
@@ -145,6 +149,15 @@ class RotaryFrame:
         speed = gcmd.get_float('SPEED', 25., above=0.)
         position = list(self.next_transform.get_position())
         position[2] = max(position[2], z)
+        self.next_transform.move(position, speed)
+        self.gcode_move.reset_last_position()
+
+    def cmd_ROTARY_FRAME_MOVE(self, gcmd):
+        # axes that aren't given stay where they are, SPEED in mm/s
+        speed = gcmd.get_float('SPEED', 25., above=0.)
+        position = list(self.next_transform.get_position())
+        for index, axis in enumerate('XYZ'):
+            position[index] = gcmd.get_float(axis, position[index])
         self.next_transform.move(position, speed)
         self.gcode_move.reset_last_position()
 

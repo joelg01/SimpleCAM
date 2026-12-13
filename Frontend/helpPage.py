@@ -148,7 +148,7 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - Every start asks first. Cycles with errors are refused, correct them on the Program page.
 - The views show **the tool of the machine in green** where it is now, on the turned part too, and the right column its position in program and machine coordinates.
 - While a job of this program runs, its **current cycle is marked green** in the list and named in the top bar. The machine reads the job a little ahead, so the mark can switch a moment before the tool gets there.
-- **Pause**, **Resume** and **Cancel** control the running job. The feed override stays on the potentiometer.
+- **Pause**, **Resume** and **Cancel** control the running job. Pause turns the laser off, goes up to the highest Z, turns the spindle off and parks at the highest Y in the middle of X. Resume goes back over the paused point, turns the spindle on again, moves down and turns the laser on again if it was on (only with the laser safety closed). The feed override stays on the potentiometer.
 - The machine uses **the work zero it has now**, set it before starting.
 - **Jog** moves X, Y and Z by the chosen step (A, B and C by an angle, only the axes the machine has, with Rotate_Axes around the current rotation point). Off while a job runs.
 - **Work Zero**: X = 0, Y = 0, Z = 0 make the tool tip that coordinate (G92), **Datum** saves and loads work zeros by number. A zero set while the axes are turned is only valid until the next Rotate_Axes.
