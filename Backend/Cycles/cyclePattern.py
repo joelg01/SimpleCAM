@@ -42,12 +42,15 @@ class PatternMixin:
         self._points = self.extra_points + list(self.inner._points) # the reference point first, "rotate around start" uses it
         self.name = f"{self.short_name}: {self.inner.name}"
 
-    def read_gcode(self, gcode):
-        parts = gcode.split()
-        names = [part.split("=", 1)[1].upper() for part in parts if part.upper().startswith("CYCLE=")]
-        self.set_inner(next((inner for inner in self.inner_classes()
-                             if inner.code.upper() in names or (inner.legacy_code or "").upper() in names), None))
-        super().read_gcode(" ".join(part for part in parts if not part.upper().startswith("CYCLE=")))
+    def to_data(self):
+        data = super().to_data()
+        data["inner"] = self.inner.code
+        return data
+
+    @classmethod
+    def new_from_data(cls, data):
+        inner = next((inner for inner in cls.inner_classes() if inner.code == data.get("inner")), None)
+        return cls(inner_class=inner)
 
     def create_gcode(self):
         return " ".join([self.code, f"CYCLE={self.inner.code}"] + [f"{key}={value[1]}" for key, value in self.params.items()])

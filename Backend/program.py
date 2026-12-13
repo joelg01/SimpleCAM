@@ -1,24 +1,35 @@
+import json
 import os
 
-from Backend.cycle import Cycle, CycleError, OFF_PREFIX
+from Backend.cycle import Cycle, CycleError
 from Backend.cyclehelper import TOOL_RADIUS
-from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
 from Backend.Cycles.cycleStock import CycleStock
 from Backend.Cycles.cycleResetRotation import CycleResetRotation
 from Backend.Cycles.cycleRotateAxes import CycleRotateAxes
 from Backend.Cycles.cycleToolChange import CycleToolChange
 from Backend.rotaryFrame import IDENTITY
-from Backend.stock import COMMENT_PREFIX, MATERIAL_PREFIX, Stock
+from Backend.stock import Stock
+
+
+EXTENSION = ".json" # program files: the cycles and their parameters, the G-code is only written for the machine
+VERSION = 1 # of the program file
 
 
 class Program:
-    def __init__(self, filepath ="default.gcode"):
+    def __init__(self, filepath ="default" + EXTENSION, load = True):
+        # load False: a new empty program, also if the file exists (it is overwritten on save)
         super().__init__()
         self.program_array = [CycleStock()] # the stock is always the first entry
         self.file_path = filepath
         self.file_name = os.path.basename(self.file_path)
-        self.name = self.file_name.removesuffix(".gcode")
-        self.load()
+        self.name = os.path.splitext(self.file_name)[0]
+        if load:
+            self.load()
+
+    @property
+    def job_name(self):
+        # the file the whole program is uploaded as to the machine
+        return self.name + ".gcode"
 
     @property
     def stock_cycle(self):
@@ -116,39 +127,41 @@ class Program:
                                      f"one or add it on the Materials page (Prepare).", "MATERIAL"))
         return errors
 
-    def save(self, library):
-        # library: the tool library, cycles that calculate their moves in the CAM (Mill Profile) need the active tool
-        text, _ = self.gcode_text(library)
-        # UTF-8 like Klipper reads it, names of tools and materials can have umlauts
+    def save(self):
         with open(self.file_path, "w", encoding="utf-8") as f:
-            f.write(text)
+            f.write(json.dumps(self.to_data(), indent=2, ensure_ascii=False) + "\n")
+
+    def to_data(self):
+        stock = {key: value[1] for key, value in self.stock_cycle.params.items()}
+        return {"version": VERSION, "stock": stock, "cycles": self.cycles_data(self.program_array[1:])}
+
+    @staticmethod
+    def cycles_data(cycles):
+        return [cycle.to_data() for cycle in cycles]
+
+    @staticmethod
+    def cycles_from_data(data):
+        return [Cycle.from_data(entry) for entry in data]
 
     def gcode_text(self, library, rows = None):
         """
-        The text of the program file, or with rows (sorted indices) a job of only those cycles that runs like they do
-        in the program: the tool and the rotary position active before the first of them are set first. Turned off
-        cycles are left out of a job. Returns the text and per row the byte offset of its first line in the UTF-8
+        The G-code job of the whole program for the machine, or with rows (sorted indices) a job of only those cycles
+        that runs like they do in the program: the tool and the rotary position active before the first of them are
+        set first. Turned off cycles are left out. Returns the text and per row the byte offset of its first line in the UTF-8
         text (the machine reports the position in the file it runs)
         """
-        lines = ["# " + os.path.basename(self.file_path)]
+        lines = ["# " + self.job_name]
         starts = {}
-        if rows is None:
-            stock = self.stock_cycle.stock()
-            if stock is not None:
-                lines.append(stock.comment())
-            material = self.stock_cycle.material_comment()
-            if material is not None:
-                lines.append(material)
-            rows = range(1, len(self.program_array))
-        else:
-            rows = [row for row in rows if row > 0 and self.program_array[row].enabled]
-            if rows:
-                lines[0] += f": cycles {self.label(rows[0]).split(':')[0]} to {self.label(rows[-1]).split(':')[0]}"
-                lines += self.setup_lines(rows[0], library)
+        partial = rows is not None
+        rows = [row for row in (rows if partial else range(1, len(self.program_array)))
+                if row > 0 and self.program_array[row].enabled]
+        if partial and rows:
+            lines[0] += f": cycles {self.label(rows[0]).split(':')[0]} to {self.label(rows[-1]).split(':')[0]}"
+            lines += self.setup_lines(rows[0], library)
         offset = sum(len(line.encode("utf-8")) + 1 for line in lines)
         for row in rows:
             cycle = self.program_array[row]
-            text = cycle.program_gcode(self.library_tool(row, library)) if cycle.enabled else cycle.stored_gcode()
+            text = cycle.program_gcode(self.library_tool(row, library))
             starts[row] = offset
             lines.append(text)
             offset += len(text.encode("utf-8")) + 1
@@ -172,7 +185,7 @@ class Program:
         return lines
 
     def save_warnings(self, library):
-        # per cycle whose saved lines can't run on the machine: "<label>: <reason>"
+        # per cycle whose lines in the job can't run on the machine: "<label>: <reason>"
         warnings = []
         for index, cycle in enumerate(self.program_array):
             if not cycle.enabled:
@@ -185,72 +198,11 @@ class Program:
     def load(self):
         if not os.path.exists(self.file_path):
             return # new program, file is created on save
-        with open(self.file_path, "rb") as f:
-            data = f.read()
-        try:
-            text = data.decode("utf-8")
-        except UnicodeDecodeError:
-            text = data.decode("cp1252", errors="replace") # saved before the programs were written as UTF-8
-        self.program_array += self.parse_cycles(text.splitlines(), self.stock_cycle)
-
-    @staticmethod
-    def next_code(lines, index):
-        # the macro of the next line from index on that isn't blank or a comment, None at the end
-        for line in lines[index:]:
-            line = line.strip()
-            if line and not line.startswith("#"):
-                return line.split()[0]
-        return None
-
-    @staticmethod
-    def parse_cycles(lines, stock = None):
-        """
-        The cycles of program lines, a whole file or a pasted part of one. Stops at "# End of Program", skips comments
-        and Resting_Position, gives a stock comment to stock (if there is one). A line without a matching cycle class
-        becomes a CycleCustomGcode. Lines starting with OFF_PREFIX are a turned off cycle.
-        """
-        lines = [line.strip() for line in lines]
-        off = [line.startswith(OFF_PREFIX) for line in lines]
-        lines = [line[len(OFF_PREFIX):].strip() if is_off else line for line, is_off in zip(lines, off)]
-        cycle_classes = {subclass.code: subclass for subclass in Cycle.__subclasses__()}
-        cycle_classes.update({subclass.legacy_code: subclass for subclass in Cycle.__subclasses__() if subclass.legacy_code})
-        cycles = []
-        index = 0
-        while index < len(lines):
-            line = lines[index]
-            line_off = off[index]
-            index += 1
-            if line == "# End of Program":
-                break
-            if line.startswith(COMMENT_PREFIX):
-                if stock is not None:
-                    stock.read_comment(line)
-                continue
-            if line.startswith(MATERIAL_PREFIX.strip()):
-                if stock is not None:
-                    stock.read_material(line)
-                continue
-            if line == "" or line.startswith("#"):
-                continue
-            if line == "Resting_Position":
-                continue # written by save() at the end, older files have it without "# End of Program"
-            code = line.split()[0]
-            if code == CycleToolChange.DEFINITION and Program.next_code(lines, index) == CycleToolChange.code:
-                continue # the tool data a tool change writes before M6, written again from the library on save
-            block_end = getattr(cycle_classes.get(code), "block_end", None)
-            if block_end:
-                # a cycle of several lines: everything up to its end line belongs to it
-                block = [line]
-                while index < len(lines) and lines[index].strip() not in (block_end, "# End of Program"):
-                    block.append(lines[index].strip())
-                    index += 1
-                if index < len(lines) and lines[index].strip() == block_end:
-                    index += 1
-                line = "\n".join(block)
-            try:
-                cycle = cycle_classes[code](line)
-            except (KeyError, ValueError): # no such cycle, or a pattern of a cycle the CAM can't repeat
-                cycle = CycleCustomGcode(line)
-            cycle.enabled = not line_off
-            cycles.append(cycle)
-        return cycles
+        with open(self.file_path, encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict) or "cycles" not in data:
+            raise ValueError(f"{self.file_name} is not a SimpleCAM program")
+        if data.get("version", VERSION) > VERSION:
+            raise ValueError(f"{self.file_name} was saved by a newer version of SimpleCAM")
+        self.stock_cycle.set_values(data.get("stock", {}))
+        self.program_array += self.cycles_from_data(data["cycles"])

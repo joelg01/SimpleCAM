@@ -62,16 +62,16 @@ class CycleRotateAxes(Cycle):
         super().__init__(gcode)
         self.update_name()
 
-    def read_gcode(self, gcode):
-        super().read_gcode(gcode)
-        # the macro keeps the value of an angle that isn't in the line, saving must not turn that into 0
-        written = {part.split("=", 1)[0] for part in gcode.split()[1:]}
-        for key in self.ANGLES:
-            if key not in written:
-                del self.params[key]
-
     def update_parameter(self, key, value):
         super().update_parameter(key, value)
+        self.update_name()
+
+    def set_values(self, values):
+        super().set_values(values)
+        # an angle the file doesn't have isn't written, the machine keeps the value it has (saving must not make it 0)
+        for key in self.ANGLES:
+            if key not in values:
+                del self.params[key]
         self.update_name()
 
     def update_name(self):

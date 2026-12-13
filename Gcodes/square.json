@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "stock": {
+    "MATERIAL": "",
+    "AUTO": 1,
+    "X_MIN": 0.0,
+    "Y_MIN": 0.0,
+    "X_SIZE": 100.0,
+    "Y_SIZE": 100.0,
+    "Z_TOP": 0.0,
+    "Z_BOTTOM": -20.0
+  },
+  "cycles": [
+    {
+      "cycle": "Custom_Gcode",
+      "params": {
+        "GCODE": "G11 X50 F1200"
+      }
+    },
+    {
+      "cycle": "Custom_Gcode",
+      "params": {
+        "GCODE": "G11 Y50"
+      }
+    },
+    {
+      "cycle": "Custom_Gcode",
+      "params": {
+        "GCODE": "G11 X0"
+      }
+    },
+    {
+      "cycle": "Custom_Gcode",
+      "params": {
+        "GCODE": "G11 Y0"
+      }
+    }
+  ]
+}

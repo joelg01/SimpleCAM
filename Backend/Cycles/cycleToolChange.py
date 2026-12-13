@@ -25,7 +25,6 @@ class CycleToolChange(Cycle):
         'T': 'Tool: one of the tools on the tools page ("Prepare"). M6 only switches the tool data and length '
              'offset, **the machine doesn\'t stop for changing the tool in the spindle.**',
     }
-    DEFINITION = "Tool" # the macro of the line written before M6, Program.load() skips it
 
     def __init__(self, gcode = ""):
         super().__init__(gcode)
@@ -46,6 +45,11 @@ class CycleToolChange(Cycle):
 
     def update_parameter(self, key, value):
         super().update_parameter(key, value)
+        self.update_name()
+
+    def set_values(self, values):
+        super().set_values(values)
+        self.params["T"][1] = int(float(self.params["T"][1]))
         self.update_name()
 
     def tool_after(self, tool_number):

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "stock": {
+    "MATERIAL": "",
+    "AUTO": 1,
+    "X_MIN": 0.0,
+    "Y_MIN": 0.0,
+    "X_SIZE": 100.0,
+    "Y_SIZE": 100.0,
+    "Z_TOP": 0.0,
+    "Z_BOTTOM": -20.0
+  },
+  "cycles": [
+    {
+      "cycle": "Mill_Slot",
+      "params": {
+        "X_START": 37.5,
+        "Y_START": -25.0,
+        "X_END": 37.5,
+        "Y_END": 1.0,
+        "Z": -5.0,
+        "STOCK_Z": 5.0
+      }
+    },
+    {
+      "cycle": "Mill_Slot",
+      "params": {
+        "X_START": 32.5,
+        "Y_START": -25.0,
+        "X_END": 32.5,
+        "Y_END": 1.0,
+        "Z": -5.0,
+        "STOCK_Z": 5.0
+      }
+    },
+    {
+      "cycle": "Mill_Slot",
+      "params": {
+        "X_START": 17.5,
+        "Y_START": -25.0,
+        "X_END": 17.5,
+        "Y_END": 1.0,
+        "Z": -2.5,
+        "STOCK_Z": 2.5
+      }
+    }
+  ]
+}

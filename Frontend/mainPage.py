@@ -1,3 +1,4 @@
+import json
 import os
 import time
 from functools import partial
@@ -8,8 +9,7 @@ from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QL
     QMessageBox, QSizePolicy, QListView, QApplication
 
 from Backend.cycle import Cycle
-from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
-from Backend.program import Program
+from Backend.program import EXTENSION, Program
 from Backend.expression import evaluate
 import Backend.Cycles # registers all cycle classes
 from Frontend.CustomElements.cycleIcon import cycle_icon
@@ -38,7 +38,8 @@ NEW_KEY = "Ctrl+N"
 UNDO_KEY = "Ctrl+Z"
 REDO_KEY = "Ctrl+Y"
 SAVED_MESSAGE_MS = 3000 # how long the hint bar confirms a save
-CLIPBOARD_FORMAT = "application/x-simplecam-cycles" # copied cycles, besides the same text as plain text
+CLIPBOARD_FORMAT = "application/x-simplecam-cycles" # copied cycles as JSON, besides their G-code as plain text
+PROGRAM_FILTER = f"SimpleCAM Programs (*{EXTENSION});;All Files (*)"
 
 
 class MainPage(QWidget):
@@ -277,15 +278,14 @@ class MainPage(QWidget):
          "shift": self.shift_selected, "rotate": self.rotate_selected, "delete": self.delete_selected}[action]()
 
     def copy_selected(self):
-        # the cycles as their G-code lines, the same text as in a program file. The own format marks it as cycles, so
-        # paste takes custom G-code from it too; as plain text it can be pasted into an editor or another program
+        # the cycles as in a program file (JSON) in the own format, which paste reads, also in another program.
+        # As plain text their G-code lines, e.g. for an editor
         chosen = self.selected_cycles()
         if not chosen:
             return False
-        text = "\n".join(cycle.stored_gcode() for cycle in chosen)
         data = QMimeData()
-        data.setText(text)
-        data.setData(CLIPBOARD_FORMAT, text.encode("utf-8"))
+        data.setText("\n".join(cycle.create_gcode() for cycle in chosen))
+        data.setData(CLIPBOARD_FORMAT, json.dumps(Program.cycles_data(chosen)).encode("utf-8"))
         QApplication.clipboard().setMimeData(data)
         what = self.active_label() if len(chosen) == 1 and chosen[0] is self.handler.active_cycle else f"{len(chosen)} cycles"
         self.hint_label.show_success(f"✓  Copied {what}. Paste with {CyclesListWidget.SHORTCUTS['paste']} "
@@ -298,15 +298,17 @@ class MainPage(QWidget):
             self.delete_selected()
 
     def paste_cycles(self):
-        # the cycles of the clipboard below the selected one. Plain text (e.g. copied from a program file in an
-        # editor) only if every line is a cycle: any other text would become custom G-code lines
+        # the cycles copied in the list (also of another program) below the selected one
         data = QApplication.clipboard().mimeData()
-        own = data.hasFormat(CLIPBOARD_FORMAT)
-        text = bytes(data.data(CLIPBOARD_FORMAT)).decode("utf-8") if own else data.text()
-        cycles = Program.parse_cycles(text.splitlines())
-        if not cycles or (not own and any(isinstance(cycle, CycleCustomGcode) for cycle in cycles)):
+        cycles = []
+        if data.hasFormat(CLIPBOARD_FORMAT):
+            try:
+                cycles = Program.cycles_from_data(json.loads(bytes(data.data(CLIPBOARD_FORMAT)).decode("utf-8")))
+            except (ValueError, TypeError, AttributeError):
+                cycles = []
+        if not cycles:
             self.hint_label.setText("", "Paste: the clipboard holds no cycles. Copy a cycle in the list first "
-                                        f"({CyclesListWidget.SHORTCUTS['copy']}), or lines of a program file.")
+                                        f"({CyclesListWidget.SHORTCUTS['copy']}).")
             self.saved_timer.start() # back to the hint after a moment
             return
         last = self.handler.insert_cycles(cycles)
@@ -461,7 +463,7 @@ class MainPage(QWidget):
         # True if the program was saved
         program = self.handler.active_program
         try:
-            program.save(self.library)
+            program.save()
         except OSError as error:
             QMessageBox.critical(self, "Save Program", f"Could not save {program.file_path}:\n{error}")
             return False
@@ -470,11 +472,6 @@ class MainPage(QWidget):
         self.show_program_name()
         self.hint_label.show_success(f"✓  Saved {program.file_name} at {time.strftime('%H:%M:%S')}")
         self.saved_timer.start()
-        warnings = program.save_warnings(self.library)
-        if warnings:
-            # saved anyway, the geometry and parameters are kept, but the machine would stop at these cycles
-            QMessageBox.warning(self, "Save Program", f"{program.file_name} was saved, but it can't run completely:\n\n"
-                                + "\n\n".join(warnings))
         return True
 
     def confirm_discard(self):
@@ -487,15 +484,6 @@ class MainPage(QWidget):
         if answer == QMessageBox.Save:
             return self.save_program_clicked()
         return answer == QMessageBox.Discard
-
-    def confirm_save_for(self, title, purpose):
-        # True when the file holds the program as it is, after asking to save it (e.g. before sending it to the machine)
-        program = self.handler.active_program
-        if not self.handler.modified() and os.path.isfile(program.file_path):
-            return True
-        answer = QMessageBox.question(self, title, f"{program.file_name} has to be saved to {purpose}. Save it now?",
-                                      QMessageBox.Save | QMessageBox.Cancel, QMessageBox.Save)
-        return answer == QMessageBox.Save and self.save_program_clicked()
 
     def restore_hint(self):
         # the hint that was replaced by the save message, also if the selection changed in the meantime
@@ -532,9 +520,9 @@ class MainPage(QWidget):
         gcodes_dir = os.path.abspath(gcodes_dir)
         file_name, _ = QFileDialog.getOpenFileName(
             self,
-            "Open G-Code File",
+            "Open Program",
             gcodes_dir,
-            "G-Code Files (*.gcode);;All Files (*)"
+            PROGRAM_FILTER
         )
         if file_name: # else the dialog was cancelled
             self.open_program(file_name, confirmed=True)
@@ -553,16 +541,19 @@ class MainPage(QWidget):
         gcodes_dir = os.path.abspath(gcodes_dir)
         file_name, _ = QFileDialog.getSaveFileName(
             self,
-            "Open Text File",
+            "New Program",
             gcodes_dir,
-            "Text Files (*.gcode);;All Files (*)"
+            PROGRAM_FILTER
         )
         if not file_name:
             return # dialog cancelled
-        with open(file_name, "w", encoding="utf-8") as f:
-            f.write("# " + os.path.basename(file_name) + "\n")
-
+        if not os.path.splitext(file_name)[1]:
+            file_name += EXTENSION
         self.handler.new_program(file_name)
+        try:
+            self.handler.active_program.save()
+        except OSError as error:
+            QMessageBox.critical(self, "New Program", f"Could not create {file_name}:\n{error}")
         add_recent_program(file_name)
         self.load_all()
 

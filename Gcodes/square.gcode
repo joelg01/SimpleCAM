@@ -1,5 +1,0 @@
-# square.gcode
-G11 X50 F1200
-G11 Y50
-G11 X0
-G11 Y0

@@ -10,7 +10,7 @@ from Backend.cycle import Cycle, CycleError
 from Backend.profilePath import Path, PathError, closed_polygons, cross, left_normal, number
 
 
-PATH_PREFIX = "; Path:" # comment lines that keep the entered path in the program file (; is a comment for Klipper)
+PATH_PREFIX = "; Path:" # comment lines with the entered path in the job, to read it on the machine (; is a comment for Klipper)
 SAFE_DISTANCE_XY = 2 # safe_distance_xy in the macros: the tool plunges this far beyond the material
 CLEARANCE_Z = 1 # the plunge with the cutting feed starts this far above the depth already cut
 RETURN_LIFT_Z = 0.1 # "Return along Path": the tool goes back this far above the floor of the pass
@@ -185,14 +185,6 @@ class CycleMillProfile(Cycle):
         return -1 if self.value("RIGHT") else 1
 
     ############################### program file
-
-    def read_gcode(self, gcode):
-        # the block of Program.load(): the macro line, the path comments, the moves (recalculated, not read)
-        lines = gcode.splitlines()
-        super().read_gcode(lines[0])
-        self.params.pop("TOOL_RADIUS", None) # written for the macro, calculated again on save
-        self.params["PATH"][1] = "\n".join(line.strip()[len(PATH_PREFIX):].strip() for line in lines[1:]
-                                           if line.strip().startswith(PATH_PREFIX))
 
     def create_gcode(self):
         return self.program_gcode(None)

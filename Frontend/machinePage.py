@@ -372,10 +372,9 @@ class MachinePage(QWidget):
         return self.client.ready() and not self.client.busy()
 
     def send_program(self):
-        if not self.main_page.confirm_save_for("Send Program", "send it to the machine"):
-            return
+        # the job is written from the program as it is, saved or not
         program = self.handler.active_program
-        self.send(program.file_name, range(1, len(program.program_array)), None, "the program")
+        self.send(program.job_name, range(1, len(program.program_array)), None, "the program")
 
     def send_selected(self):
         rows = self.selected_cycle_rows()
@@ -489,7 +488,7 @@ class MachinePage(QWidget):
         program = self.handler.active_program
         if self.job is not None and file == self.job[0]:
             starts = self.job[1]
-        elif file == f"{UPLOAD_FOLDER}/{program.file_name}":
+        elif file == f"{UPLOAD_FOLDER}/{program.job_name}":
             # sent before (or from Mainsail): the offsets of the program as it is now
             if self.program_starts is None or self.program_starts[0] != file:
                 self.program_starts = (file, program.gcode_text(self.library)[1])

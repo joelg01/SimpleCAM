@@ -13,9 +13,6 @@ CycleError = namedtuple("CycleError", ["text", "key"], defaults=[None])
 # material a cycle removes: its area (Backend/cutShapes.py), the floor Z, the top of the material Z + STOCK_Z,
 # and the Frame that places these program coordinates on the part
 Cut = namedtuple("Cut", ["shape", "z", "top", "frame"], defaults=[IDENTITY])
-# start of each line of a turned off cycle in the program file: a comment the machine skips, Program.load() reads
-# the cycle back from it
-OFF_PREFIX = "; Off: "
 
 
 class SizeHandle(namedtuple("SizeHandle", ["key", "anchor", "direction", "scale", "offset"], defaults=[1, 0])):
@@ -53,8 +50,6 @@ class Cycle:
     pinned = False
     # True: repeats another cycle (Backend/Cycles/cyclePattern.py), its menu entry asks which one
     pattern = False
-    # the former macro name of a renamed cycle, programs saved before the rename still load
-    legacy_code = None
     # True: a mirrored copy keeps Start and End instead of swapping them, keep_direction in Pattern_Mirror must match
     mirror_keeps_direction = False
     # (start key, end key) of parameters that belong to Start and End, a mirrored copy swaps them with the points.
@@ -64,13 +59,12 @@ class Cycle:
     bool_params = []
     # text parameters with several lines (e.g. a path), shown as a text box
     text_params = []
-    # a cycle written as several lines: the line that ends its block. Program.load() passes the lines from the
-    # one starting with code up to this one to the class, program_gcode() writes them
+    # a cycle written as several lines into the job: the line that ends its block (program_gcode() writes it)
     block_end = None
     # RGB of the area the cycle paints in the 2D views, also the color of its icon in the cycle list
     color = (120, 130, 140)
-    # False: turned off in the cycle list, saved as comment lines (OFF_PREFIX), skipped by the machine, the views, the
-    # tool and rotary position of the following cycles and the error checks
+    # False: turned off in the cycle list, left out of the job for the machine, skipped by the views, the tool and
+    # rotary position of the following cycles and the error checks
     enabled = True
 
     SAFE_DISTANCE_Z = 5 # save_distance_z in the macros
@@ -126,11 +120,6 @@ class Cycle:
             gcode += " " + key + "=" + str(self.params[key][1])
         return gcode
 
-    def stored_gcode(self):
-        # the lines of create_gcode(), as comments while the cycle is turned off. For undo, copy and saving a turned off cycle
-        text = self.create_gcode()
-        return text if self.enabled else "\n".join(OFF_PREFIX + line for line in text.splitlines())
-
     def program_gcode(self, tool):
         # the lines written to the program file, tool: the active Tool of the library (None if unknown).
         # Only cycles that calculate their moves in the CAM need the tool
@@ -155,6 +144,44 @@ class Cycle:
                 self.params[key][1] = value
             else:
                 # parameter unknown to the class (e.g. written by hand), keep it so saving writes it back
+                self.params[key] = [key, value]
+
+    ############################### program file
+
+    def to_data(self):
+        # the cycle in a program file (JSON): its macro, the parameter values and whether it is turned off
+        data = {"cycle": self.code, "params": {key: value[1] for key, value in self.params.items()}}
+        if not self.enabled:
+            data["enabled"] = False
+        return data
+
+    @staticmethod
+    def from_data(data):
+        # the cycle of to_data(), a CycleCustomGcode with its line if no class has its macro (or it can't be read)
+        classes = {subclass.code: subclass for subclass in Cycle.__subclasses__() if not subclass.pinned}
+        cls = classes.get(data.get("cycle"))
+        params = data.get("params", {})
+        try:
+            cycle = cls.new_from_data(data)
+            cycle.set_values(params)
+        except (AttributeError, KeyError, TypeError, ValueError):
+            from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
+            line = " ".join([str(data.get("cycle", ""))] + [f"{key}={value}" for key, value in params.items()])
+            cycle = CycleCustomGcode(line.strip())
+        cycle.enabled = bool(data.get("enabled", True))
+        return cycle
+
+    @classmethod
+    def new_from_data(cls, data):
+        # an empty cycle of the class for from_data, a pattern needs its repeated cycle first
+        return cls()
+
+    def set_values(self, values):
+        # the parameter values of a program file, a parameter unknown to the class (e.g. of a newer version) is kept
+        for key, value in values.items():
+            if key in self.params:
+                self.params[key][1] = value
+            else:
                 self.params[key] = [key, value]
 
     def update_parameter(self, key, value):

@@ -2,16 +2,16 @@ from PySide6.QtGui import QBrush, QColor, QPen, Qt
 
 from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
-from Backend.stock import COMMENT_PREFIX, MATERIAL_PREFIX, Stock
+from Backend.stock import Stock
 
 
 class CycleStock(Cycle):
     """
-    The raw material of the program, always the first entry of the program. It isn't a macro: a defined
-    stock is saved as a comment line, for the 3D view only. Nothing is written while the size comes from the cycles.
+    The raw material of the program, always the first entry of the program. It isn't a macro: it is saved in the
+    program file and shown in the views, nothing of it is written into the job for the machine.
     """
     name = "Stock"
-    code = COMMENT_PREFIX.strip()
+    code = "Stock"
     color = (150, 160, 175) # gray, like the 3D view
     pinned = True
     bool_params = ["AUTO"]
@@ -96,13 +96,6 @@ class CycleStock(Cycle):
     def material(self):
         return str(self.params["MATERIAL"][1])
 
-    def material_comment(self):
-        # line of the program file, None without a material
-        return MATERIAL_PREFIX + self.material() if self.material() else None
-
-    def read_material(self, line):
-        self.params["MATERIAL"][1] = line.removeprefix(MATERIAL_PREFIX).strip()
-
     def stock(self):
         # the defined Stock, None while the size comes from the cycles
         if self.auto():
@@ -113,12 +106,6 @@ class CycleStock(Cycle):
         # shows the values of stock in the parameters, doesn't change whether it is defined
         for name, key, _ in Stock.fields:
             self.params[key][1] = round(float(getattr(stock, name)), 3)
-
-    def read_comment(self, line):
-        stock = Stock.from_comment(line)
-        if stock is not None:
-            self.set_block(stock)
-            self.params["AUTO"][1] = 0
 
     def errors(self, tool):
         if self.auto():

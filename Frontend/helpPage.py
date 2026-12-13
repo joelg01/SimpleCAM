@@ -41,7 +41,7 @@ def shortcuts_text():
 # the topics besides the cycles: title and text. **bold**, a line "## " is a heading, lines "- " a list
 GUIDES = [
     ("Getting Started", """
-SimpleCAM puts a milling program together from cycles: a pocket, a slot, a hole, ... Each cycle is one line of the saved program, a call of a Klipper macro with its parameters. **The machine calculates the passes and the tool path** when the program runs, the app shows the result.
+SimpleCAM puts a milling program together from cycles: a pocket, a slot, a hole, ... The program is saved as a file with the cycles and their parameters. For the machine the app writes a G-code job, in which each cycle is a call of a Klipper macro with its parameters. **The machine calculates the passes and the tool path** when the program runs, the app shows the result.
 
 ## The usual way
 - **Prepare > Cutters** and **Materials**: enter your cutters and their cutting data per material once, **Prepare > Tools** puts the cutters into numbered tools.
@@ -49,7 +49,7 @@ SimpleCAM puts a milling program together from cycles: a pocket, a slot, a hole,
 - **Add Other > Tool Change** selects the tool for the cycles after it.
 - **Add Cycle** adds the machining, its parameters are in the middle column.
 - Check the views and the red marks of errors, then **Save**.
-- Upload the .gcode file in Mainsail and start it like a print.
+- Run it from the **Machine** page with **Send Program**.
 
 ## Coordinates
 Z is the floor of a cut and **Stock in Z** the material above it that gets removed. With the workpiece zero on top of the stock, **Z is usually negative**: Z = -5 and Stock in Z = 5 cut 5 mm deep.
@@ -64,8 +64,8 @@ The left column lists the cycles in the order the machine runs them. The **Stock
 - **Add Cycle** and **Add Other** insert a new cycle below the selected one.
 - Drag a cycle in the list to move it, or right-click it to move, duplicate, shift, rotate, copy, cut, turn off or delete it.
 - **Ctrl + click** selects several cycles, **Shift + click** a range of them. Moving, dragging, duplicating, shifting, rotating, copying, turning off and deleting then work on all of them, the parameters show the one clicked last.
-- The **checkbox** of a cycle turns it off without deleting it: **the machine skips it** (it is saved as a comment), the views leave it out unless it is selected, and a turned off tool change or Rotate Axes doesn't change the following cycles. Tick it to turn it on again.
-- **Copy and paste** works between programs: the cycles go to the clipboard as program lines and are pasted below the selected cycle. Lines of a program copied from a text editor can be pasted as well.
+- The **checkbox** of a cycle turns it off without deleting it: **the machine skips it** (it is left out of the job), the views leave it out unless it is selected, and a turned off tool change or Rotate Axes doesn't change the following cycles. Tick it to turn it on again.
+- **Copy and paste** works between programs: the cycles go to the clipboard and are pasted below the selected cycle. In a text editor the copied cycles paste as their G-code lines.
 - **Modify Program** shifts or rotates all cycles at once and has Undo and Redo.
 - A cycle with a **red background** would stop the program on the machine, its tooltip and the top bar say why.
 - **Load** offers the programs opened last, "Browse..." opens any file.
@@ -113,7 +113,7 @@ The tool database is stored apart from the programs, so every program uses the s
 
 ## In a program
 - Choose the **Material** on the Stock entry.
-- **Tool Change** (M6 T<n>) selects a tool for the cycles after it. **The saved program writes the tool with its cutting data in that material before M6**, so the machine doesn't need the tool stored. A tool change is red if the database can't give the data: no material, no cutter or no cutting data for the combination.
+- **Tool Change** (M6 T<n>) selects a tool for the cycles after it. **The job for the machine writes the tool with its cutting data in that material before M6**, so the machine doesn't need the tool stored. A tool change is red if the database can't give the data: no material, no cutter or no cutting data for the combination.
 - The machine doesn't stop for a manual change. The views use the radius of the tool's cutter, before the first tool change a radius of 2.5 mm.
 
 ## Machine
@@ -143,7 +143,7 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - Enter the **IP address** of the machine on the right and press Connect. Port 7125 is used unless the address ends in :port. The app reconnects by itself and remembers the address.
 - **Open Mainsail** opens the web interface of the machine in the browser, for what the app doesn't do (console history, config files, webcam, updates).
 - The bar at the top shows the connection, the job with its progress and the feed override of the potentiometer.
-- **Send Program** saves the program, uploads it into the folder SimpleCAM on the machine and starts it.
+- **Send Program** writes the job of the program as it is (saved or not), uploads it into the folder SimpleCAM on the machine and starts it.
 - **Send Selected** runs only the selected cycles, **Start from Selected** the program from the first selected cycle to the end. Both first set **the tool and the rotary position the program has there**, so they run like inside the program.
 - Every start asks first. Cycles with errors are refused, correct them on the Program page.
 - The views show **the tool of the machine in green** where it is now, on the turned part too, and the right column its position in program and machine coordinates.

@@ -123,7 +123,7 @@ class MainPageHandler:
             return False
 
     def new_program(self, file_name):
-        self.active_program = Program(file_name)
+        self.active_program = Program(file_name, load=False)
         self.history.reset()
 
     def record_change(self, merge_key = None):

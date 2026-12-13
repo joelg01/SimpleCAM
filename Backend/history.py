@@ -1,7 +1,8 @@
 import copy
+import json
 from collections import namedtuple
 
-# the cycles of a program after a change and their G-code lines to compare
+# the cycles of a program after a change and their program file data to compare
 State = namedtuple("State", ["signature", "cycles"])
 
 
@@ -26,9 +27,9 @@ class History:
 
     @staticmethod
     def signature(cycles):
-        # the lines the cycles write cover every parameter, the repeated cycle of a pattern, custom G-code and whether
-        # a cycle is turned off
-        return tuple(cycle.stored_gcode() for cycle in cycles)
+        # what the program file holds of the cycles: every parameter, the repeated cycle of a pattern, custom G-code and
+        # whether a cycle is turned off
+        return json.dumps([cycle.to_data() for cycle in cycles], sort_keys=True)
 
     def commit(self, cycles, merge_key = None):
         signature = self.signature(cycles)

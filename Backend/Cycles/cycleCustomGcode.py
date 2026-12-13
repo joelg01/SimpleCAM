@@ -33,6 +33,9 @@ class CycleCustomGcode(Cycle):
     def create_gcode(self):
         return self.params["GCODE"][1]
 
+    def set_values(self, values):
+        self.update_parameter("GCODE", values.get("GCODE", ""))
+
     def update_parameter(self, key, value):
         self.params[key][1] = str(value).strip()
         parts = self.params["GCODE"][1].split()

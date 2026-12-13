@@ -7,7 +7,7 @@ __pycache__/
 .idea/workspace.xml
 
 # App scratch files
-default.gcode
+default.json
 temp.py
 
 # Programs are personal data, not part of the repo

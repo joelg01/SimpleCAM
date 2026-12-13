@@ -12,7 +12,6 @@ class CycleMillPolygonPocket(Cycle):
     name = "Polygon Pocket"
     code = "Mill_Polygon_Pocket"
     color = (255, 90, 160) # pink
-    legacy_code = "Mill_Hexagonal_Pocket"
     _default_params = {
         "X_START": ["X Middle Position", 0],
         "Y_START": ["Y Middle Position", 0],
