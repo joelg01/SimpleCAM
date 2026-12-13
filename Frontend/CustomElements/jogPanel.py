@@ -3,7 +3,7 @@ from functools import partial
 from PySide6.QtWidgets import QButtonGroup, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, \
     QWidget
 
-from Frontend.colors import Colors
+from Frontend.colors import AXIS_COLORS, Colors
 
 STEPS_MM = (0.01, 0.1, 1, 10) # X Y Z
 STEPS_DEG = (1, 5, 15, 90) # A B C
@@ -14,6 +14,12 @@ ROTARY = ("A", "B", "C")
 BUTTON_STYLE = (f"QPushButton {{ background-color: {Colors.background_button}; }}"
                 f"QPushButton:checked {{ background-color: {Colors.background_page}; color: white; }}"
                 f"QPushButton:disabled {{ color: #6f8f99; }}")
+
+
+def axis_style(axis):
+    # a light button with the text in the axis color of the handwheel
+    return (f"QPushButton {{ background-color: {Colors.background_light}; color: {AXIS_COLORS[axis]}; font-weight: bold; }}"
+            f"QPushButton:disabled {{ color: #6f8f99; }}")
 
 
 def jog_command(axis, distance):
@@ -77,7 +83,8 @@ class JogPanel(QWidget):
         # X left and right, Y up and down like the top view, Z on the right
         for text, axis, sign, position in (("Y+", "Y", 1, (0, 1)), ("X−", "X", -1, (1, 0)), ("X+", "X", 1, (1, 2)),
                                            ("Y−", "Y", -1, (2, 1)), ("Z+", "Z", 1, (0, 3)), ("Z−", "Z", -1, (2, 3))):
-            button = self.button(text, partial(self.jog, axis, sign), f"Move {axis} by the step, {'+' if sign > 0 else '−'}")
+            button = self.button(text, partial(self.jog, axis, sign), f"Move {axis} by the step, {'+' if sign > 0 else '−'}",
+                                 axis)
             grid.addWidget(button, *position)
         box.addLayout(grid)
 
@@ -93,7 +100,8 @@ class JogPanel(QWidget):
         for axis in ROTARY:
             for sign in (-1, 1):
                 button = self.button(f"{axis}{'+' if sign > 0 else '−'}", partial(self.rotate, axis, sign),
-                                     f"Turn {axis} by the step with Rotate_Axes, around the rotation point it has now")
+                                     f"Turn {axis} by the step with Rotate_Axes, around the rotation point it has now",
+                                     axis)
                 rotary_row.addWidget(button)
                 self.rotary_buttons.setdefault(axis, []).append(button)
         rotary_box.addLayout(rotary_row)
@@ -105,7 +113,8 @@ class JogPanel(QWidget):
         for axes in ("X", "Y", "Z", "XYZ"):
             zero_row.addWidget(self.button(f"{axes} = 0", partial(self.send, zero_command(axes)),
                                            f"The tool tip becomes {' '.join(a + '0' for a in axes)} of the program (G92). "
-                                           "While the axes are turned it is only valid until the next Rotate_Axes"))
+                                           "While the axes are turned it is only valid until the next Rotate_Axes",
+                                           axes if axes in AXIS_COLORS else None))
         box.addLayout(zero_row)
         datum_row = QHBoxLayout()
         datum_row.setSpacing(2)
@@ -135,9 +144,10 @@ class JogPanel(QWidget):
         label.setStyleSheet(f"color: {Colors.background_page}; padding: 4px 0px 0px 0px;")
         return label
 
-    def button(self, text, action, tip):
+    def button(self, text, action, tip, axis = None):
+        # axis: a button of one axis gets its color
         button = QPushButton(text)
-        button.setStyleSheet(BUTTON_STYLE)
+        button.setStyleSheet(axis_style(axis) if axis else BUTTON_STYLE)
         button.setToolTip(tip)
         button.clicked.connect(action)
         self.buttons.append(button)

@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QAbstractItemView, QButtonGroup, QFrame, QStackedW
 
 from Backend.cyclehelper import TOOL_RADIUS
 from Backend.machinePosition import active_tool, tool_position, tool_radius as machine_tool_radius
-from Frontend.colors import Colors
+from Frontend.colors import AXIS_COLORS, Colors
 from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
 from Frontend.CustomElements.jogPanel import JogPanel
@@ -32,6 +32,11 @@ JOB_STATES = {"standby": "No job", "printing": "Running", "paused": "Paused", "c
 OFF_COLOR = "#5f7f8c" # a turned off cycle, like in the cycle list of the program page
 RUNNING_COLOR = "#8fe0a6" # the cycle the machine runs, green like the tool in the views
 RUNNING_MARK = "\u25b6 " # in front of its name
+
+
+def axis_letter(axis):
+    # the axis letter in its handwheel color (rich text)
+    return f"<b style='color: {AXIS_COLORS[axis]};'>{axis}</b>"
 
 
 class MachineCycleList(QListWidget):
@@ -512,12 +517,14 @@ class MachinePage(QWidget):
         self.visualization.set_tool((position.part, position.axis, radius or TOOL_RADIUS))
         frame = position.frame
         rows = [("Program", position.program), ("Machine", position.machine)]
-        text = "<table cellspacing='4'><tr><td></td><td><b>X</b></td><td><b>Y</b></td><td><b>Z</b></td></tr>"
+        text = "<table cellspacing='4'><tr><td></td>" + "".join(f"<td align='right'>{axis_letter(a)}</td>" for a in "XYZ")
+        text += "</tr>"
         for name, values in rows:
             text += f"<tr><td><b>{name}</b></td>" + "".join(f"<td align='right'>{v:.3f}</td>" for v in values) + "</tr>"
         text += "</table>"
         if frame.turned():
-            text += f"<b>Turned:</b> A {frame.a:g}°  B {frame.b:g}°  C {frame.c:g}°"
+            text += (f"<b>Turned:</b> {axis_letter('A')} {frame.a:g}°  {axis_letter('B')} {frame.b:g}°  "
+                     f"{axis_letter('C')} {frame.c:g}°")
         self.position_label.setText(text)
 
     def update_machine_info(self):
