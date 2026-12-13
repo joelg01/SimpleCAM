@@ -177,7 +177,7 @@ class SingleCyclePanel(QWidget):
             if problem:
                 problems.append(problem)
         try:
-            problems += [error.text for error in self.cycle.errors(self.tool())]
+            problems += [error.text for error in self.cycle.all_errors(self.tool())]
         except (KeyError, ValueError, TypeError):
             problems.append("A parameter isn't a number.")
         return problems
@@ -190,10 +190,10 @@ class SingleCyclePanel(QWidget):
     def job_text(self):
         # the job: the tool change if the machine has another tool, the cycle, the end like a program
         tool = self.tool()
-        lines = [f"# {JOB_FILE}: {self.cycle.name}"]
+        lines = [f"; {JOB_FILE}: {self.cycle.name}"]
         if self.tool_number() != self.machine_tool:
             lines.append(CycleToolChange(f"M6 T{self.tool_number()}").program_gcode(tool))
-        lines += [self.cycle.program_gcode(tool), "# End of Program", "Resting_Position"]
+        lines += [self.cycle.program_gcode(tool), "; End of Program", "Resting_Position"]
         return "\n".join(lines)
 
     def set_enabled(self, can_run):

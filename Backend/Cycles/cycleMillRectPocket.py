@@ -5,11 +5,13 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import RoundedRect
 from Backend import cycleIcon, sketch
+from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillRectPocket(Cycle):
     name = "Rect Pocket"
+    moves = staticmethod(cycleMoves.mill_rect_pocket)
     code = "Mill_Rect_Pocket"
     color = (255, 140, 38) # orange
     _default_params = {
@@ -80,7 +82,7 @@ class CycleMillRectPocket(Cycle):
         p2 = np.array([self.params["X_END"][1], self.params["Y_END"][1]], dtype=float)
         length = np.linalg.norm(p2 - p1)
         u = (p2 - p1) / length if length > 0 else np.array([1.0, 0.0])
-        n = np.array([-u[1], u[0]]) # left normal in machine coordinates, into the pocket like v10e in the macro
+        n = np.array([-u[1], u[0]]) # left normal in machine coordinates, into the pocket like v10e in cycleMoves
         width = self.params["WIDTH"][1]
         r = min(self.params["CORNER_RADIUS"][1], length / 2, width / 2)
         r = max(r, 0)

@@ -60,7 +60,7 @@ class CycleToolChange(Cycle):
         # the machine uses the tool it has stored). The definition is written again on every save
         if tool is None:
             return self.create_gcode()
-        return f"# T{tool.number}: {tool.name} in {tool.material}\n{tool.create_gcode()}\n{self.create_gcode()}"
+        return f"; T{tool.number}: {tool.name} in {tool.material}\n{tool.create_gcode()}\n{self.create_gcode()}"
 
     def save_warning(self, tool):
         if tool is None:

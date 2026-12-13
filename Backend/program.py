@@ -115,9 +115,9 @@ class Program:
         if not cycle.enabled:
             return [] # the machine skips it
         try:
-            errors = cycle.errors(self.library_tool(index, library))
+            errors = cycle.all_errors(self.library_tool(index, library))
         except (KeyError, ValueError, TypeError):
-            return [] # parameter missing or not a number (written by hand), the machine will tell
+            return [CycleError("A parameter is missing or isn't a number.")] # e.g. written by hand
         if isinstance(cycle, CycleToolChange):
             problem = library.problem(cycle.tool_number(), self.material())
             if problem:
@@ -150,7 +150,7 @@ class Program:
         set first. Turned off cycles are left out. Returns the text and per row the byte offset of its first line in the UTF-8
         text (the machine reports the position in the file it runs)
         """
-        lines = ["# " + self.job_name]
+        lines = ["; " + self.job_name]
         starts = {}
         partial = rows is not None
         rows = [row for row in (rows if partial else range(1, len(self.program_array)))
@@ -165,7 +165,7 @@ class Program:
             starts[row] = offset
             lines.append(text)
             offset += len(text.encode("utf-8")) + 1
-        lines += ["# End of Program", "Resting_Position"]
+        lines += ["; End of Program", "Resting_Position"]
         return "\n".join(lines), starts
 
     def setup_lines(self, row, library):

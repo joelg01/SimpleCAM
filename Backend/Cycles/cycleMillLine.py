@@ -4,11 +4,13 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import RoundedRect
 from Backend import cycleIcon, sketch
+from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillLine(Cycle):
     name = "Mill Line"
+    moves = staticmethod(cycleMoves.mill_line)
     code = "Mill_Line"
     color = (39, 191, 36) # light green
     _default_params  = {

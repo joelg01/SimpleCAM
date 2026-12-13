@@ -1,0 +1,559 @@
+import math
+
+from Backend.toolpath import SAVE_DISTANCE_Z, TRAVEL_FEED
+
+
+# The moves of the parametric cycles, written into a Toolpath (Backend/toolpath.py). These are the Klipper cycle macros
+# moved into the CAM: the same passes, the same order and the same feeds, so a change here changes what the machine
+# does. p: the parameter values of the cycle (key: value), t: the ToolData of the active tool.
+
+SAFE_DISTANCE_XY = 2 # the tool goes down this far beside the material
+Z_HOP = 0.2 # lift over the floor between two passes
+STARTING_DISTANCE = 0.2 # the helix starts this far above the material
+
+
+class ToolData:
+    """The values of a Tool (Backend/tool.py) the cycles use, the RPM and feeds like the Tool macro calculates them."""
+    def __init__(self, tool):
+        values = tool.values
+        self.tool = tool
+        self.r_tool = values["diameter"] / 2
+        self.l_tool = values["cutter_length"]
+        self.a = values["cutting_area"]
+        self.step_z = values["step_z"]
+        self.rpm, self.feed, self.feed_finish, self.feed_plunge = tool.speed_and_feed()
+        if self.r_tool <= 0 or self.step_z <= 0 or self.a <= 0:
+            raise ValueError(f"T{tool.number} needs a diameter, Step Z and cutting cross-section above 0.")
+        if self.feed <= 0 or self.feed_finish <= 0 or self.feed_plunge <= 0:
+            raise ValueError(f"T{tool.number} needs feeds above 0 (feed per tooth, finishing and plunge).")
+
+
+def z_save(p):
+    return max(SAVE_DISTANCE_Z, p["Z"] + p["STOCK_Z"] + SAVE_DISTANCE_Z)
+
+
+def ceil(value):
+    return int(math.ceil(value))
+
+
+def finish(path):
+    # turns off the spindle at the end of a cycle
+    path.spindle(0)
+
+
+def drill_hole(path, p, t):
+    x, y, z0, stock_z = p["X"], p["Y"], p["Z"], p["STOCK_Z"]
+    save = z_save(p)
+    passes_z = ceil(stock_z / t.step_z)
+    step_z = stock_z / passes_z
+    path.start(t.tool, t.rpm, save)
+    path.line(x=x, y=y)
+    path.line(z=save, f=TRAVEL_FEED)
+    for i in range(passes_z):
+        z = z0 + (passes_z - 1 - i) * step_z
+        path.line(z=z + step_z + 1)
+        path.line(z=z, f=t.feed_plunge)
+        if z == z0:
+            path.dwell(500)
+        path.line(z=z + 0.1)
+        path.line(z=save, f=TRAVEL_FEED)
+    finish(path)
+
+
+def side_passes(stock_xy, stock_z, t, step_z):
+    # (count, step) of the passes across Stock in XY, like Mill_Line, Mill_Arc and Mill_Open_Rect_Pocket
+    step_xy = min(t.a / min(step_z, stock_z), t.r_tool * 1.5)
+    passes_xy = ceil(stock_xy / step_xy)
+    return passes_xy, stock_xy / passes_xy
+
+
+def mill_line(path, p, t):
+    x1, y1, x2, y2 = p["X_START"], p["Y_START"], p["X_END"], p["Y_END"]
+    z0, stock_xy, stock_z = p["Z"], p["STOCK_XY"], p["STOCK_Z"]
+    r_tool = t.r_tool
+    v12 = [x2 - x1, y2 - y1]
+    v12l = (v12[0] ** 2 + v12[1] ** 2) ** 0.5
+    v12e = [v12[0] / v12l, v12[1] / v12l]
+    v10e = [-v12e[1], v12e[0]]
+    p11 = [x1 + v10e[0] * r_tool, y1 + v10e[1] * r_tool]
+    p21 = [x2 + v10e[0] * r_tool, y2 + v10e[1] * r_tool]
+    save = z_save(p)
+    passes_z = ceil(stock_z / t.step_z)
+    step_z = stock_z / passes_z
+    passes_xy, step_xy = side_passes(stock_xy, stock_z, t, step_z)
+
+    def at(point, offset):
+        return point[0] + offset * v10e[0], point[1] + offset * v10e[1]
+
+    path.start(t.tool, t.rpm, save)
+    path.line(*at(p11, stock_xy + SAFE_DISTANCE_XY))
+    path.line(z=save, f=TRAVEL_FEED)
+    for i in range(passes_z):
+        z = z0 + (passes_z - 1 - i) * step_z
+        for j in range(passes_xy):
+            offset = (passes_xy - 1 - j) * step_xy
+            offset_start = offset + step_xy + SAFE_DISTANCE_XY
+            path.line(*at(p11, offset_start))
+            path.line(z=z, f=t.feed)
+            path.line(*at(p11, offset))
+            path.line(*at(p21, offset))
+            path.line(*at(p21, offset_start))
+            path.line(z=z + Z_HOP, f=TRAVEL_FEED)
+    z = z0
+    path.line(*at(p11, SAFE_DISTANCE_XY))
+    path.line(z=z, f=t.feed_finish)
+    path.line(*p11)
+    path.line(*p21)
+    path.line(*at(p21, SAFE_DISTANCE_XY))
+    path.line(z=z + Z_HOP, f=TRAVEL_FEED)
+    path.line(z=save)
+    finish(path)
+
+
+def mill_arc(path, p, t):
+    x1, y1, x2, y2 = p["X_START"], p["Y_START"], p["X_END"], p["Y_END"]
+    r_arc, z0, stock_xy, stock_z = p["RADIUS"], p["Z"], p["STOCK_XY"], p["STOCK_Z"]
+    over_start, over_end = p["OVERTRAVEL_START"], p["OVERTRAVEL_END"]
+    r_tool = t.r_tool
+    chord = ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5
+    v12e = [(x2 - x1) / chord, (y2 - y1) / chord]
+    v_right = [v12e[1], -v12e[0]]
+    h = max(r_arc ** 2 - (chord / 2) ** 2, 0) ** 0.5
+    c = [(x1 + x2) / 2 + v_right[0] * h, (y1 + y2) / 2 + v_right[1] * h]
+    us = [(x1 - c[0]) / r_arc, (y1 - c[1]) / r_arc]
+    ue = [(x2 - c[0]) / r_arc, (y2 - c[1]) / r_arc]
+    ts = [us[1], -us[0]]
+    te = [ue[1], -ue[0]]
+    lead = r_tool + SAFE_DISTANCE_XY
+    lead_in = over_start + lead
+    lead_out = over_end + lead
+    save = z_save(p)
+    passes_z = ceil(stock_z / t.step_z)
+    step_z = stock_z / passes_z
+    passes_xy, step_xy = side_passes(stock_xy, stock_z, t, step_z)
+
+    def start_point(r, along):
+        return c[0] + us[0] * r - ts[0] * along, c[1] + us[1] * r - ts[1] * along
+
+    def end_point(r, along):
+        return c[0] + ue[0] * r + te[0] * along, c[1] + ue[1] * r + te[1] * along
+
+    def cut(r, r_back, feed):
+        path.line(*start_point(r, lead_in))
+        path.line(*start_point(r, over_start))
+        path.line(*start_point(r, 0))
+        path.arc(False, *end_point(r, 0), 0 - us[0] * r, 0 - us[1] * r, f=feed)
+        path.line(*end_point(r, over_end))
+        path.line(*end_point(r, lead_out))
+        path.line(*end_point(r_back, lead_out))
+
+    path.start(t.tool, t.rpm, save)
+    path.line(*start_point(r_arc + r_tool + stock_xy + SAFE_DISTANCE_XY, lead_in))
+    path.line(z=save, f=TRAVEL_FEED)
+    for i in range(passes_z):
+        z = z0 + (passes_z - 1 - i) * step_z
+        for j in range(passes_xy):
+            offset = (passes_xy - 1 - j) * step_xy
+            r = r_arc + r_tool + offset
+            r_back = r + step_xy + SAFE_DISTANCE_XY
+            path.line(*start_point(r_back, lead_in))
+            path.line(z=z, f=t.feed)
+            cut(r, r_back, t.feed)
+            # back to the Start outside the cut, just above the floor
+            path.line(z=z + Z_HOP, f=TRAVEL_FEED)
+            path.line(*end_point(r_back, 0))
+            path.arc(True, *start_point(r_back, 0), 0 - ue[0] * r_back, 0 - ue[1] * r_back, f=TRAVEL_FEED)
+            path.line(*start_point(r_back, lead_in))
+    z = z0
+    r = r_arc + r_tool
+    r_back = r + SAFE_DISTANCE_XY
+    path.line(*start_point(r_back, lead_in))
+    path.line(z=z, f=t.feed_finish)
+    cut(r, r_back, t.feed_finish)
+    path.line(z=z + Z_HOP, f=TRAVEL_FEED)
+    path.line(z=save)
+    finish(path)
+
+
+def mill_slot(path, p, t):
+    x1, y1, x2, y2, z0, stock_z = p["X_START"], p["Y_START"], p["X_END"], p["Y_END"], p["Z"], p["STOCK_Z"]
+    save = z_save(p)
+    step_z = min(t.step_z, t.a / (2 * t.r_tool)) # the whole tool width is in contact
+    passes_z = ceil(stock_z / step_z)
+    step_z = stock_z / passes_z
+    path.start(t.tool, t.rpm, save)
+    path.line(x=x1, y=y1)
+    path.line(z=save, f=TRAVEL_FEED)
+    for i in range(passes_z):
+        z = z0 + (passes_z - 1 - i) * step_z
+        path.line(x=x1, y=y1)
+        path.line(z=z, f=t.feed_plunge)
+        path.line(x=x2, y=y2, f=t.feed)
+        path.line(z=z + Z_HOP, f=TRAVEL_FEED)
+    path.line(z=save)
+    finish(path)
+
+
+def mill_face(path, p, t):
+    x1, y1, x2, y2 = p["X_START"], p["Y_START"], p["X_END"], p["Y_END"]
+    width, z0, stock_z, finish_pass = p["WIDTH"], p["Z"], p["STOCK_Z"], p["FINISH"]
+    r_tool = t.r_tool
+    edge_overlap = 0.5
+    v12 = [x2 - x1, y2 - y1]
+    v12l = (v12[0] ** 2 + v12[1] ** 2) ** 0.5
+    u = [v12[0] / v12l, v12[1] / v12l]
+    n = [-u[1], u[0]]
+    length = v12l
+    save = z_save(p)
+    passes_z = ceil(stock_z / t.step_z)
+    step_z = stock_z / passes_z
+    step_max = min(t.a / step_z, 0.7 * 2 * r_tool)
+    short = min(length, width)
+    o_first = min(step_max - r_tool, r_tool - edge_overlap)
+    a_out = r_tool + SAFE_DISTANCE_XY
+
+    # path of the tool center as [s, t]: s along Start -> End, t to the left of it
+    points = []
+    if o_first >= short / 2:
+        # narrower than the tool: one pass through the middle along the longer side, from outside to outside
+        if length >= width:
+            points += [[-a_out, width / 2], [length + a_out, width / 2]]
+        else:
+            points += [[length / 2, width + a_out], [length / 2, -a_out]]
+    else:
+        rings = ceil((short / 2 - o_first) / step_max)
+        step_xy = (short / 2 - o_first) / rings
+        points.append([-a_out, width - o_first])
+        for k in range(rings):
+            o = o_first + k * step_xy
+            o_next = o + step_xy
+            points += [[o, width - o], [length - o, width - o], [length - o, o], [o, o], [o, width - o_next]]
+        o = short / 2
+        for point in [[o, width - o], [length - o, width - o], [length - o, o]]:
+            last = points[-1]
+            if ((point[0] - last[0]) ** 2 + (point[1] - last[1]) ** 2) ** 0.5 > 0.001:
+                points.append(point)
+
+    def xy(point):
+        return x1 + point[0] * u[0] + point[1] * n[0], y1 + point[0] * u[1] + point[1] * n[1]
+
+    entry = xy(points[0])
+    path.start(t.tool, t.rpm, save)
+    path.line(*entry)
+    path.line(z=save, f=TRAVEL_FEED)
+    for i in range(passes_z):
+        z = z0 + (passes_z - 1 - i) * step_z
+        f = t.feed_finish if (finish_pass == 1 and i == passes_z - 1) else t.feed
+        path.line(*entry, f=TRAVEL_FEED)
+        path.line(z=z, f=f)
+        for point in points[1:]:
+            path.line(*xy(point), f=f)
+        path.line(z=z + Z_HOP, f=TRAVEL_FEED)
+    path.line(z=save, f=TRAVEL_FEED)
+    finish(path)
+
+
+def mill_open_rect_pocket(path, p, t):
+    x1, y1, x2, y2 = p["X_START"], p["Y_START"], p["X_END"], p["Y_END"]
+    z0, r_corner, stock_xy, stock_z = p["Z"], p["CORNER_RADIUS"], p["STOCK_XY"], p["STOCK_Z"]
+    r_tool = t.r_tool
+    r = r_corner - r_tool
+    v12 = [x2 - x1, y2 - y1]
+    v12l = (v12[0] ** 2 + v12[1] ** 2) ** 0.5
+    e = [v12[0] / v12l, v12[1] / v12l]
+    n = [-e[1], e[0]]
+    p11 = [x1 + (n[0] + e[0]) * r_tool, y1 + (n[1] + e[1]) * r_tool]
+    p21 = [x2 + (n[0] - e[0]) * r_tool, y2 + (n[1] - e[1]) * r_tool]
+    save = z_save(p)
+    passes_z = ceil(stock_z / t.step_z)
+    step_z = stock_z / passes_z
+    passes_xy, step_xy = side_passes(stock_xy, stock_z, t, step_z)
+
+    def pass_at(z, offset, offset_start, feed):
+        path.line(p11[0] + offset_start * n[0] + e[0], p11[1] + offset_start * n[1] + e[1])
+        path.line(z=z, f=feed)
+        path.line(p11[0] + offset_start * n[0], p11[1] + offset_start * n[1])
+        path.line(p11[0] + (offset + r) * n[0], p11[1] + (offset + r) * n[1])
+        path.arc(True, p11[0] + offset * n[0] + r * e[0], p11[1] + offset * n[1] + r * e[1], r * e[0], r * e[1])
+        path.line(p21[0] + offset * n[0] - r * e[0], p21[1] + offset * n[1] - r * e[1])
+        path.arc(True, p21[0] + (offset + r) * n[0], p21[1] + (offset + r) * n[1], r * n[0], r * n[1])
+        path.line(p21[0] + offset_start * n[0], p21[1] + offset_start * n[1])
+        path.line(p21[0] + offset_start * n[0] - e[0], p21[1] + offset_start * n[1] - e[1])
+        path.line(z=z + Z_HOP, f=TRAVEL_FEED)
+
+    path.start(t.tool, t.rpm, save)
+    path.line(p11[0] + (stock_xy + SAFE_DISTANCE_XY + r) * n[0], p11[1] + (stock_xy + SAFE_DISTANCE_XY + r) * n[1])
+    path.line(z=save, f=TRAVEL_FEED)
+    for i in range(passes_z):
+        z = z0 + (passes_z - 1 - i) * step_z
+        for j in range(passes_xy):
+            offset = (passes_xy - 1 - j) * step_xy
+            pass_at(z, offset, offset + step_xy + SAFE_DISTANCE_XY + r, t.feed)
+    pass_at(z0, 0, stock_xy + SAFE_DISTANCE_XY + r, t.feed_finish)
+    path.line(z=save)
+    finish(path)
+
+
+def helix_radius(r_tool, helix_ratio):
+    return round(r_tool * helix_ratio, 2)
+
+
+def mill_circular_pocket(path, p, t):
+    x0, y0, r_pocket = p["X_START"], p["Y_START"], p["DIAMETER"] / 2
+    z0, stock_z, helix_ratio = p["Z"], p["STOCK_Z"], p["HELIX_RATIO"]
+    r_tool = t.r_tool
+    r_helix = helix_radius(r_tool, helix_ratio)
+    stock_xy = r_pocket - r_helix - r_tool
+    y1 = y0 - r_helix
+    y2 = y0 + r_helix
+    pitch = t.a / (2.33 * r_tool)
+    feed_helix = t.feed_plunge
+    feed = t.feed / 1.5 # the outside of the tool path is faster on the arcs
+    save = z_save(p)
+    z_start = z0 + stock_z + STARTING_DISTANCE
+    passes_z = ceil((stock_z + STARTING_DISTANCE) / t.step_z)
+    step_z = (stock_z + STARTING_DISTANCE) / passes_z
+    passes_helix = ceil(step_z / pitch)
+    pitch = step_z / passes_helix
+    step_xy = min(t.a / min(step_z, stock_z), r_tool * 1.5, stock_xy)
+    passes_xy = ceil(stock_xy / step_xy)
+    step_xy = stock_xy / passes_xy
+
+    path.start(t.tool, t.rpm, save)
+    path.line(x0, y0)
+    path.line(z=save, f=TRAVEL_FEED)
+    path.line(x0, y1, f=feed)
+    path.line(z=z_start)
+    for i in range(passes_z):
+        z = z0 + (passes_z - 1 - i) * step_z
+        path.line(x0, y1, f=feed)
+        for j in range(passes_helix):
+            z_helix = z + (passes_helix - 1 - j) * pitch
+            path.arc(True, x0, y2, 0, r_helix, z=z_helix + 0.5 * pitch, f=feed_helix)
+            path.arc(True, x0, y1, 0, 0 - r_helix, z=z_helix, f=feed_helix)
+        path.arc(True, x0, y2, 0, r_helix, f=feed)
+        path.arc(True, x0, y1, 0, 0 - r_helix, f=feed)
+        for j in range(passes_xy):
+            offset = (passes_xy - 1 - j) * step_xy + r_tool
+            path.line(x0 + step_xy, y0 - r_pocket + offset + step_xy)
+            path.arc(True, x0 + r_pocket - offset, y0, 0, r_pocket - offset - step_xy)
+            path.arc(True, x0, y0 - r_pocket + offset, offset - r_pocket, 0)
+        # one whole circle to remove the last bits of roughing
+        path.arc(True, x0, y0 + r_pocket - r_tool, 0, r_pocket - r_tool)
+        path.arc(True, x0, y0 - r_pocket + r_tool, 0, r_tool - r_pocket)
+    path.arc(True, x0, y0 + r_pocket - r_tool, 0, r_pocket - r_tool, f=t.feed_finish)
+    path.arc(True, x0, y0 - r_pocket + r_tool, 0, r_tool - r_pocket)
+    path.line(y=y0)
+    path.line(z=save, f=TRAVEL_FEED)
+    finish(path)
+
+
+def mill_circular_stem(path, p, t):
+    x0, y0, r_stem = p["X_START"], p["Y_START"], p["DIAMETER"] / 2
+    z0, stock_xy, stock_z = p["Z"], p["STOCK_XY"], p["STOCK_Z"]
+    r_tool = t.r_tool
+    save = z_save(p)
+    z_start = z0 + stock_z
+    passes_z = ceil(stock_z / t.step_z)
+    step_z = stock_z / passes_z
+    step_xy = min(t.a / min(step_z, stock_z), r_tool * 1.5, stock_xy)
+    passes_xy = ceil(stock_xy / step_xy)
+    step_xy = stock_xy / passes_xy
+    start_offset = (passes_xy - 1) * step_xy + r_tool
+    outside = x0 + r_stem + start_offset + step_xy
+
+    path.start(t.tool, t.rpm, save)
+    path.line(x0, y0)
+    path.line(z=save, f=TRAVEL_FEED)
+    path.line(outside, y0, f=t.feed)
+    path.line(z=z_start)
+    for i in range(passes_z):
+        z = z0 + (passes_z - 1 - i) * step_z
+        path.line(outside, y0, f=t.feed)
+        path.line(z=z)
+        for j in range(passes_xy):
+            offset = (passes_xy - 1 - j) * step_xy + r_tool
+            r_path = offset + r_stem
+            path.arc(True, x0 + step_xy, y0 + r_path, 0 - r_path, 0)
+            path.line(x0, y0 + r_path)
+            path.arc(True, x0 + r_path, y0, 0, 0 - r_path)
+        r_path = r_tool + r_stem
+        path.arc(True, x0 - r_path, y0, 0 - r_path, 0)
+        path.arc(True, x0 + r_path, y0, 0 + r_path, 0)
+    r_path = r_tool + r_stem
+    path.arc(True, x0 - r_path, y0, 0 - r_path, 0)
+    path.arc(True, x0 + r_path, y0, 0 + r_path, 0)
+    path.line(outside, y0, f=t.feed)
+    path.line(z=save, f=TRAVEL_FEED)
+    finish(path)
+
+
+def mill_rect_pocket(path, p, t):
+    x1, y1, x2, y2 = p["X_START"], p["Y_START"], p["X_END"], p["Y_END"]
+    width, r_corner, z0, stock_z, helix_ratio = p["WIDTH"], p["CORNER_RADIUS"], p["Z"], p["STOCK_Z"], p["HELIX_RATIO"]
+    r_tool = t.r_tool
+    r = r_corner - r_tool # corner radius of the tool path
+    v12 = [x2 - x1, y2 - y1]
+    length = (v12[0] ** 2 + v12[1] ** 2) ** 0.5
+    v12e = [v12[0] / length, v12[1] / length]
+    v10e = [0 - v12e[1], v12e[0]]
+    m = [x1 + v12[0] / 2 + v10e[0] * width / 2, y1 + v12[1] / 2 + v10e[1] * width / 2]
+    # local coordinates: (a, b) is m + a * u + b * v, u along the long side, A and B half of the tool path's sides
+    if length >= width:
+        u, A, B = v12e, length / 2 - r_tool, width / 2 - r_tool
+    else:
+        u, A, B = v10e, width / 2 - r_tool, length / 2 - r_tool
+    v = [0 - u[1], u[0]]
+    r_helix = helix_radius(r_tool, helix_ratio)
+    h1 = [m[0] - v[0] * r_helix, m[1] - v[1] * r_helix]
+    h2 = [m[0] + v[0] * r_helix, m[1] + v[1] * r_helix]
+    save = z_save(p)
+    z_start = z0 + stock_z + STARTING_DISTANCE
+    passes_z = ceil((stock_z + STARTING_DISTANCE) / t.step_z)
+    step_z = (stock_z + STARTING_DISTANCE) / passes_z
+    pitch = t.a / (2.33 * r_tool)
+    passes_helix = ceil(step_z / pitch)
+    pitch = step_z / passes_helix
+    feed_helix = t.feed_plunge
+    feed = t.feed / 1.5
+    step_xy = min(t.a / step_z, r_tool * 1.4)
+    turns_spiral = ceil((B - r_helix) / step_xy)
+    step_spiral = (B - r_helix) / turns_spiral
+    arcs = ceil((A - B) / step_xy)
+    step_arcs = (A - B) / max(arcs, 1)
+    corner_passes = max(ceil((B - r) * 0.4142 / (0.5 * step_xy)), 1)
+    step_corner = (B - r) / corner_passes
+
+    def at(a, b, su = u, sv = v):
+        return m[0] + su[0] * a + sv[0] * b, m[1] + su[1] * a + sv[1] * b
+
+    def contour():
+        path.line(*at(-(A - r), B))
+        path.arc(True, *at(-A, B - r), 0 - v[0] * r, 0 - v[1] * r)
+        path.line(*at(-A, -(B - r)))
+        path.arc(True, *at(-(A - r), -B), u[0] * r, u[1] * r)
+        path.line(*at(A - r, -B))
+        path.arc(True, *at(A, -(B - r)), v[0] * r, v[1] * r)
+        path.line(*at(A, B - r))
+        path.arc(True, *at(A - r, B), 0 - u[0] * r, 0 - u[1] * r)
+        path.line(*at(0, B))
+
+    path.start(t.tool, t.rpm, save)
+    path.line(*h1)
+    path.line(z=save, f=TRAVEL_FEED)
+    path.line(z=z_start, f=feed)
+    for i in range(passes_z):
+        z = z0 + (passes_z - 1 - i) * step_z
+        # helix at the center down to z, then one full turn at the depth
+        for k in range(passes_helix):
+            z_helix = z + (passes_helix - 1 - k) * pitch
+            path.arc(True, *h2, v[0] * r_helix, v[1] * r_helix, z=z_helix + 0.5 * pitch, f=feed_helix)
+            path.arc(True, *h1, 0 - v[0] * r_helix, 0 - v[1] * r_helix, z=z_helix)
+        path.arc(True, *h2, v[0] * r_helix, v[1] * r_helix, f=feed)
+        path.arc(True, *h1, 0 - v[0] * r_helix, 0 - v[1] * r_helix)
+        # spiral out to a circle with radius B
+        for k in range(turns_spiral):
+            rho = r_helix + k * step_spiral
+            path.arc(True, *at(0, rho + step_spiral / 2), v[0] * (rho + step_spiral / 4), v[1] * (rho + step_spiral / 4))
+            path.arc(True, *at(0, -(rho + step_spiral)), 0 - v[0] * (rho + step_spiral * 3 / 4),
+                     0 - v[1] * (rho + step_spiral * 3 / 4))
+        path.arc(True, *at(0, B), v[0] * B, v[1] * B)
+        path.arc(True, *at(0, -B), 0 - v[0] * B, 0 - v[1] * B)
+        # both ends of the pocket, s = -1 turns u and v by 180 degrees
+        for s in (1, -1):
+            su = [s * u[0], s * u[1]]
+            sv = [s * v[0], s * v[1]]
+            path.line(*m, f=TRAVEL_FEED)
+            path.line(*at(0, -B, su, sv))
+            # half circles with radius B along the long side
+            if A - B > 0.01:
+                for k in range(arcs):
+                    c = (k + 1) * step_arcs
+                    path.line(*at(c - step_arcs, -B, su, sv), f=TRAVEL_FEED)
+                    path.line(*at(c, -B, su, sv), f=feed)
+                    path.arc(True, *at(c, B, su, sv), sv[0] * B, sv[1] * B, f=feed)
+            # corners of this end, arcs with a radius from B down to r
+            for k in range(corner_passes):
+                R = B - (k + 1) * step_corner
+                path.line(*at(A - R - step_corner, -B, su, sv), f=TRAVEL_FEED)
+                path.line(*at(A - R, -B, su, sv), f=feed)
+                path.arc(True, *at(A, -(B - R), su, sv), sv[0] * R, sv[1] * R, f=feed)
+                path.line(*at(A, B - R, su, sv))
+                path.arc(True, *at(A - R, B, su, sv), 0 - su[0] * R, 0 - su[1] * R)
+        # the contour once at this depth, removes the ridges the arcs leave on the long walls
+        path.line(*m, f=TRAVEL_FEED)
+        path.line(*at(0, B), f=feed)
+        contour()
+        if i < passes_z - 1:
+            path.line(z=z + Z_HOP, f=TRAVEL_FEED)
+            path.line(*h1)
+            path.line(z=z, f=feed)
+    # finishing pass, the tool is at (0, B)
+    path.line(*at(-(A - r), B), f=t.feed_finish)
+    path.arc(True, *at(-A, B - r), 0 - v[0] * r, 0 - v[1] * r)
+    path.line(*at(-A, -(B - r)))
+    path.arc(True, *at(-(A - r), -B), u[0] * r, u[1] * r)
+    path.line(*at(A - r, -B))
+    path.arc(True, *at(A, -(B - r)), v[0] * r, v[1] * r)
+    path.line(*at(A, B - r))
+    path.arc(True, *at(A - r, B), 0 - u[0] * r, 0 - u[1] * r)
+    path.line(*at(0, B))
+    path.line(*m)
+    path.line(z=save, f=TRAVEL_FEED)
+    finish(path)
+
+
+def polygon_geometry(corners, rotation):
+    # (cos and sin of half the angle between two corners, direction of the first flat, directions of the corners)
+    half = math.pi / corners
+    t_cos, t_sin = math.cos(half), math.sin(half)
+    b = (((rotation + 180) % 360) - 180) * math.pi / 180
+    rot_cos, rot_sin = math.cos(b), math.sin(b)
+    flat = (rot_cos * t_cos - rot_sin * t_sin, rot_sin * t_cos + rot_cos * t_sin)
+    directions = [(math.cos(b + 2 * half * k), math.sin(b + 2 * half * k)) for k in range(corners)]
+    return t_cos, flat, directions
+
+
+def mill_polygon_pocket(path, p, t):
+    x0, y0, corners, rotation = p["X_START"], p["Y_START"], int(p["CORNERS"]), p["ROTATION"]
+    r_pocket, z0, stock_z, helix_ratio = p["WIDTH"] / 2, p["Z"], p["STOCK_Z"], p["HELIX_RATIO"]
+    r_tool = t.r_tool
+    t_cos, flat, directions = polygon_geometry(corners, rotation)
+    stock_xy = (r_pocket - r_tool) / t_cos - (r_pocket - r_tool)
+    save = z_save(p)
+    passes_z = ceil((stock_z + STARTING_DISTANCE) / t.step_z)
+    step_z = (stock_z + STARTING_DISTANCE) / passes_z
+    step_xy = min(t.a / min(step_z, stock_z), r_tool * 1.5, r_tool * 1.75 * t_cos, stock_xy)
+    passes_xy = ceil(stock_xy / step_xy)
+    step_xy = stock_xy / passes_xy
+
+    # the incircle first, the corners afterwards
+    mill_circular_pocket(path, {"X_START": x0, "Y_START": y0, "DIAMETER": 2 * r_pocket, "Z": z0, "STOCK_Z": stock_z,
+                                "HELIX_RATIO": helix_ratio}, t)
+
+    path.start(t.tool, t.rpm, save)
+    path.line(x0, y0)
+    path.line(z=save, f=TRAVEL_FEED)
+    # every pass enters in the middle of a flat, that is always inside the cleared incircle
+    for i in range(passes_z):
+        z = z0 + (passes_z - 1 - i) * step_z
+        for j in range(passes_xy):
+            offset = (passes_xy - 1 - j) * step_xy + r_tool
+            r = r_pocket - offset
+            s = r / t_cos
+            path.line(x0 + r * flat[0], y0 + r * flat[1])
+            path.line(z=z, f=t.feed)
+            for k in range(1, corners + 1):
+                corner = directions[k % corners]
+                path.line(x0 + s * corner[0], y0 + s * corner[1])
+            path.line(x0 + r * flat[0], y0 + r * flat[1])
+    r = r_pocket - r_tool
+    s = r / t_cos
+    path.line(x0 + r * flat[0], y0 + r * flat[1])
+    for k in range(1, corners + 1):
+        corner = directions[k % corners]
+        path.line(x0 + s * corner[0], y0 + s * corner[1])
+    path.line(x0 + r * flat[0], y0 + r * flat[1])
+    path.line(x0 + (r - 0.1) * flat[0], y0 + (r - 0.1) * flat[1])
+    path.line(z=save, f=TRAVEL_FEED)
+    finish(path)

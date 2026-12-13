@@ -14,25 +14,25 @@
     {
       "cycle": "Custom_Gcode",
       "params": {
-        "GCODE": "G11 X50 F1200"
+        "GCODE": "G1 X50 F1200"
       }
     },
     {
       "cycle": "Custom_Gcode",
       "params": {
-        "GCODE": "G11 Y50"
+        "GCODE": "G1 Y50"
       }
     },
     {
       "cycle": "Custom_Gcode",
       "params": {
-        "GCODE": "G11 X0"
+        "GCODE": "G1 X0"
       }
     },
     {
       "cycle": "Custom_Gcode",
       "params": {
-        "GCODE": "G11 Y0"
+        "GCODE": "G1 Y0"
       }
     }
   ]

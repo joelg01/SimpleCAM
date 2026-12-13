@@ -5,11 +5,13 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import RoundedRect
 from Backend import cycleIcon, sketch
+from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillFace(Cycle):
     name = "Face Surface"
+    moves = staticmethod(cycleMoves.mill_face)
     code = "Mill_Face"
     color = (64, 200, 220) # cyan
     _default_params = {

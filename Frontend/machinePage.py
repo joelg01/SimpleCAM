@@ -480,7 +480,7 @@ class MachinePage(QWidget):
 
     def running_row(self):
         # the cycle of the program the machine runs, -1 if no job of this program runs. The machine reports the start
-        # of the line it runs (a whole cycle macro is one line), the job knows where each cycle starts
+        # of the line it reads (a little ahead of the moves), the job knows where each cycle starts
         client = self.client
         if not client.busy():
             return -1

@@ -14,8 +14,8 @@ MAX_PREVIEW_COPIES = 400 # a typed count like 9999 must not freeze the views, th
 
 class PatternMixin:
     """
-    Repeats one cycle with a pattern macro (Macros/CNC_Mill/Pattern.cfg), which does the actual work on the machine.
-    The parameters of the repeated cycle share the list of the pattern, so they are edited and saved in one line.
+    Repeats one cycle: the job has the moves of the repeated cycle once per copy. The parameters of the repeated
+    cycle share the list of the pattern, so they are edited and saved in one line.
     Only a mixin: Cycle.__subclasses__() finds only direct subclasses, and each pattern has to be one.
     """
     pattern = True
@@ -67,17 +67,33 @@ class PatternMixin:
     def errors(self, tool):
         return self.pattern_errors() + self.inner.errors(tool)
 
-    def copies(self):
-        # the repeated cycle at the position of every copy, the math of the macro
+    def copies(self, job = False):
+        # the repeated cycle at the position of every copy. For the views at most MAX_PREVIEW_COPIES, for the job
+        # all of them in the order the machine runs them (job_order), positions rounded to 4 decimals like the pattern macros did, so the moves stay the same
+        indices = self.job_order() if job else range(min(self.copy_count(), MAX_PREVIEW_COPIES))
+        rounded = (lambda value: round(value, 4)) if job else (lambda value: value)
         result = []
-        for index in range(min(self.copy_count(), MAX_PREVIEW_COPIES)):
+        for index in indices:
             moved = copy.deepcopy(self.inner)
             for key_x, key_y in self.inner._points:
-                moved.params[key_x][1], moved.params[key_y][1] = self.move_point(self.inner.value(key_x), self.inner.value(key_y), index)
+                x, y = self.move_point(self.inner.value(key_x), self.inner.value(key_y), index)
+                moved.params[key_x][1], moved.params[key_y][1] = rounded(x), rounded(y)
             if "ROTATION" in moved.params:
-                moved.params["ROTATION"][1] = self.move_rotation(self.inner.value("ROTATION"), index)
+                moved.params["ROTATION"][1] = rounded(self.move_rotation(self.inner.value("ROTATION"), index))
             result.append(moved)
         return result
+
+    def job_order(self):
+        return range(self.copy_count())
+
+    def write_toolpath(self, path, tool):
+        copies = self.copies(job=True)
+        for number, moved in enumerate(copies, 1):
+            path.comment(f"Copy {number} of {len(copies)}")
+            moved.write_toolpath(path, tool)
+
+    def makes_toolpath(self):
+        return True
 
     def move_rotation(self, rotation, index):
         # orientation of a copy, only circle and mirror patterns turn the copies
@@ -154,10 +170,16 @@ class CyclePatternGrid(PatternMixin, Cycle):
                            sketch.Dim((0, step), (0, 0), ("STEP_Y",), -9)]
 
     def rotatable(self):
-        return False # the macro's grid always runs along X and Y
+        return False # the grid always runs along X and Y
 
     def counts(self):
         return max(int(self.value("COUNT_X")), 1), max(int(self.value("COUNT_Y")), 1)
+
+    def job_order(self):
+        # row by row, every second row backwards, so the tool doesn't travel back across the grid
+        count_x, count_y = self.counts()
+        return [row * count_x + (col if row % 2 == 0 else count_x - 1 - col)
+                for row in range(count_y) for col in range(count_x)]
 
     def copy_count(self):
         count_x, count_y = self.counts()
@@ -229,9 +251,9 @@ class CyclePatternMirror(PatternMixin, Cycle):
         return (float(line_x + dx * np.cos(double) + dy * np.sin(double)),
                 float(line_y + dx * np.sin(double) - dy * np.cos(double)))
 
-    def copies(self):
+    def copies(self, job = False):
         # a mirror turns left into right: swapped ends put the material left of Start to End on the mirrored side
-        result = super().copies()
+        result = super().copies(job)
         if ("X_END", "Y_END") in self.inner._points and not self.inner.mirror_keeps_direction:
             params = result[1].params
             for start, end in [("X_START", "X_END"), ("Y_START", "Y_END")] + list(self.inner.mirror_swapped_params):

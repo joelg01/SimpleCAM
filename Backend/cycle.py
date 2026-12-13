@@ -6,6 +6,14 @@ import numpy as np
 from Backend import sketch
 from Backend.cyclehelper import CycleHelper
 from Backend.rotaryFrame import IDENTITY
+from Backend.toolpath import Toolpath
+
+
+class ToolpathError(Exception):
+    """The moves of a cycle can't be calculated, text says why."""
+    def __init__(self, text):
+        super().__init__(text)
+        self.text = text
 
 
 # an error of Cycle.errors(): its text, and the parameter key to change if there is one clear reason, else None
@@ -59,15 +67,16 @@ class Cycle:
     bool_params = []
     # text parameters with several lines (e.g. a path), shown as a text box
     text_params = []
-    # a cycle written as several lines into the job: the line that ends its block (program_gcode() writes it)
-    block_end = None
+    # the function of Backend/cycleMoves.py that writes the moves of the cycle (path, parameter values, ToolData),
+    # None for a cycle without moves (tool change, rotation, custom G-code). A cycle with moves needs a known tool
+    moves = None
     # RGB of the area the cycle paints in the 2D views, also the color of its icon in the cycle list
     color = (120, 130, 140)
     # False: turned off in the cycle list, left out of the job for the machine, skipped by the views, the tool and
     # rotary position of the following cycles and the error checks
     enabled = True
 
-    SAFE_DISTANCE_Z = 5 # save_distance_z in the macros
+    SAFE_DISTANCE_Z = 5 # the approach height above the material
 
     def hint(self, key):
         if key in self._hints:
@@ -120,13 +129,62 @@ class Cycle:
             gcode += " " + key + "=" + str(self.params[key][1])
         return gcode
 
+    ############################### the job for the machine
+
+    def makes_toolpath(self):
+        return self.moves is not None
+
+    def all_errors(self, tool):
+        # errors(), and for a cycle with moves that the tool isn't known: the moves are calculated for it
+        errors = self.errors(tool)
+        if self.makes_toolpath() and tool is None:
+            errors.append(CycleError("Needs a Tool Change before it, with cutting data for the material of the "
+                                     "program: the CAM calculates the moves for that tool."))
+        return errors
+
     def program_gcode(self, tool):
-        # the lines written to the program file, tool: the active Tool of the library (None if unknown).
-        # Only cycles that calculate their moves in the CAM need the tool
-        return self.create_gcode()
+        # the lines of the job, tool: the active Tool of the library (None if unknown). A cycle with moves that can't
+        # be calculated writes a line that stops the program (the machine page refuses such a job anyway)
+        if not self.makes_toolpath():
+            return self.create_gcode()
+        try:
+            return self.toolpath(tool).text()
+        except ToolpathError as error:
+            text = error.text.replace('"', "'")
+            return f'Cycle_Error MSG="{self.name}: {text}"'
+
+    def toolpath(self, tool):
+        # the Toolpath of the job, raises ToolpathError if it can't be calculated
+        problems = self.all_errors(tool)
+        if problems:
+            raise ToolpathError(" ".join(error.text for error in problems))
+        path = Toolpath()
+        for line in self.create_gcode().splitlines():
+            path.comment(line.lstrip("; "))
+        try:
+            self.write_toolpath(path, tool)
+        except (ValueError, ZeroDivisionError, KeyError, TypeError) as error:
+            raise ToolpathError(getattr(error, "text", None) or str(error) or "The moves can't be calculated.")
+        return path
+
+    def write_toolpath(self, path, tool):
+        from Backend.cycleMoves import ToolData
+        type(self).moves(path, self.move_values(), ToolData(tool))
+
+    def move_values(self):
+        # the parameters as numbers for the moves
+        return {key: self.value(key) for key in self._default_params}
 
     def save_warning(self, tool):
-        # why the saved lines can't run on the machine (e.g. a toolpath the CAM couldn't calculate), None if they can
+        # why the lines in the job can't run on the machine, or a hint about the cycle, None if there is none
+        if not self.makes_toolpath():
+            return None
+        try:
+            self.toolpath(tool)
+        except ToolpathError as error:
+            return "the machine stops the program here: " + error.text
+        if "Z" in self.params and "STOCK_Z" in self.params and self.value("Z") + self.value("STOCK_Z") < 0:
+            return "milling begins below Z0."
         return None
 
     def read_gcode(self, gcode):
@@ -191,12 +249,12 @@ class Cycle:
         return float(self.params[key][1])
 
     def errors(self, tool):
-        # checks of the macro that abort the program on the machine (action_raise_error), as CycleErrors
+        # why the CAM can't calculate the moves of the cycle (the job would stop there with Cycle_Error), as CycleErrors
         # tool: the active tool of the tool library, None if unknown (then the checks that need it are skipped)
         return []
 
     def stock_z_errors(self, tool, minimum = True):
-        # STOCK_Z checks most macros share: deeper than the cutter length, and (minimum) at least 0.1
+        # STOCK_Z checks most cycles share: deeper than the cutter length, and (minimum) at least 0.1
         errors = []
         stock_z = self.value("STOCK_Z")
         if tool is not None and stock_z > tool.values["cutter_length"]:

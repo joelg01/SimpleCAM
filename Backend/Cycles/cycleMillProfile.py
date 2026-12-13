@@ -4,14 +4,16 @@ import numpy as np
 from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, Qt
 
 from Backend.closedProfile import closed_toolpath
+from Backend.cycleMoves import ToolData
 from Backend.cutShapes import Polygons, arc
 from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
 from Backend.profilePath import Path, PathError, closed_polygons, cross, left_normal, number
+from Backend.toolpath import TRAVEL_FEED
 
 
 PATH_PREFIX = "; Path:" # comment lines with the entered path in the job, to read it on the machine (; is a comment for Klipper)
-SAFE_DISTANCE_XY = 2 # safe_distance_xy in the macros: the tool plunges this far beyond the material
+SAFE_DISTANCE_XY = 2 # the tool plunges this far beyond the material
 CLEARANCE_Z = 1 # the plunge with the cutting feed starts this far above the depth already cut
 RETURN_LIFT_Z = 0.1 # "Return along Path": the tool goes back this far above the floor of the pass
 RETURN_OFFSET_XY = 0.5 # and this far away from the wall it just cut
@@ -20,21 +22,13 @@ RETURN_OFFSET_XY = 0.5 # and this far away from the wall it just cut
 class CycleMillProfile(Cycle):
     """
     Mills along a path of G1/G2/G3 lines, like Mill_Line along any chain of lines and arcs.
-    Unlike the other cycles the CAM calculates the toolpath: the offset of the path by the tool radius can't be done
-    in a Klipper macro. The program gets a block
-
-        Mill_Profile <parameters> TOOL_RADIUS=<radius the path was calculated for>
-        ; Path: <one line of the entered path>        (only for the CAM, it reads the cycle back from these)
-        <G1/G2/G3 moves and Mill_Profile_Feed lines>
-        Mill_Profile_End
-
-    Mill_Profile (Macros/CNC_Mill/Mill_Profile.cfg) checks the active tool and starts the spindle, the moves are
-    plain G-code. Program.load() reads the block up to block_end and recalculates the moves when it is saved.
+    profile_lines() writes the passes as G1/G2/G3 lines with Mill_Profile_Feed TYPE=... lines
+    for the feeds, write_toolpath() turns them into the moves of the job.
     """
     name = "Mill Profile"
     code = "Mill_Profile"
     color = (39, 191, 36) # light green
-    block_end = "Mill_Profile_End"
+    moves = True # the moves come from write_toolpath
     text_params = ["PATH"]
     bool_params = ["RIGHT", "RETURN_PATH", "FREE"]
     _default_params = {
@@ -187,40 +181,32 @@ class CycleMillProfile(Cycle):
     ############################### program file
 
     def create_gcode(self):
-        return self.program_gcode(None)
+        # the cycle in the job (as comments) and on the clipboard as text: its parameters and the path
+        header = " ".join([self.code] + [f"{key}={value[1]}" for key, value in self.params.items() if key != "PATH"])
+        return "\n".join([header] + [f"{PATH_PREFIX} {line}" for line in str(self.params["PATH"][1]).splitlines()])
 
-    def program_gcode(self, tool):
-        # without a tool (or with a path that doesn't fit) the block has no moves and no TOOL_RADIUS,
-        # then the macro stops the program instead of milling
-        moves = self.saved_moves(tool)
-        header = [self.code] + [f"{key}={value[1]}" for key, value in self.params.items() if key != "PATH"]
-        if moves is not None:
-            header.append(f"TOOL_RADIUS={number(tool.values['diameter'] / 2)}")
-        lines = [" ".join(header)]
-        lines += [f"{PATH_PREFIX} {line}" for line in str(self.params["PATH"][1]).splitlines()]
-        lines += moves or []
-        lines.append(self.block_end)
-        return "\n".join(lines)
-
-    def saved_moves(self, tool):
-        # the moves program_gcode writes, None if they can't be calculated
-        try:
-            return self.toolpath(tool) if tool is not None and not self.errors(tool) else None
-        except (PathError, ValueError, ZeroDivisionError):
-            return None
-
-    def save_warning(self, tool):
-        if self.saved_moves(tool) is not None:
-            return None
-        try:
-            reasons = " ".join(error.text for error in self.errors(tool))
-        except (KeyError, ValueError, TypeError):
-            reasons = "" # parameters written by hand that aren't numbers
-        return "saved without a toolpath, the machine stops the program here. " + (reasons or "The path can't be calculated.")
+    def write_toolpath(self, path, tool):
+        lines = self.profile_lines(tool)
+        data = ToolData(tool)
+        feeds = {"TRAVEL": TRAVEL_FEED, "ROUGH": data.feed, "FINISH": data.feed_finish, "PLUNGE": data.feed_plunge}
+        z_save = max(self.SAFE_DISTANCE_Z, self.value("Z") + self.value("STOCK_Z") + self.SAFE_DISTANCE_Z)
+        path.start(tool, data.rpm, z_save)
+        feed = TRAVEL_FEED
+        for line in lines:
+            command, *words = line.split()
+            if command == "Mill_Profile_Feed":
+                feed = feeds[words[0].split("=", 1)[1]]
+                continue
+            values = {word[0]: float(word[1:]) for word in words}
+            if command == "G1":
+                path.line(values.get("X"), values.get("Y"), values.get("Z"), f=feed)
+            else:
+                path.arc(command == "G3", values["X"], values["Y"], values["I"], values["J"], values.get("Z"), f=feed)
+        path.spindle(0)
 
     ############################### toolpath
 
-    def toolpath(self, tool):
+    def profile_lines(self, tool):
         """
         The moves for the machine, the same passes as Mill_Line: for each depth from the top, side steps from the
         outside to the wall, then a finishing pass at the wall at Z. Each pass plunges beside the start of the path
@@ -316,16 +302,14 @@ class CycleMillProfile(Cycle):
             errors.append(CycleError(error.text, "PATH"))
             return errors
         if tool is None:
-            errors.append(CycleError("Needs a Tool Change before it: the toolpath is calculated for the radius of the "
-                                     "tool. Without it the program has no toolpath and the machine stops at this cycle."))
-            return errors
+            return errors # all_errors() says that the tool is missing
         r_tool = tool.values["diameter"] / 2
         if r_tool + self.value("OFFSET") < 0:
             errors.append(CycleError(f"Offset ({self.value('OFFSET'):g}) must be at least minus the tool radius "
                                      f"(-{r_tool:g}).", "OFFSET"))
         elif not errors:
             try:
-                self.toolpath(tool)
+                self.profile_lines(tool)
             except PathError as error:
                 errors.append(CycleError(error.text, error.key or "OFFSET"))
         return errors

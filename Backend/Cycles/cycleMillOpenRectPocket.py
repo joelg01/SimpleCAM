@@ -5,11 +5,13 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import RoundedRect
 from Backend import cycleIcon, sketch
+from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError
 
 
 class CycleMillOpenRectPocket(Cycle):
     name = "Open Rect Pocket"
+    moves = staticmethod(cycleMoves.mill_open_rect_pocket)
     code = "Mill_Open_Rect_Pocket"
     color = (255, 241, 38) # yellow
     _default_params = {

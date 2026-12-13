@@ -41,7 +41,7 @@ def shortcuts_text():
 # the topics besides the cycles: title and text. **bold**, a line "## " is a heading, lines "- " a list
 GUIDES = [
     ("Getting Started", """
-SimpleCAM puts a milling program together from cycles: a pocket, a slot, a hole, ... The program is saved as a file with the cycles and their parameters. For the machine the app writes a G-code job, in which each cycle is a call of a Klipper macro with its parameters. **The machine calculates the passes and the tool path** when the program runs, the app shows the result.
+SimpleCAM puts a milling program together from cycles: a pocket, a slot, a hole, ... The program is saved as a file with the cycles and their parameters. For the machine **the app calculates every move** of the cycles (the passes, the tool radius, the patterns) with the tool chosen in the program, and writes them into a G-code job. A cycle needs a **Tool Change before it**, with cutting data for the material of the program, else it can't be sent.
 
 ## The usual way
 - **Prepare > Cutters** and **Materials**: enter your cutters and their cutting data per material once, **Prepare > Tools** puts the cutters into numbered tools.
@@ -147,7 +147,7 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - **Send Selected** runs only the selected cycles, **Start from Selected** the program from the first selected cycle to the end. Both first set **the tool and the rotary position the program has there**, so they run like inside the program.
 - Every start asks first. Cycles with errors are refused, correct them on the Program page.
 - The views show **the tool of the machine in green** where it is now, on the turned part too, and the right column its position in program and machine coordinates.
-- While a job of this program runs, its **current cycle is marked green** in the list and named in the top bar. A cycle macro is one line, so the mark moves from cycle to cycle.
+- While a job of this program runs, its **current cycle is marked green** in the list and named in the top bar. The machine reads the job a little ahead, so the mark can switch a moment before the tool gets there.
 - **Pause**, **Resume** and **Cancel** control the running job. The feed override stays on the potentiometer.
 - The machine uses **the work zero it has now**, set it before starting.
 - **Jog** moves X, Y and Z by the chosen step (A, B and C by an angle, only the axes the machine has, with Rotate_Axes around the current rotation point). Off while a job runs.
@@ -157,13 +157,13 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - **Messages** shows what the machine answers (errors in red) and what the app sent. The line below sends a single command, Up and Down bring back earlier ones.
 """),
     ("Machine Setup (Klipper)", """
-The macros that run the programs are in the folder **Macros** of the app, a copy of the Klipper config directory (~/printer_data/config).
+The jobs are plain G1/G2/G3 moves, split into pieces of at most 0.2 s so the feed override acts quickly, plus a few small macros (tool, spindle, rotary axes). They are in the folder **Macros** of the app, a copy of the Klipper config directory (~/printer_data/config).
 
 - Copy changed files to the printer and **restart Klipper**.
 - **Don't overwrite CNC_Mill/variables.cfg** on the printer: there it holds the tool table and the saved workpiece zeros.
 - Programs define their tools themselves. To use tools by hand, load them with the file of **Export to Machine** or define one with the macro Tool.
 - **Set the workpiece zero** before starting a program, e.g. with Set_Workpiece_Coordinates X=0 Y=0 Z=0. Save_Current_Coord_Sys DAT=n and Load_Saved_Coord_Sys DAT=n keep zeros.
-- A cycle with invalid parameters stops the program with an error **before that cycle moves**.
+- Before each cycle the job checks that the active tool has **the radius the moves were calculated for** (Check_Tool) and stops the program if not.
 - The rotary axes need the Klipper extra rotary_frame.py, see the README of the app.
 """),
 ]
@@ -346,7 +346,7 @@ class HelpPage(QWidget):
         def bold(text):
             return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(text)).replace("\n", "<br>")
         parts = [f"<p>{bold(cycle.description)}</p>"]
-        if not cycle.pinned:
+        if not (cycle.pinned or cycle.makes_toolpath() or cycle.code == "Custom_Gcode"):
             parts.append(f"<p>Klipper macro: <b>{html.escape(cycle.code)}</b></p>")
         keys = list(type(cycle)._default_params) # a pattern: only its own, the others are the repeated cycle's
         if keys:

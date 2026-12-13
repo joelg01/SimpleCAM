@@ -4,11 +4,13 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Disk
 from Backend import cycleIcon, sketch
+from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError, SizeHandle
 
 
 class CycleMillCircularPocket(Cycle):
     name = "Circular Pocket"
+    moves = staticmethod(cycleMoves.mill_circular_pocket)
     code = "Mill_Circular_Pocket"
     color = (38, 255, 202) # bright turquoise
     _default_params = {

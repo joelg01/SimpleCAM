@@ -97,7 +97,7 @@ class RoundedRect:
         p2 = np.array([x2, y2], dtype=float)
         length = np.linalg.norm(p2 - p1)
         self.u = (p2 - p1) / length if length > 0 else np.array([1.0, 0.0])
-        self.n = np.array([-self.u[1], self.u[0]]) # left normal, into the material like v10e in the macros
+        self.n = np.array([-self.u[1], self.u[0]]) # left normal, into the material like v10e in cycleMoves
         self.origin = p1 - self.u * extend
         self.length = length + 2 * extend
         self.width = max(width, 0)

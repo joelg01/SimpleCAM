@@ -1,18 +1,28 @@
 # SimpleCAM
 
-A desktop app for putting together CNC milling programs from simple parametric cycles (pockets, slots, holes, ...), plus the Klipper macros that run them on the machine.
+A desktop app for putting together CNC milling programs from simple parametric cycles (pockets, slots, holes, ...), plus the Klipper config that runs them on the machine.
 
-The app does not calculate toolpaths. Programs are saved as JSON files with the cycles and their parameters. For the machine the app writes a G-code job in which each line is one call to a Klipper macro with named parameters, for example:
+Programs are saved as JSON files with the cycles and their parameters. For the machine the app calculates every move of the cycles (passes, stepovers, tool radius, helix and ramp entries, patterns) with the tool of the program's tool change and writes them as plain G-code, for example:
 
 ```
-# Baumschutz.gcode
-Mill_Slot X_START=35.0 Y_START=-25.0 X_END=35.0 Y_END=1.0 Z=-5.0 STOCK_Z=5.0
-Mill_Slot X_START=17.5 Y_START=-25.0 X_END=17.5 Y_END=1.0 Z=-2.5 STOCK_Z=2.5
-# End of Program
-Resting_Position
+; test5.gcode
+; T1: Alu Fräser D5 HM DLC in EN-AW 6082
+Tool TOOL_NUMBER=1 DIAMETER=5 LENGTH=80 CUTTER_LENGTH=15 TOOTH_COUNT=4 ...
+M6 T1
+; Mill_Open_Rect_Pocket X_START=-30.0 Y_START=7.5 X_END=-7.5 Y_END=7.5 Z=-9.0 CORNER_RADIUS=8.0 STOCK_XY=20.0 STOCK_Z=9.0
+Check_Tool RADIUS=2.5
+G90
+Set_Spindle_RPM RPM=15915
+G4 P1000
+Retract_Z Z=5 F=15000
+G1 X-27.5 Y37.5
+G1 Z5
+G1 X-26.5 Y37.5
+G1 Z0.25 F1909
+...
 ```
 
-The macros in `Macros/` calculate the passes, stepovers, tool offsets and arcs on the printer when the program runs.
+Each move is split into pieces that take at most 0.2 s at 100 % feed, so the feed override of the potentiometer acts quickly. A cycle needs a tool change before it, with cutting data for the program's material, because the moves depend on that tool; a cycle the app can't calculate is written as `Cycle_Error`, which stops the program there (the Machine page refuses such a job). The machine only needs a few small macros: tool data and tool change, spindle, rotary axes, work zero, and `Check_Tool`, `Retract_Z` and `Cycle_Error` of `Macros/CNC_Mill/Job.cfg`.
 
 ## Setup
 
@@ -28,21 +38,21 @@ python -m venv .venv
 
 **Help** opens a help page with guides to the app and a topic for every cycle (its description, pictures and the meaning of each parameter). It opens on the topic of what you are working on.
 
-1. **Add Cycle** adds a machining cycle after the selected one, **Add Other** a tool change, a rotation of the rotary axes or a line of custom G-code. Its parameters appear in the middle column, and the top bar explains the selected cycle, or the parameter you clicked into or whose name you clicked, with pictures of what it means. Number inputs accept simple calculations like `40/2` or `pi*10`. Cycles the machine would refuse are red in the list, the top bar says why.
+1. **Add Cycle** adds a machining cycle after the selected one, **Add Other** a tool change, a rotation of the rotary axes or a line of custom G-code. Its parameters appear in the middle column, and the top bar explains the selected cycle, or the parameter you clicked into or whose name you clicked, with pictures of what it means. Number inputs accept simple calculations like `40/2` or `pi*10`. Cycles the app can't calculate are red in the list, the top bar says why.
 2. The **XY** and **XZ** views show the cycles on top of the stock in gray, the selected one stronger. The wheel zooms on the cursor, dragging moves the view, a click selects a cycle, and the cycle under the mouse is outlined in orange in the views and the list. **Show all cycles** shows the whole program instead of the cycles up to the selected one.
    The selected cycle has handles: square ones move its points (Shift: the whole cycle), round ones change a size like a diameter or a width, in the XZ view they move the floor and the top of the material. A cycle after Rotate Axes has handles where they lie on the part, each view only offers the directions that lie in its plane (tilted with B: program Y in XY, program X in XZ). They snap to other points and the grid, Alt turns snapping off, Esc cancels.
    The **3D** tab shows a solid view of the part (left mouse rotates, Ctrl + left or middle mouse moves, the wheel zooms on the cursor, **Grid** shows the grid and axes). It shows the finished shapes, not the toolpaths. The views use the radius of the active tool from the tool library, 2.5 mm before the first tool change. The raw material is the **Stock** entry at the top of the cycle list: by default its size comes from the cycles with a 5 mm margin, typing a value defines its real size, and **Save** keeps it in the program file.
 3. Drag a cycle in the list or right-click it to move, duplicate, shift, rotate, copy, cut, paste or delete it (tool changes and custom G-code have no position, so they can't be shifted or rotated). Copied cycles can be pasted into another program, a text editor gets their G-code lines. **Modify Program** shifts or rotates all cycles at once and has Undo and Redo. Hotkeys act on the selected cycle: Ctrl+Up / Ctrl+Down move, Ctrl+D duplicates, Ctrl+T shifts, Ctrl+R rotates, Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste, Del deletes. Ctrl+Z and Ctrl+Y undo and redo, Ctrl+Shift+T and Ctrl+Shift+R shift or rotate all cycles, Ctrl+Shift+A adds a cycle, Ctrl+Shift+O opens "Add Other", and Ctrl+S, Ctrl+O and Ctrl+N save, load and create a program.
 4. **Save** writes the program as a `.json` file (programs live in `Gcodes/`), the top bar turns green for a moment to confirm it. Run it from the **Machine** page, which writes the G-code job and uploads it. A `*` after the program name marks unsaved changes, loading another program or closing the window asks to save them. **Load** offers the programs used last.
 5. **Prepare** opens the preparation pages, the buttons at the top choose one. The tool database is stored in `Tools/tools.json`, separate from the programs, so every program uses the same tools. Changes are saved right away. Clicking a value or its name explains it.
-   - **Cutters** are the cutter types you own: diameter, cutter length, tooth count, corner radius (0 for a flat end mill, half the diameter for a ball end mill), shank diameter (above the cutter length, by default the diameter) and a comment. Each cutter has a row of **cutting data** per material: cutting speed, feed per tooth, finishing feed per tooth, plunge feed per tooth (helix, ramp, drilling), cutting cross-section, step Z and a comment. The table shows the RPM and feeds the machine calculates from them. Values are edited in their cell, a right-click on a row deletes it.
+   - **Cutters** are the cutter types you own: diameter, cutter length, tooth count, corner radius (0 for a flat end mill, half the diameter for a ball end mill), shank diameter (above the cutter length, by default the diameter) and a comment. Each cutter has a row of **cutting data** per material: cutting speed, feed per tooth, finishing feed per tooth, plunge feed per tooth (helix, ramp, drilling), cutting cross-section, step Z and a comment. The table shows the RPM and feeds calculated from them. Values are edited in their cell, a right-click on a row deletes it.
    - **Materials** lists the same cutting data per material, one row per cutter.
    - **Tools** are the T numbers of the machine: a cutter and the length of the tool in its holder. A tool is named after its cutter and shows its geometry, editable there too (it changes the cutter and so every tool with it); a double-click on it opens the cutter. **Modify Tool** (or a right-click) changes the number (swaps with an existing tool), duplicates or deletes a tool. **Export to Machine** writes a `.gcode` file with one `Tool ...` line per tool with the cutting data of a chosen material, **Import from Machine** reads the machine's `~/printer_data/config/CNC_Mill/variables.cfg` (download it in Mainsail's config editor) or an exported tools `.gcode` into a chosen material.
    - The **Stock** entry of a program chooses its material. On save, every tool change writes the tool with its cutting data for that material (a `Tool` line before `M6 T<n>`), so the program doesn't rely on the tool table of the machine. A tool without cutting data for the material is marked red, and its tool change is saved as a plain `M6`.
 6. **Prepare** > **DXF Import** turns a drawing into a path for Mill Profile. **Load DXF** reads an ASCII DXF (lines, arcs, circles, polylines, ellipses, splines and blocks, converted to mm; ellipses and splines become arcs within 0.005 mm). Click an element to select its whole contour, Ctrl + click adds or removes a single element. **Set Zero** (or the inputs) chooses the point that becomes X0 Y0, *Pick Corner or Center* in its menu marks the corners and center points to click one, **Reverse Path** changes the direction and so the material side, **Next Start Point** moves the start of a closed path. **Copy G-Code** copies the path, paste it into *Path* of a Mill Profile cycle.
 7. **Machine** runs the program on the machine through Moonraker (the server Mainsail uses, which keeps working next to it). Enter the machine's IP address on the right (port 7125 unless given). **Open Mainsail** opens its web interface in the browser. **Send Program** saves and uploads the program into the folder `SimpleCAM` on the machine and starts it, **Send Selected** runs only the selected cycles and **Start from Selected** the program from the first selected cycle on, both with the tool and rotary position the program has there. Every start asks first, cycles with errors are refused. Pause, Resume and Cancel control the job. The views show the tool at its live position and the list marks the running cycle. The right column jogs the axes like the handwheel, sets the work zero, saves and loads datums and homes; the messages below the views show the machine's console with a line for single commands. The **Single Cycle** tab programs one cycle on its own and runs it with the chosen tool, or adds it to the program. The feed override stays on the potentiometer, the page only shows it.
 
-| Cycle | Macro | What it mills |
+| Cycle | Code | What it mills |
 |---|---|---|
 | Face Surface | `Mill_Face` | Faces a rectangular surface flat in a clockwise spiral from the edges to the middle (always climb milling, no lifting within a layer), as few layers as the tool allows |
 | Mill Line | `Mill_Line` | Faces material along a line, with the stock on the left side of the start → end direction |
@@ -57,7 +67,7 @@ python -m venv .venv
 | Grid Pattern | `Pattern_Grid` | Repeats a cycle in a rectangular grid |
 | Circle Pattern | `Pattern_Circle` | Repeats a cycle around a center, over the full circle or a segment |
 | Mirror Pattern | `Pattern_Mirror` | Runs a cycle and a copy mirrored across a line |
-| Mill Profile | `Mill_Profile` | Mills along a path of `G1`/`G2`/`G3` lines, the CAM calculates its toolpath. A closed path is entered on a ramp and can be milled inside (up to the whole pocket) or outside |
+| Mill Profile | `Mill_Profile` | Mills along a path of `G1`/`G2`/`G3` lines, offset by the tool radius. A closed path is entered on a ramp and can be milled inside (up to the whole pocket) or outside |
 | Tool Change | `M6` | Selects a tool of the tools page (`M6 T<n>`, saved after a `Tool` line with its cutting data for the program's material), the following cycles use its data. Only switches the tool data and length offset, the machine doesn't stop for a manual change |
 | Rotate Axes | `Rotate_Axes` | Turns the rotary axes, the cycles after it are milled on the turned part (see Rotary axes below) |
 | Reset Rotation | `Reset_Rotation` | Turns all rotary axes back to 0 and restores the original zero |
@@ -67,7 +77,7 @@ Coordinates: `Z` is the floor of the cut and `STOCK_Z` is the material above it.
 
 ## Machine side (Klipper)
 
-`Macros/` is a copy of the Klipper config directory (`~/printer_data/config`). After changing a file there, copy it to the printer and restart Klipper. `printer.cfg` is the config of the mill. `TestBench/` is for a small test bench without rotary motors: copy `Macros/` to the bench and then the contents of `TestBench/` over it, which replaces `printer.cfg` and `CNC_Mill/Rotary.cfg`. `CNC_Mill.cfg` includes all cycle macros and sets up `[save_variables]` in `CNC_Mill/variables.cfg`.
+`Macros/` is a copy of the Klipper config directory (`~/printer_data/config`). After changing a file there, copy it to the printer and restart Klipper. `printer.cfg` is the config of the mill. `TestBench/` is for a small test bench without rotary motors: copy `Macros/` to the bench and then the contents of `TestBench/` over it, which replaces `printer.cfg` and `CNC_Mill/Rotary.cfg`. `CNC_Mill.cfg` includes the macros and sets up `[save_variables]` in `CNC_Mill/variables.cfg`.
 
 Don't overwrite `CNC_Mill/variables.cfg` on the printer with the repo version: on the machine it also holds the tool table and the saved coordinate systems.
 
@@ -93,7 +103,9 @@ If a cycle gets invalid parameters (for example a pocket deeper than the cutter 
 main.py              window and page switching
 Backend/
   cycle.py           base class: parameters, program file data, G-code, shift/rotate
-  Cycles/            one class per cycle macro (registered in __init__.py)
+  Cycles/            one class per cycle (registered in __init__.py)
+  cycleMoves.py      the moves of the parametric cycles
+  toolpath.py        moves as G-code, split into 0.2 s pieces
   program.py         load/save of .json programs, the G-code job
   cutShapes.py       areas the cycles remove, for the 3D view
   stock.py           raw material
@@ -106,13 +118,13 @@ Backend/
   arcFit.py          splines and ellipses as arcs
   toolLibrary.py     tool database (Tools/tools.json): cutters, materials, cutting data, tools; export/import
 Frontend/            pages and widgets (PySide6)
-Macros/              Klipper config and cycle macros
+Macros/              Klipper config and macros
 Gcodes/              saved programs (.json)
 Tools/               tool database
 ```
 
 ### Adding a cycle
 
-1. Write the macro in `Macros/CNC_Mill/` and include it in `Macros/CNC_Mill.cfg`.
-2. Add a `Cycle` subclass in `Backend/Cycles/` with `code` set to the macro name. Its `_default_params` keys must match the macro's `params.<KEY>` names. Set `_points` to the X/Y parameter pairs that shift and rotate should move, implement `paint_xy`/`paint_xz` and `cut_shape` (the area it removes, for the 3D view), and write the hint texts `description` and `_hints` shown in the top bar, plus a schematic `sketch_xy` (and `sketch_xz` if the shared pocket section doesn't fit) from `Backend/sketch.py` whose elements name the parameters they show.
+1. Write a function in `Backend/cycleMoves.py` that adds the moves to a `Toolpath` (`Backend/toolpath.py`) from the parameters and the `ToolData` of the active tool, raising `ToolpathError` where it can't.
+2. Add a `Cycle` subclass in `Backend/Cycles/` with a unique `code` (saved in the program files) and `moves = staticmethod(cycleMoves.<function>)`, and mirror the function's checks in `errors(tool)`. Set `_points` to the X/Y parameter pairs that shift and rotate should move, implement `paint_xy`/`paint_xz` and `cut_shape` (the area it removes, for the 3D view), and write the hint texts `description` and `_hints` shown in the top bar, plus a schematic `sketch_xy` (and `sketch_xz` if the shared pocket section doesn't fit) from `Backend/sketch.py` whose elements name the parameters they show.
 3. Import it in `Backend/Cycles/__init__.py`.

@@ -4,11 +4,13 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Disk
 from Backend import cycleIcon, sketch
+from Backend import cycleMoves
 from Backend.cycle import Cycle
 
 
 class CycleDrillHole(Cycle):
     name = "Drill Hole"
+    moves = staticmethod(cycleMoves.drill_hole)
     code = "Drill_Hole"
     color = (180, 120, 255) # light purple
     _default_params = {

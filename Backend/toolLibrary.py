@@ -419,15 +419,15 @@ class ToolLibrary:
     def export_gcode(self, file_path, material):
         # file to run on the machine, the Tool macro stores every tool in the tool table there.
         # Returns the tools that couldn't be written (no cutter or no cutting data for the material)
-        lines = [f"# Tool library export from SimpleCAM for {material}, run it on the machine to load the tools",
-                 "# Tools on the machine that are not in this file stay unchanged"]
+        lines = [f"; Tool library export from SimpleCAM for {material}, run it on the machine to load the tools",
+                 "; Tools on the machine that are not in this file stay unchanged"]
         skipped = []
         for library_tool in self.tools:
             tool = self.resolve(library_tool.number, material)
             if tool is None:
                 skipped.append(library_tool)
                 continue
-            lines.append(f"# T{tool.number}: {tool.name}")
+            lines.append(f"; T{tool.number}: {tool.name}")
             lines.append(tool.create_gcode())
         lines.append("List_Tools")
         with open(file_path, "w", encoding="utf-8") as f:
@@ -448,10 +448,10 @@ class ToolLibrary:
             table = ast.literal_eval(parser.get("Variables", "tool_table"))
             return [Tool.from_machine(number, data) for number, data in table.items()]
         tools = []
-        names = {} # from the "# T<n>: name" comments of the export
+        names = {} # from the "; T<n>: name" comments of the export (older exports used #)
         for line in text.splitlines():
             line = line.strip()
-            match = re.match(r"#\s*T(\d+):\s*(.*)", line)
+            match = re.match(r"[;#]\s*T(\d+):\s*(.*)", line)
             if match:
                 names[int(match.group(1))] = match.group(2).strip()
             elif line.split(" ", 1)[0] == "Tool":

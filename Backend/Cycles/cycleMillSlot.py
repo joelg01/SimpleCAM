@@ -4,11 +4,13 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Capsule
 from Backend import cycleIcon, sketch
+from Backend import cycleMoves
 from Backend.cycle import Cycle
 
 
 class CycleMillSlot(Cycle):
     name = "Mill Slot"
+    moves = staticmethod(cycleMoves.mill_slot)
     code = "Mill_Slot"
     color = (236, 66, 245) # pink
     _default_params = {

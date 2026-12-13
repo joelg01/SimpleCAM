@@ -5,11 +5,13 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Polygons, arc
 from Backend import cycleIcon, sketch
+from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError, SizeHandle
 
 
 class CycleMillArc(Cycle):
     name = "Mill Arc"
+    moves = staticmethod(cycleMoves.mill_arc)
     code = "Mill_Arc"
     color = (120, 200, 60) # yellow green, a relative of Mill Line
     _default_params = {

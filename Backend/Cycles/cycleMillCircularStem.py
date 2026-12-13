@@ -4,11 +4,13 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import Disk
 from Backend import cycleIcon, sketch
+from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError, SizeHandle
 
 
 class CycleMillCircularStem(Cycle):
     name = "Circular Stem"
+    moves = staticmethod(cycleMoves.mill_circular_stem)
     code = "Mill_Circular_Stem"
     color = (38, 160, 255) # light blue
     _default_params = {

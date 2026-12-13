@@ -5,11 +5,13 @@ from PySide6.QtWidgets import QGraphicsRectItem
 
 from Backend.cutShapes import RegularPolygon
 from Backend import cycleIcon, sketch
+from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError, SizeHandle
 
 
 class CycleMillPolygonPocket(Cycle):
     name = "Polygon Pocket"
+    moves = staticmethod(cycleMoves.mill_polygon_pocket)
     code = "Mill_Polygon_Pocket"
     color = (255, 90, 160) # pink
     _default_params = {
