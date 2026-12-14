@@ -206,7 +206,7 @@ class CycleMillProfile(Cycle):
                 path.line(values.get("X"), values.get("Y"), values.get("Z"), f=feed)
             else:
                 path.arc(command == "G3", values["X"], values["Y"], values["I"], values["J"], values.get("Z"), f=feed)
-        path.spindle(0)
+        path.stop_spindle()
 
     ############################### toolpath
 

@@ -175,6 +175,7 @@ The jobs are plain G1/G2/G3 moves, split into pieces of at most 0.2 s so the fee
 - Programs define their tools themselves. To use tools by hand, load them with the file of **Export to Machine** or define one with the macro Tool.
 - **Set the workpiece zero** before starting a program, e.g. with Set_Workpiece_Coordinates X=0 Y=0 Z=0. Save_Current_Coord_Sys DAT=n and Load_Saved_Coord_Sys DAT=n keep zeros.
 - Before each cycle the job checks that the active tool has **the radius the moves were calculated for** (Check_Tool) and stops the program if not.
+- Between cycles with the same tool **the spindle keeps running**, it stops at a tool change, a rotation, your own G-code and the end of the program.
 - The rotary axes need the Klipper extra rotary_frame.py, see the README of the app.
 """)),
 ]

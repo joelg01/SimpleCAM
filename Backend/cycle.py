@@ -161,15 +161,20 @@ class Cycle:
         try:
             return self.toolpath(tool).text()
         except ToolpathError as error:
-            text = error.text.replace('"', "'")
-            return f'Cycle_Error MSG="{self.name}: {text}"'
+            return self.error_line(error)
 
-    def toolpath(self, tool):
-        # the Toolpath of the job, raises ToolpathError if it can't be calculated
+    def error_line(self, error):
+        # the line that stops the program where the moves of the cycle can't be calculated
+        text = error.text.replace('"', "'")
+        return f'Cycle_Error MSG="{self.name}: {text}"'
+
+    def toolpath(self, tool, spindle_rpm = None):
+        # the Toolpath of the job, raises ToolpathError if it can't be calculated. spindle_rpm: the spindle already
+        # runs at this speed (Program.gcode_text, the previous cycle had the same tool)
         problems = self.all_errors(tool)
         if problems:
             raise ToolpathError(" ".join(error.text for error in problems))
-        path = Toolpath()
+        path = Toolpath(spindle_rpm)
         for line in self.create_gcode().splitlines():
             path.comment(line.lstrip("; "))
         try:

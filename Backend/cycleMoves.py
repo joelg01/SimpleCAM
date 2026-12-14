@@ -59,8 +59,8 @@ def finish_offsets(p):
 
 
 def finish(path):
-    # turns off the spindle at the end of a cycle
-    path.spindle(0)
+    # turns off the spindle at the end of a cycle, unless the next start keeps it running (Toolpath.stop_spindle)
+    path.stop_spindle()
 
 
 def drill_hole(path, p, t):

@@ -1,7 +1,7 @@
 import json
 import os
 
-from Backend.cycle import Cycle, CycleError
+from Backend.cycle import Cycle, CycleError, ToolpathError
 from Backend.cyclehelper import TOOL_RADIUS
 from Backend.Cycles.cycleStock import CycleStock
 from Backend.Cycles.cycleResetRotation import CycleResetRotation
@@ -161,14 +161,42 @@ class Program:
             lines[0] += f": cycles {self.label(rows[0]).split(':')[0]} to {self.label(rows[-1]).split(':')[0]}"
             lines += self.setup_lines(rows[0], library)
         offset = sum(len(line.encode("utf-8")) + 1 for line in lines)
-        for row in rows:
-            cycle = self.program_array[row]
-            text = cycle.program_gcode(self.library_tool(row, library))
+        for row, entry in zip(rows, self.job_entries(rows, library)):
+            text = entry if isinstance(entry, str) else entry.text()
             starts[row] = offset
             lines.append(text)
             offset += len(text.encode("utf-8")) + 1
         lines += ["; End of Program", "Resting_Position"]
         return "\n".join(lines), starts
+
+    def job_entries(self, rows, library):
+        """
+        Per row the Toolpath of a cycle with moves, else its text. Where two cycles with moves follow each other with
+        the same tool and spindle speed, the spindle keeps running between them: the first leaves out the stop, the
+        second the spin-up. Anything else in between (a tool change, a rotation, G-code) stops it as before.
+        """
+        entries = []
+        running = None # (tool number, RPM) the last Toolpath ends with, None if the spindle stops
+        for row in rows:
+            cycle = self.program_array[row]
+            tool = self.library_tool(row, library)
+            if not cycle.makes_toolpath() or tool is None:
+                entries.append(cycle.program_gcode(tool))
+                running = None
+                continue
+            rpm = tool.speed_and_feed()[0]
+            keeps = running == (tool.number, rpm)
+            try:
+                path = cycle.toolpath(tool, rpm if keeps else None)
+            except ToolpathError as error:
+                entries.append(cycle.error_line(error))
+                running = None
+                continue
+            if keeps:
+                entries[-1].keep_spindle = True # only now that this cycle's moves exist
+            entries.append(path)
+            running = (tool.number, rpm)
+        return entries
 
     def setup_lines(self, row, library):
         # the lines that put the machine into the state the program has before cycle row: its tool (with the tool data)

@@ -22,7 +22,7 @@ G1 Z0.25 F1909
 ...
 ```
 
-Each move is split into pieces that take at most 0.2 s at 100 % feed, so the feed override of the potentiometer acts quickly. A cycle needs a tool change before it, with cutting data for the program's material, because the moves depend on that tool; a cycle the app can't calculate is written as `Cycle_Error`, which stops the program there (the Machine page refuses such a job). The machine only needs a few small macros: tool data and tool change, spindle, rotary axes, work zero, and `Check_Tool`, `Retract_Z` and `Cycle_Error` of `Macros/CNC_Mill/Job.cfg`.
+Each move is split into pieces that take at most 0.2 s at 100 % feed, so the feed override of the potentiometer acts quickly. Between cycles with the same tool the spindle keeps running, it only stops at a tool change, a rotation, custom G-code and the end of the program. A cycle needs a tool change before it, with cutting data for the program's material, because the moves depend on that tool; a cycle the app can't calculate is written as `Cycle_Error`, which stops the program there (the Machine page refuses such a job). The machine only needs a few small macros: tool data and tool change, spindle, rotary axes, work zero, and `Check_Tool`, `Retract_Z` and `Cycle_Error` of `Macros/CNC_Mill/Job.cfg`.
 
 ## Setup
 

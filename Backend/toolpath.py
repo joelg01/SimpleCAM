@@ -28,8 +28,13 @@ class Toolpath:
     """
     Collects the G-code of one cycle. The position is None until the first retract: the machine starts where the
     previous cycle or the operator left it.
+    The spindle keeps running between two starts with the same RPM: stop_spindle() only marks the stop, the next
+    command writes it, a start() with the same RPM drops it together with the spin-up (pattern copies, the circle
+    pocket inside a polygon pocket). spindle_rpm: the spindle already runs at this RPM when the path begins (the
+    previous cycle of the job kept it running), keep_spindle: the next cycle of the job runs at the same RPM, text()
+    leaves out the stop at the end.
     """
-    def __init__(self):
+    def __init__(self, spindle_rpm = None, keep_spindle = False):
         self.lines = []
         self.moves = []
         self.events = [] # everything in order as the cycle gave it: ("move", Move), ("spindle", rpm), ("dwell", ms),
@@ -37,6 +42,9 @@ class Toolpath:
         self.position = [None, None, None]
         self.feed = None # the modal feed of the machine (mm/min)
         self.written_feed = None # the last F in the text
+        self.rpm = spindle_rpm # what the spindle runs at, None if unknown
+        self.stop_pending = False # stop_spindle() was called, nothing has been written since
+        self.keep_spindle = keep_spindle
 
     ############################### the commands
 
@@ -44,28 +52,44 @@ class Toolpath:
         self.lines.append(f"; {text}")
 
     def raw(self, line):
+        self.flush_stop()
         self.lines.append(line)
 
     def start(self, tool, rpm, z_save):
         # stops the program if the active tool on the machine isn't the one the moves are calculated for, turns on the
-        # spindle and goes up to the approach height (or stays higher)
+        # spindle (unless it runs at rpm) and goes up to the approach height (or stays higher)
+        running = self.rpm == rpm and rpm is not None
+        self.stop_pending = self.stop_pending and not running
         self.lines.append(f"Check_Tool RADIUS={number(tool.values['diameter'] / 2)}")
         self.events.append(("check", tool.values["diameter"] / 2))
         self.lines.append("G90")
-        self.spindle(rpm)
-        self.dwell(DWELL_SPINDLE)
+        if not running:
+            self.spindle(rpm)
+            self.dwell(DWELL_SPINDLE)
         self.retract(z_save, TRAVEL_FEED)
 
     def spindle(self, rpm):
+        self.stop_pending = False # a new speed replaces a stop that wasn't written yet
         self.lines.append(f"Set_Spindle_RPM RPM={rpm}")
         self.events.append(("spindle", rpm))
+        self.rpm = rpm
+
+    def stop_spindle(self):
+        # the end of a cycle: written with the next command, or by text() unless the next cycle keeps the spindle
+        self.stop_pending = True
+
+    def flush_stop(self):
+        if self.stop_pending:
+            self.spindle(0)
 
     def dwell(self, milliseconds):
+        self.flush_stop()
         self.lines.append(f"G4 P{milliseconds:g}")
         self.events.append(("dwell", milliseconds))
 
     def retract(self, z, feed):
         # up to z, or stays where it is if it is higher: the only move that depends on where the machine is
+        self.flush_stop()
         self.lines.append(f"Retract_Z Z={number(z)} F={number(feed)}")
         self.events.append(("retract", z, feed))
         self.feed = self.written_feed = feed
@@ -134,6 +158,7 @@ class Toolpath:
         self.write(command + " " + " ".join(words), feed)
 
     def write(self, text, feed):
+        self.flush_stop()
         if feed != self.written_feed:
             text += f" F{number(feed)}"
             self.written_feed = feed
@@ -145,7 +170,8 @@ class Toolpath:
         self.events.append(("move", self.moves[-1]))
 
     def text(self):
-        return "\n".join(self.lines)
+        stop = ["Set_Spindle_RPM RPM=0"] if self.stop_pending and not self.keep_spindle else []
+        return "\n".join(self.lines + stop)
 
 
 def arc_sweep(start, end, center, ccw):
