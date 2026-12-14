@@ -9,6 +9,7 @@ from Backend.Cycles.cycleRotateAxes import CycleRotateAxes
 from Backend.program import Program
 from Frontend.CustomElements.userWidgets import ParameterItemWidget, ParameterCheckboxWidget
 from Frontend.CustomElements.valueDialog import ValueDialog
+from Backend.i18n import tr
 
 
 class MainPageHandler:
@@ -83,9 +84,9 @@ class MainPageHandler:
             self.active_program.program_array.pop(row)
 
     def show_shift_menu(self):
-        widget_x = ParameterItemWidget("Shift in X", 0)
-        widget_y = ParameterItemWidget("Shift in Y", 0)
-        widget_z = ParameterItemWidget("Shift in Z", 0)
+        widget_x = ParameterItemWidget(tr("Shift in X"), 0)
+        widget_y = ParameterItemWidget(tr("Shift in Y"), 0)
+        widget_z = ParameterItemWidget(tr("Shift in Z"), 0)
         dialog = ValueDialog([widget_x, widget_y, widget_z]) # keep a reference, the inputs are deleted with the dialog
         if dialog.exec_at_cursor():
             return [widget_x.input.value(), widget_y.input.value(), widget_z.input.value()]
@@ -99,8 +100,8 @@ class MainPageHandler:
                 cycle.shift(val[0], val[1], val[2])
 
     def show_rotate_menu(self):
-        widget_aa = ParameterItemWidget("Rotation Angle", 0)
-        widget_origin = ParameterCheckboxWidget("Rotate around Start")
+        widget_aa = ParameterItemWidget(tr("Rotation Angle"), 0)
+        widget_origin = ParameterCheckboxWidget(tr("Rotate around Start"))
         dialog = ValueDialog([widget_aa, widget_origin]) # keep a reference, the inputs are deleted with the dialog
         if dialog.exec_at_cursor():
             return [widget_aa.input.value(), widget_origin.input.isChecked()]
@@ -119,7 +120,7 @@ class MainPageHandler:
             self.history.reset()
             return True
         except Exception as e:
-            QMessageBox.critical(None, "Error", f"Failed to open file:\n{e}")
+            QMessageBox.critical(None, tr("Error"), tr("Failed to open file:\n{error}").format(error=e))
             return False
 
     def new_program(self, file_name):

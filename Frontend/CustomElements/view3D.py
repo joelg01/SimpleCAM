@@ -3,12 +3,13 @@ import math
 import numpy as np
 from OpenGL import GL
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QSurfaceFormat, QVector3D
+from PySide6.QtGui import QColor, QSurfaceFormat, QVector3D
 import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 
 from Backend.solid import carve
 from Frontend.CustomElements.gridScene import GridScene
+from Backend.i18n import tr
 from Frontend.colors import Colors
 
 
@@ -23,9 +24,9 @@ GRID_STEP = 10 # up close, 10 times coarser from every GRID_COARSER_DISTANCE tim
 GRID_COARSER_DISTANCE = 500
 GRID_SIZE_STEP = 500 # the half size of the grid is a multiple of this, so it isn't rebuilt on every zoom step
 GRID_SIZE_MAX = GridScene.SIZE // 2
-GRID_COLOR = (200 / 255, 200 / 255, 200 / 255, 1)
+GRID_COLOR = QColor(Colors.grid).getRgbF() # like the 2D grid
 GRID_WIDTH = 0.75
-AXIS_COLOR = (0, 0, 0, 1)
+AXIS_COLOR = QColor(Colors.axis).getRgbF()
 TOOL_COLOR = (0.08, 0.59, 0.24, 0.75) # the tool of the machine at its live position (machine page)
 TOOL_LENGTH = 30 # mm of the tool drawn above its tip
 ZOOM_PER_DEGREE = 0.999 # of the wheel (120 a notch), like pyqtgraph
@@ -116,9 +117,9 @@ class View3D(gl.GLViewWidget):
         surface_format = QSurfaceFormat()
         surface_format.setSamples(4) # smooth edges
         self.setFormat(surface_format)
-        self.setBackgroundColor(Colors.background_panel)
+        self.setBackgroundColor(Colors.canvas)
         self.opts["fov"] = 35
-        self.setToolTip("Left mouse: rotate    Ctrl + left or middle mouse: move    Wheel: zoom")
+        self.setToolTip(tr("Left mouse: rotate    Ctrl + left or middle mouse: move    Wheel: zoom"))
         self.mesh = None
         self.triangles = None # corners of the shown mesh, for the point under the cursor when zooming
         self.highlighted = -1 # the cycle shown in COLOR_HOVER, -1 for none

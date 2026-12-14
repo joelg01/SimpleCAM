@@ -5,6 +5,7 @@ import numpy as np
 from manifold3d import CrossSection, FillRule
 
 from Backend.cutShapes import arc
+from Backend.i18n import tr
 
 
 # A path of lines and arcs written as G-code (G1, G2, G3 with X Y and I J), and its offset to one side.
@@ -120,8 +121,8 @@ class Segment:
         # left of a counter-clockwise arc is towards its center
         radius = self.radius() + (-distance if self.ccw else distance)
         if radius < EPS:
-            raise PathError(f"The arc of path line {self.line} has a radius smaller than the offset "
-                            f"({abs(distance):g}), the tool doesn't fit into it.", self.line)
+            raise PathError(tr("The arc of path line {line} has a radius smaller than the offset ({offset}), the tool "
+                               "doesn't fit into it.").format(line=self.line, offset=f"{abs(distance):g}"), self.line)
         scale = radius / self.radius()
         return Segment(self.center + (self.start - self.center) * scale, self.center + (self.end - self.center) * scale,
                        self.center, self.ccw, self.line)
@@ -287,23 +288,27 @@ class Path:
             if command in ("G00", "G01", "G02", "G03"):
                 command = "G" + command[2]
             if command not in ("G0", "G1", "G2", "G3"):
-                raise PathError(f"Path line {number_}: \"{words[0]}\" is not G1, G2 or G3.", number_)
+                raise PathError(tr("Path line {line}: \"{word}\" is not G1, G2 or G3.").format(line=number_, word=words[0]),
+                                number_)
             values = {}
             for word in words[1:]:
                 try:
                     values[word[0]] = float(word[1:])
                 except ValueError:
-                    raise PathError(f"Path line {number_}: \"{word}\" is not a letter with a number.", number_)
+                    raise PathError(tr("Path line {line}: \"{word}\" is not a letter with a number.").format(
+                        line=number_, word=word), number_)
                 if word[0] not in "XYIJ":
-                    raise PathError(f"Path line {number_}: only X, Y, I and J are allowed, not \"{word}\".", number_)
+                    raise PathError(tr("Path line {line}: only X, Y, I and J are allowed, not \"{word}\".").format(
+                        line=number_, word=word), number_)
             if position is None:
                 if command not in ("G0", "G1") or "X" not in values or "Y" not in values:
-                    raise PathError(f"Path line {number_}: the first line is the start point, e.g. G1 X0 Y0.", number_)
+                    raise PathError(tr("Path line {line}: the first line is the start point, e.g. G1 X0 Y0.").format(
+                        line=number_), number_)
                 position = np.array([values["X"], values["Y"]])
                 continue
             if command == "G0":
-                raise PathError(f"Path line {number_}: G0 would interrupt the path, only the first line can be a G0.",
-                                number_)
+                raise PathError(tr("Path line {line}: G0 would interrupt the path, only the first line can be a "
+                                   "G0.").format(line=number_), number_)
             end = np.array([values.get("X", position[0]), values.get("Y", position[1])])
             if command == "G1":
                 if np.linalg.norm(end - position) < EPS:
@@ -311,21 +316,22 @@ class Path:
                 segments.append(Segment(position, end, line=number_))
             else:
                 if "I" not in values and "J" not in values:
-                    raise PathError(f"Path line {number_}: an arc needs its center as I and J (relative to its start).",
-                                    number_)
+                    raise PathError(tr("Path line {line}: an arc needs its center as I and J (relative to its "
+                                       "start).").format(line=number_), number_)
                 center = position + np.array([values.get("I", 0.0), values.get("J", 0.0)])
                 radius = np.linalg.norm(position - center)
                 if radius < EPS:
-                    raise PathError(f"Path line {number_}: the arc has radius 0.", number_)
+                    raise PathError(tr("Path line {line}: the arc has radius 0.").format(line=number_), number_)
                 if abs(np.linalg.norm(end - center) - radius) > ARC_TOLERANCE:
-                    raise PathError(f"Path line {number_}: the end point isn't on the circle, its distance to the center "
-                                    f"is {np.linalg.norm(end - center):g} instead of {radius:g}.", number_)
+                    raise PathError(tr("Path line {line}: the end point isn't on the circle, its distance to the "
+                                       "center is {distance} instead of {radius}.").format(
+                        line=number_, distance=f"{np.linalg.norm(end - center):g}", radius=f"{radius:g}"), number_)
                 # place the end exactly on the circle
                 end = center + (end - center) * radius / max(np.linalg.norm(end - center), EPS)
                 segments.append(Segment(position, end, center, command == "G3", number_))
             position = end
         if not segments:
-            raise PathError("The path needs a start point and at least one G1, G2 or G3 move.")
+            raise PathError(tr("The path needs a start point and at least one G1, G2 or G3 move."))
         first, last = segments[0], segments[-1]
         if last.is_arc() and len(segments) > 1 and np.linalg.norm(last.end - first.start) < CLOSE_TOLERANCE:
             last.end = first.start.copy()
@@ -341,10 +347,11 @@ class Path:
         """
         paths = self.offsets(distance)
         if not paths:
-            raise PathError(f"The offset ({abs(distance):g}) is too large for the path, there is no room for the tool "
-                            f"beside it.")
+            raise PathError(tr("The offset ({offset}) is too large for the path, there is no room for the tool beside "
+                               "it.").format(offset=f"{abs(distance):g}"))
         if len(paths) > 1:
-            raise PathError(f"{abs(distance):g} beside the path it splits into {len(paths)} separate parts.")
+            raise PathError(tr("{distance} beside the path it splits into {count} separate parts.").format(
+                distance=f"{abs(distance):g}", count=len(paths)))
         return paths[0]
 
     def offsets(self, distance):
@@ -392,8 +399,8 @@ class Path:
             turn = cross(ta, tb)
             if abs(turn) < TANGENT_TURN:
                 if np.dot(ta, tb) < 0:
-                    raise PathError(f"The path turns back on itself at the end of path line {self.segments[index].line}, "
-                                    f"it can't be offset there.", self.segments[index].line)
+                    raise PathError(tr("The path turns back on itself at the end of path line {line}, it can't be "
+                                       "offset there.").format(line=self.segments[index].line), self.segments[index].line)
                 if a is not b: # tangent: the offset points are (nearly) the same
                     a.end = (a.end + b.start) / 2
                     b.start = a.end.copy()
@@ -404,8 +411,8 @@ class Path:
             else:
                 point = closest_intersection(a, b, corner)
                 if point is None:
-                    raise PathError(f"The offset ({abs(distance):g}) doesn't fit at the end of path line "
-                                    f"{self.segments[index].line}.", self.segments[index].line)
+                    raise PathError(tr("The offset ({offset}) doesn't fit at the end of path line {line}.").format(
+                        offset=f"{abs(distance):g}", line=self.segments[index].line), self.segments[index].line)
                 a.end = point
                 b.start = point.copy()
         slack = EPS + TANGENT_TURN * abs(distance) # how far a tangent corner can move the ends
@@ -413,8 +420,8 @@ class Path:
             begin = original.position(segment.start)
             finish = original.position(segment.end, at_end=True)
             if not (-slack <= begin < finish - EPS and finish <= original.length() + slack):
-                raise PathError(f"The offset ({abs(distance):g}) is too large for path line {segment.line}, "
-                                f"that part of the path would vanish.", segment.line)
+                raise PathError(tr("The offset ({offset}) is too large for path line {line}, that part of the path "
+                                   "would vanish.").format(offset=f"{abs(distance):g}", line=segment.line), segment.line)
         result = []
         for segment, join in zip(moved, joins):
             result.append(segment)
@@ -475,8 +482,8 @@ class Path:
             start_b = original.end + left_normal(tb) * distance
             if abs(turn) < TANGENT_TURN:
                 if np.dot(ta, tb) < 0:
-                    raise PathError(f"The path turns back on itself at the end of path line {original.line}, "
-                                    f"it can't be offset there.", original.line)
+                    raise PathError(tr("The path turns back on itself at the end of path line {line}, it can't be "
+                                       "offset there.").format(line=original.line), original.line)
                 a, b = moved[index], moved[following]
                 if a is not None and b is not None and a is not b: # the offset points are (nearly) the same
                     a.end = (a.end + b.start) / 2
@@ -522,8 +529,9 @@ class Path:
             near = min(self.segments, key=lambda segment: np.linalg.norm(segment.nearest(middles[index])[0]
                                                                          - middles[index]))
             where = pieces[index][0].line
-            return PathError(f"The offset ({abs(distance):g}) doesn't fit beside path line {where}: the tool would cut "
-                             f"into path line {near.line}.", where)
+            return PathError(tr("The offset ({offset}) doesn't fit beside path line {line}: the tool would cut into "
+                                "path line {other}.").format(offset=f"{abs(distance):g}", line=where, other=near.line),
+                             where)
 
         if not valid[0]:
             raise blocked(0)
@@ -702,7 +710,7 @@ def chain_loops(pieces, valid):
             chain.append(current)
             following = next_piece(pieces, starts, valid, used, current, first)
             if following is None:
-                raise PathError("The offset of the path couldn't be calculated: a part of it doesn't close.")
+                raise PathError(tr("The offset of the path couldn't be calculated: a part of it doesn't close."))
             if following == first:
                 break
             current = following

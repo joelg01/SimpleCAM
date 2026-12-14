@@ -2,14 +2,14 @@ from PySide6.QtCore import Qt, QPoint, QSize, Signal
 from PySide6.QtGui import QColor, QBrush, QFont, QFontMetrics
 from PySide6.QtWidgets import QMenu, QListWidget, QAbstractItemView, QStyle
 
-from Frontend.colors import Colors
+from Backend.i18n import tr
+from Frontend.colors import Colors, selected_item_style
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
 
 class CyclesListWidget(QListWidget):
     # hotkeys of the actions on a cycle, MainPage binds them to the selected cycle, the right-click menu shows them
     SHORTCUTS = {"up": "Ctrl+Up", "down": "Ctrl+Down", "duplicate": "Ctrl+D", "shift": "Ctrl+T", "rotate": "Ctrl+R",
                  "delete": "Del", "copy": "Ctrl+C", "cut": "Ctrl+X", "paste": "Ctrl+V", "toggle": "Ctrl+E"}
-    OFF_COLOR = "#5f7f8c" # text of a turned off cycle
 
     # an action of the right-click menu (a key of SHORTCUTS), with the row clicked (-1: below the last one). MainPage
     # selects the row if it isn't selected and does it like the hotkey, on all selected cycles
@@ -29,7 +29,7 @@ class CyclesListWidget(QListWidget):
             QListWidget {{ outline: 0; }}
             QListWidget::item {{ padding: 4px; }}
             QListWidget::item:hover {{ background-color: {Colors.background_light}; }}
-            QListWidget::item:selected {{ background-color: {Colors.background_label}; color: white; }}
+            QListWidget::item:selected {{ {selected_item_style()} }}
         """)
         self.currentItemChanged.connect(self.mark_current_item)
         self.itemChanged.connect(self.item_changed)
@@ -129,7 +129,7 @@ class CyclesListWidget(QListWidget):
         font = item.font()
         font.setItalic(not enabled)
         item.setFont(font)
-        item.setForeground(QBrush() if enabled else QColor(self.OFF_COLOR))
+        item.setForeground(QBrush() if enabled else QColor(Colors.text_off))
         self.blockSignals(blocked)
 
     def show_context_menu(self, pos: QPoint):
@@ -140,7 +140,7 @@ class CyclesListWidget(QListWidget):
         menu = QMenu()
         if item is None or cycles[row].pinned:
             # the stock or below the cycles: only paste, below the stock or at the end
-            actions = {menu.addAction(f"Paste\t{keys['paste']}"): "paste"}
+            actions = {menu.addAction(f"{tr('Paste')}\t{keys['paste']}"): "paste"}
             action = menu.exec_(self.mapToGlobal(pos))
             if action in actions:
                 self.action_requested.emit("paste", row if item is not None else -1)
@@ -151,16 +151,16 @@ class CyclesListWidget(QListWidget):
             rows = [row]
         chosen = [cycles[r] for r in rows]
         if len(rows) > 1:
-            menu.addSection(f"{len(rows)} cycles")
-        entries = [("copy", "Copy"), ("cut", "Cut"), ("paste", "Paste below"), None,
-                   ("toggle", "Turn off" if any(cycle.enabled for cycle in chosen) else "Turn on"),
-                   ("up", "Move up"), ("down", "Move down"), ("duplicate", "Duplicate")]
+            menu.addSection(tr("{count} cycles").format(count=len(rows)))
+        entries = [("copy", tr("Copy")), ("cut", tr("Cut")), ("paste", tr("Paste below")), None,
+                   ("toggle", tr("Turn off") if any(cycle.enabled for cycle in chosen) else tr("Turn on")),
+                   ("up", tr("Move up")), ("down", tr("Move down")), ("duplicate", tr("Duplicate"))]
         # e.g. tool change or custom G-code have no position, hide the entries
         if any(cycle.movable() for cycle in chosen):
-            entries.append(("shift", "Shift Position"))
+            entries.append(("shift", tr("Shift Position")))
         if any(cycle.movable() and cycle.rotatable() for cycle in chosen):
-            entries.append(("rotate", "Rotate"))
-        entries.append(("delete", "Delete"))
+            entries.append(("rotate", tr("Rotate")))
+        entries.append(("delete", tr("Delete")))
         actions = {}
         for entry in entries:
             if entry is None:
@@ -223,6 +223,6 @@ class CyclesListWidget(QListWidget):
             if program.program_array[i].enabled:
                 self.item(i).setToolTip("\n".join(error.text for error in errors))
             else:
-                self.item(i).setToolTip("Turned off: saved as a comment, the machine skips it. Tick it to turn it on.")
+                self.item(i).setToolTip(tr("Turned off: the machine skips it. Tick it to turn it on."))
             self.paint_row(i)
 

@@ -7,26 +7,27 @@ from Backend.cutShapes import RoundedRect
 from Backend import cycleIcon, sketch
 from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError
+from Backend.i18n import tr
 
 
 class CycleMillFace(Cycle):
-    name = "Face Surface"
+    name = tr("Face Surface")
     moves = staticmethod(cycleMoves.mill_face)
     code = "Mill_Face"
     color = (64, 200, 220) # cyan
     _default_params = {
-        "X_START": ["X Start Position", 0],
-        "Y_START": ["Y Start Position", 0],
-        "X_END": ["X End Position", 50],
-        "Y_END": ["Y End Position", 0],
-        "WIDTH": ["Width", 30],
-        "Z": ["Z Position", -1],
-        "STOCK_Z": ["Stock in Z", 1],
-        "FINISH": ["Finish Last Layer", 0],
+        "X_START": [tr("X Start Position"), 0],
+        "Y_START": [tr("Y Start Position"), 0],
+        "X_END": [tr("X End Position"), 50],
+        "Y_END": [tr("Y End Position"), 0],
+        "WIDTH": [tr("Width"), 30],
+        "Z": [tr("Z Position"), -1],
+        "STOCK_Z": [tr("Stock in Z"), 1],
+        "FINISH": [tr("Finish Last Layer"), 0],
     }
     bool_params = ["FINISH"]
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
-    description = ('Faces a rectangular surface flat. The line Start → End is one edge, the surface **extends Width to its left** '
+    description = (tr('Faces a rectangular surface flat. The line Start → End is one edge, the surface **extends Width to its left** '
                    '(seen in the direction Start → End). Each layer enters from outside at the corner left of Start and '
                    '**spirals clockwise from the edges to the middle**, so the material is always on the right of the tool '
                    '(climb milling) and it does not lift within a layer. '
@@ -34,15 +35,15 @@ class CycleMillFace(Cycle):
                    '(e.g. the top of the stock). Like the other cycles it takes **as few layers as the Step Z of the tool '
                    'allows**, and the rings are as far apart as the cutting cross-section allows at that depth, '
                    '**at most 70 % of the tool diameter**. The outer ring takes no more, even on a surface as big as the '
-                   'stock, so its tool center can run outside the edges.')
+                   'stock, so its tool center can run outside the edges.'))
     _hints = {
-        'X_START': 'First corner of the surface, on the edge Start → End.',
-        'Y_START': 'First corner of the surface, on the edge Start → End.',
-        'X_END': 'Second corner of the surface, on the edge Start → End.',
-        'Y_END': 'Second corner of the surface, on the edge Start → End.',
-        'WIDTH': 'Width: size of the surface perpendicular to Start → End, it lies **to the left of the direction Start → End**.',
-        'FINISH': 'Finish Last Layer: **On mills the last layer (the finished surface) with the finishing feed** of the tool, '
-                  'slower but cleaner. Off mills every layer with the normal feed.',
+        'X_START': tr('First corner of the surface, on the edge Start → End.'),
+        'Y_START': tr('First corner of the surface, on the edge Start → End.'),
+        'X_END': tr('Second corner of the surface, on the edge Start → End.'),
+        'Y_END': tr('Second corner of the surface, on the edge Start → End.'),
+        'WIDTH': tr('Width: size of the surface perpendicular to Start → End, it lies **to the left of the direction Start → End**.'),
+        'FINISH': tr('Finish Last Layer: **On mills the last layer (the finished surface) with the finishing feed** of the tool, '
+                  'slower but cleaner. Off mills every layer with the normal feed.'),
     }
 
     @staticmethod
@@ -92,7 +93,8 @@ class CycleMillFace(Cycle):
         width = self.value("WIDTH")
         if length < 0.1 or width < 0.1:
             key = "WIDTH" if length >= 0.1 else None
-            errors.append(CycleError(f"Start → End ({length:g}) and Width ({width:g}) must be at least 0.1.", key))
+            errors.append(CycleError(tr("Start → End ({length}) and Width ({width}) must be at least 0.1.").format(
+                length=f"{length:g}", width=f"{width:g}"), key))
         return errors
 
     def shape(self):

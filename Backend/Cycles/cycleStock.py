@@ -3,6 +3,7 @@ from PySide6.QtGui import QBrush, QColor, QPen, Qt
 from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
 from Backend.stock import Stock
+from Backend.i18n import tr
 
 
 class CycleStock(Cycle):
@@ -10,37 +11,37 @@ class CycleStock(Cycle):
     The raw material of the program, always the first entry of the program. It isn't a macro: it is saved in the
     program file and shown in the views, nothing of it is written into the job for the machine.
     """
-    name = "Stock"
+    name = tr("Stock")
     code = "Stock"
     color = (150, 160, 175) # gray, like the 3D view
     pinned = True
     bool_params = ["AUTO"]
     material_params = ["MATERIAL"]
     _default_params = {
-        "MATERIAL": ["Material", ""],
-        "AUTO": ["Size from Cycles", 1],
-        "X_MIN": ["X Start", 0.0],
-        "Y_MIN": ["Y Start", 0.0],
-        "X_SIZE": ["X Size", 100.0],
-        "Y_SIZE": ["Y Size", 100.0],
-        "Z_TOP": ["Z Top", 0.0],
-        "Z_BOTTOM": ["Z Bottom", -20.0],
+        "MATERIAL": [tr("Material"), ""],
+        "AUTO": [tr("Size from Cycles"), 1],
+        "X_MIN": [tr("X Start"), 0.0],
+        "Y_MIN": [tr("Y Start"), 0.0],
+        "X_SIZE": [tr("X Size"), 100.0],
+        "Y_SIZE": [tr("Y Size"), 100.0],
+        "Z_TOP": [tr("Z Top"), 0.0],
+        "Z_BOTTOM": [tr("Z Bottom"), -20.0],
     }
-    description = ('The raw material shown in the 3D view, always the first entry of the program. **It doesn\'t move the '
-                   'machine.** Add the machining with "Add Cycle". A defined stock is kept in the file by "Save Program".')
+    description = (tr('The raw material shown in the 3D view, always the first entry of the program. **It doesn\'t move the '
+                   'machine.** Add the machining with "Add Cycle". A defined stock is kept in the file by "Save Program".'))
     _hints = {
-        "MATERIAL": "Material: what the program cuts, one of the materials of the tool database (Prepare). **Every tool "
+        "MATERIAL": tr("Material: what the program cuts, one of the materials of the tool database (Prepare). **Every tool "
                     "change writes the cutting data of its tool in this material** into the program, so the program "
-                    "doesn't depend on the tool data stored on the machine. Saved as a comment line.",
-        "AUTO": "Size from Cycles: the block around all cycles with a margin of 5 mm, cycles after a Rotate Axes don't count. "
-                "**Typing a value below switches it off** and defines the stock.",
-        "X_MIN": "X Start: X position of the corner of the stock, in workpiece coordinates.",
-        "Y_MIN": "Y Start: Y position of the corner of the stock, in workpiece coordinates.",
-        "X_SIZE": "X Size: length of the stock in X, from X Start in the positive direction.",
-        "Y_SIZE": "Y Size: length of the stock in Y, from Y Start in the positive direction.",
-        "Z_TOP": "Z Top: height of the top of the stock. With the zero on top of the stock it is 0.",
-        "Z_BOTTOM": "Z Bottom: height of the bottom of the stock, negative with the zero on top. "
-                    "A cut that reaches it leaves a hole through the stock in the 3D view.",
+                    "doesn't depend on the tool data stored on the machine."),
+        "AUTO": tr("Size from Cycles: the block around all cycles with a margin of 5 mm, cycles after a Rotate Axes don't count. "
+                "**Typing a value below switches it off** and defines the stock."),
+        "X_MIN": tr("X Start: X position of the corner of the stock, in workpiece coordinates."),
+        "Y_MIN": tr("Y Start: Y position of the corner of the stock, in workpiece coordinates."),
+        "X_SIZE": tr("X Size: length of the stock in X, from X Start in the positive direction."),
+        "Y_SIZE": tr("Y Size: length of the stock in Y, from Y Start in the positive direction."),
+        "Z_TOP": tr("Z Top: height of the top of the stock. With the zero on top of the stock it is 0."),
+        "Z_BOTTOM": tr("Z Bottom: height of the bottom of the stock, negative with the zero on top. "
+                    "A cut that reaches it leaves a hole through the stock in the 3D view."),
     }
 
     block = None # the Stock the views show, set by Program.sync_stock. None: there is no stock to show
@@ -113,8 +114,9 @@ class CycleStock(Cycle):
         errors = []
         for key in ("X_SIZE", "Y_SIZE"):
             if self.value(key) <= 0:
-                errors.append(CycleError(f"{self.params[key][0]} ({self.value(key):g}) must be larger than 0.", key))
+                errors.append(CycleError(tr("{parameter} ({value}) must be larger than 0.").format(
+                    parameter=self.params[key][0], value=f"{self.value(key):g}"), key))
         if self.value("Z_TOP") <= self.value("Z_BOTTOM"):
-            errors.append(CycleError(f"Z Top ({self.value('Z_TOP'):g}) must be above Z Bottom "
-                                     f"({self.value('Z_BOTTOM'):g}).", "Z_BOTTOM"))
+            errors.append(CycleError(tr("Z Top ({top}) must be above Z Bottom ({bottom}).").format(
+                top=f"{self.value('Z_TOP'):g}", bottom=f"{self.value('Z_BOTTOM'):g}"), "Z_BOTTOM"))
         return errors

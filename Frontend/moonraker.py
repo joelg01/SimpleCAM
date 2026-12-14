@@ -3,6 +3,7 @@ import json
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtNetwork import QHttpMultiPart, QHttpPart, QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWebSockets import QWebSocket
+from Backend.i18n import tr
 
 DEFAULT_PORT = 7125 # Moonraker's own port, not the web server of Mainsail
 RECONNECT_MS = 3000
@@ -92,7 +93,7 @@ class MoonrakerClient(QObject):
         self.connected = False
         for callback in self.pending.values():
             if callback is not None:
-                callback(None, "The connection to the machine was lost.")
+                callback(None, tr("The connection to the machine was lost."))
         self.pending = {}
         self.set_klippy_state("disconnected")
         if was_connected:
@@ -128,7 +129,7 @@ class MoonrakerClient(QObject):
         # a JSON-RPC request, callback(result, error) with the error text or None
         if not self.connected:
             if callback is not None:
-                callback(None, "Not connected to the machine.")
+                callback(None, tr("Not connected to the machine."))
             return
         request = {"jsonrpc": "2.0", "method": method, "id": self.next_id}
         if params:
@@ -213,14 +214,16 @@ class MoonrakerClient(QObject):
         def finished():
             ok = reply.error() == QNetworkReply.NoError
             if ok:
-                self.message.emit(f"Uploaded {UPLOAD_FOLDER}/{file_name}" + (" and started it." if start else "."), False)
+                self.message.emit((tr("Uploaded {file} and started it.") if start else tr("Uploaded {file}.")).format(
+                    file=f"{UPLOAD_FOLDER}/{file_name}"), False)
             else:
                 body = bytes(reply.readAll()).decode("utf-8", errors="replace")
                 try:
                     body = json.loads(body)["error"]["message"]
                 except (ValueError, KeyError, TypeError):
                     pass
-                self.message.emit(f"Upload of {file_name} failed: {body or reply.errorString()}", True)
+                self.message.emit(tr("Upload of {file} failed: {error}").format(file=file_name,
+                                                                                error=body or reply.errorString()), True)
             reply.deleteLater()
             if callback is not None:
                 callback(ok)

@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QInputDialog, QListWidg
     QMessageBox, QVBoxLayout, QWidget
 
 from Backend.expression import evaluate
+from Backend.i18n import tr
 from Backend.tool import Tool
 from Backend.toolLibrary import Cutter
 from Frontend.CustomElements.cuttingDataTable import CuttingDataTable
@@ -16,25 +17,25 @@ from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.userLabels import UserBigLabel
 from Frontend.CustomElements.userWidgets import ParameterItemWidget, ParameterTextWidget, UserInteractWidget, \
     UserNoInteractWidget
-from Frontend.colors import Colors
+from Frontend.colors import Colors, selected_item_style
 
 LIST_STYLE = f"""
     QListWidget {{ outline: 0; }}
     QListWidget::item {{ padding: 4px; }}
     QListWidget::item:hover {{ background-color: {Colors.background_light}; }}
-    QListWidget::item:selected {{ background-color: {Colors.background_label}; color: white; }}
+    QListWidget::item:selected {{ {selected_item_style()} }}
 """
 
 # hints of the columns of the cutting data table that aren't values of a Tool
 TABLE_HINTS = {
-    "": "Click a value or its column for an explanation. **Double-click or type to change it**, it is saved right away. "
-        "A right-click deletes the cutting data of a row.",
-    "rpm": "RPM: calculated like the machine does: cutting speed × 1000 / (π × diameter), limited to 3500 - 25000.",
-    "feed": "Feed in mm/min: RPM × feed per tooth × tooth count.",
-    "feed_finish": "Finish Feed in mm/min: RPM × finishing feed per tooth × tooth count.",
-    "feed_plunge": "Plunge Feed in mm/min: RPM × plunge feed per tooth × tooth count.",
-    "comment": "Comment: anything worth remembering about this cutter in this material, e.g. coolant, "
-               "chip clearing or how the surface came out.",
+    "": tr("Click a value or its column for an explanation. **Double-click or type to change it**, it is saved right "
+           "away. A right-click deletes the cutting data of a row."),
+    "rpm": tr("RPM: calculated like the machine does: cutting speed × 1000 / (π × diameter), limited to 3500 - 25000."),
+    "feed": tr("Feed in mm/min: RPM × feed per tooth × tooth count."),
+    "feed_finish": tr("Finish Feed in mm/min: RPM × finishing feed per tooth × tooth count."),
+    "feed_plunge": tr("Plunge Feed in mm/min: RPM × plunge feed per tooth × tooth count."),
+    "comment": tr("Comment: anything worth remembering about this cutter in this material, e.g. coolant, "
+                  "chip clearing or how the surface came out."),
 }
 
 
@@ -82,7 +83,7 @@ class DatabasePage(QWidget):
         table_widget = UserNoInteractWidget()
         table_box = QVBoxLayout(table_widget)
         table_box.setContentsMargins(0, 0, 0, 0)
-        table_box.addWidget(UserBigLabel("Cutting Data"))
+        table_box.addWidget(UserBigLabel(tr("Cutting Data")))
         self.table = CuttingDataTable(library)
         table_box.addWidget(self.table)
 
@@ -91,8 +92,8 @@ class DatabasePage(QWidget):
 
         # actions in the bottom bar of the window
         self.new_button = PushButton(self.add_label)
-        self.modify_button = PushButton("Modify")
-        self.add_data_button = PushButton("Add Cutting Data")
+        self.modify_button = PushButton(tr("Modify"))
+        self.add_data_button = PushButton(tr("Add Cutting Data"))
         self.actions = ActionBar([self.new_button, self.modify_button, self.add_data_button])
 
         layout = QVBoxLayout(self)
@@ -149,7 +150,7 @@ class DatabasePage(QWidget):
         pass
 
     def delete_question(self, entry):
-        return f"Delete {self.entry_label(entry)}?"
+        return tr("Delete {name}?").format(name=self.entry_label(entry))
 
     ############################### Page
 
@@ -253,13 +254,15 @@ class DatabasePage(QWidget):
         if entry is not None and key in TABLE_HINTS and key not in ("", "comment"):
             cutter = self.library.cutter(entry.cutter)
             if cutter is not None:
-                hint += f"\nFor {cutter.label()} in {entry.material}: " + self.calculated_text(cutter, entry)
+                hint += "\n" + tr("For {cutter} in {material}: ").format(cutter=cutter.label(), material=entry.material) \
+                        + self.calculated_text(cutter, entry)
         self.hint_label.setText(bold_name(hint))
         self.hint_key = None
 
     def calculated_text(self, cutter, entry):
         rpm, feed, finish, plunge = self.library.calculated(cutter, entry)
-        return f"RPM {rpm}, feed {feed} mm/min, finishing feed {finish} mm/min, plunge feed {plunge} mm/min."
+        return tr("RPM {rpm}, feed {feed} mm/min, finishing feed {finish} mm/min, plunge feed {plunge} mm/min.").format(
+            rpm=rpm, feed=feed, finish=finish, plunge=plunge)
 
     ############################### Menus
 
@@ -279,15 +282,15 @@ class DatabasePage(QWidget):
         if self.active is None:
             return
         menu = QMenu()
-        duplicate = menu.addAction("Duplicate (with its cutting data)")
-        delete = menu.addAction("Delete")
+        duplicate = menu.addAction(tr("Duplicate (with its cutting data)"))
+        delete = menu.addAction(tr("Delete"))
         action = menu.exec(pos)
         if action == duplicate:
             entry = self.duplicate(self.active)
             self.library.save()
             self.load_all(entry)
         elif action == delete:
-            if QMessageBox.question(self, "Delete", self.delete_question(self.active)) != QMessageBox.Yes:
+            if QMessageBox.question(self, tr("Delete"), self.delete_question(self.active)) != QMessageBox.Yes:
                 return
             self.delete(self.active)
             self.library.save()
@@ -295,11 +298,11 @@ class DatabasePage(QWidget):
 
     def show_add_data_menu(self, pos):
         if self.active is None:
-            self.show_hint(f"Create one with \"{self.add_label}\" first.")
+            self.show_hint(tr("Create one with \"{button}\" first.").format(button=self.add_label))
             return
         options = self.add_options(self.active)
         if not options:
-            self.show_hint("There is nothing to add: every combination already has cutting data.")
+            self.show_hint(tr("There is nothing to add: every combination already has cutting data."))
             return
         menu = QMenu()
         actions = {menu.addAction(label): add for label, add in options}
@@ -320,11 +323,13 @@ class DatabasePage(QWidget):
         if entry is None:
             return
         cutter = self.library.cutter(entry.cutter)
-        name = f"{cutter.label() if cutter else 'the cutter'} in {entry.material}"
+        name = tr("{cutter} in {material}").format(cutter=cutter.label() if cutter else tr("the cutter"),
+                                                   material=entry.material)
         menu = QMenu()
-        delete = menu.addAction(f"Delete the cutting data of {name}")
+        delete = menu.addAction(tr("Delete the cutting data of {name}").format(name=name))
         if menu.exec(self.table.viewport().mapToGlobal(pos)) == delete:
-            if QMessageBox.question(self, "Delete", f"Delete the cutting data of {name}?") != QMessageBox.Yes:
+            if QMessageBox.question(self, tr("Delete"),
+                                    tr("Delete the cutting data of {name}?").format(name=name)) != QMessageBox.Yes:
                 return
             self.library.delete_cutting_data(entry)
             self.library.save()
@@ -333,13 +338,13 @@ class DatabasePage(QWidget):
 
 class CuttersPage(DatabasePage):
     """The cutter catalog: geometry of each cutter type and its cutting data in the materials."""
-    title = "Cutter"
-    entries_title = "Cutters"
+    title = tr("Cutter")
+    entries_title = tr("Cutters")
     by_material = True
-    add_label = "New Cutter"
+    add_label = tr("New Cutter")
     hints = {
-        "name": "Name: e.g. \"4 mm 3-flute carbide, aluminium\". The tools on the tools page choose a cutter by it.",
-        "comment": "Comment: anything about this cutter, e.g. coating, supplier, where it is stored.",
+        "name": tr("Name: e.g. \"4 mm 3-flute carbide, aluminium\". The tools on the tools page choose a cutter by it."),
+        "comment": tr("Comment: anything about this cutter, e.g. coating, supplier, where it is stored."),
         **{key: Tool.hints[key] for key in Cutter.fields},
         "corner_radius": Tool.hints["corner_radius"],
         "shank_diameter": Tool.hints["shank_diameter"],
@@ -352,10 +357,10 @@ class CuttersPage(DatabasePage):
         return cutter.label()
 
     def params(self, cutter):
-        return ([("name", "Name", cutter.name, "text")]
+        return ([("name", tr("Name"), cutter.name, "text")]
                 + [(key, label, cutter.value(key), "integer" if key == "tooth_count" else "number")
                    for key, label in Cutter.ROWS]
-                + [("comment", "Comment", cutter.comment, "comment")])
+                + [("comment", tr("Comment"), cutter.comment, "comment")])
 
     def hint(self, key):
         return self.hints[key]
@@ -375,22 +380,23 @@ class CuttersPage(DatabasePage):
 
     def summary(self, cutter):
         if cutter is None:
-            return ("No cutters yet. Create one with \"New Cutter\": its geometry, then its cutting data for each "
-                    "material with \"Add Cutting Data\". The tools on the tools page use a cutter.")
-        tools = ", ".join(f"T{tool.number}" for tool in self.library.tools_of_cutter(cutter.id)) or "no tool yet"
+            return tr("No cutters yet. Create one with \"New Cutter\": its geometry, then its cutting data for each "
+                      "material with \"Add Cutting Data\". The tools on the tools page use a cutter.")
+        tools = ", ".join(f"T{tool.number}" for tool in self.library.tools_of_cutter(cutter.id)) or tr("no tool yet")
         materials = len(self.library.data_of_cutter(cutter.id))
-        return (f"**{cutter.label()}**: used by {tools}, cutting data for {materials} of "
-                f"{len(self.library.materials)} materials. Click a value or its name for an explanation."
+        return (tr("**{cutter}**: used by {tools}, cutting data for {count} of {total} materials. Click a value or its "
+                   "name for an explanation.").format(cutter=cutter.label(), tools=tools, count=materials,
+                                                      total=len(self.library.materials))
                 + (f"\n{cutter.comment}" if cutter.comment else ""))
 
     def add_options(self, cutter):
         have = {entry.material for entry in self.library.data_of_cutter(cutter.id)}
         options = [(material.name, lambda name=material.name: self.library.set_cutting_data(cutter.id, name))
                    for material in self.library.materials if material.name not in have]
-        return options + [("New Material...", lambda: self.new_material(cutter))]
+        return options + [(tr("New Material..."), lambda: self.new_material(cutter))]
 
     def new_material(self, cutter):
-        name, ok = QInputDialog.getText(self, "New Material", "Name of the material:")
+        name, ok = QInputDialog.getText(self, tr("New Material"), tr("Name of the material:"))
         if not ok or not name.strip():
             return None
         material = self.library.add_material(name)
@@ -407,23 +413,23 @@ class CuttersPage(DatabasePage):
 
     def delete_question(self, cutter):
         tools = self.library.tools_of_cutter(cutter.id)
-        text = f"Delete {cutter.label()} and its cutting data?"
+        text = tr("Delete {cutter} and its cutting data?").format(cutter=cutter.label())
         if tools:
-            text += (" " + ", ".join(f"T{tool.number}" for tool in tools)
-                     + " use it and won't have a cutter then.")
+            text += " " + tr("{tools} use it and won't have a cutter then.").format(
+                tools=", ".join(f"T{tool.number}" for tool in tools))
         return text
 
 
 class MaterialsPage(DatabasePage):
     """The materials and the cutting data of the cutters in each one."""
-    title = "Material"
-    entries_title = "Materials"
+    title = tr("Material")
+    entries_title = tr("Materials")
     by_material = False
-    add_label = "New Material"
+    add_label = tr("New Material")
     hints = {
-        "name": "Name: e.g. \"Aluminium 6082\". **Programs refer to the material by its name** (Stock entry), "
-                "a program of the old name has to choose it again after renaming.",
-        "comment": "Comment: anything about this material, e.g. coolant, clamping, how it behaves.",
+        "name": tr("Name: e.g. \"Aluminium 6082\". **Programs refer to the material by its name** (Stock entry), "
+                   "a program of the old name has to choose it again after renaming."),
+        "comment": tr("Comment: anything about this material, e.g. coolant, clamping, how it behaves."),
     }
 
     def entries(self):
@@ -433,7 +439,7 @@ class MaterialsPage(DatabasePage):
         return material.name
 
     def params(self, material):
-        return [("name", "Name", material.name, "text"), ("comment", "Comment", material.comment, "comment")]
+        return [("name", tr("Name"), material.name, "text"), ("comment", tr("Comment"), material.comment, "comment")]
 
     def hint(self, key):
         return self.hints[key]
@@ -450,11 +456,11 @@ class MaterialsPage(DatabasePage):
 
     def summary(self, material):
         if material is None:
-            return ("No materials yet. Create one with \"New Material\", then the cutting data of each cutter in it "
-                    "with \"Add Cutting Data\". A program chooses its material on the Stock entry.")
+            return tr("No materials yet. Create one with \"New Material\", then the cutting data of each cutter in "
+                      "it with \"Add Cutting Data\". A program chooses its material on the Stock entry.")
         count = len(self.library.data_of_material(material.name))
-        return (f"**{material.name}**: cutting data for {count} of {len(self.library.cutters)} cutters. "
-                "Click a value or its name for an explanation."
+        return (tr("**{material}**: cutting data for {count} of {total} cutters. Click a value or its name for an "
+                   "explanation.").format(material=material.name, count=count, total=len(self.library.cutters))
                 + (f"\n{material.comment}" if material.comment else ""))
 
     def add_options(self, material):
@@ -463,7 +469,7 @@ class MaterialsPage(DatabasePage):
                 for cutter in self.library.cutters if cutter.id not in have]
 
     def create(self):
-        return self.library.add_material("New Material")
+        return self.library.add_material(tr("New Material"))
 
     def duplicate(self, material):
         return self.library.duplicate_material(material)
@@ -472,5 +478,5 @@ class MaterialsPage(DatabasePage):
         self.library.delete_material(material)
 
     def delete_question(self, material):
-        return (f"Delete {material.name} and its cutting data? Programs of this material have to choose another "
-                "one.")
+        return tr("Delete {material} and its cutting data? Programs of this material have to choose another "
+                  "one.").format(material=material.name)

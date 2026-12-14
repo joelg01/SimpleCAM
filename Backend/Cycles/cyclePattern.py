@@ -7,6 +7,7 @@ from PySide6.QtGui import Qt
 from Backend import cycleIcon, sketch
 from Backend.cutShapes import Union
 from Backend.cycle import Cycle, CycleError
+from Backend.i18n import tr
 
 
 MAX_PREVIEW_COPIES = 400 # a typed count like 9999 must not freeze the views, the machine still gets the full count
@@ -138,24 +139,24 @@ class PatternMixin:
 
 
 class CyclePatternGrid(PatternMixin, Cycle):
-    name = "Grid Pattern"
-    short_name = "Grid"
+    name = tr("Grid Pattern")
+    short_name = tr("Grid")
     code = "Pattern_Grid"
     _default_params = {
-        "COUNT_X": ["Count in X", 2],
-        "COUNT_Y": ["Count in Y", 1],
-        "STEP_X": ["Spacing in X", 20],
-        "STEP_Y": ["Spacing in Y", 20],
+        "COUNT_X": [tr("Count in X"), 2],
+        "COUNT_Y": [tr("Count in Y"), 1],
+        "STEP_X": [tr("Spacing in X"), 20],
+        "STEP_Y": [tr("Spacing in Y"), 20],
     }
-    description = ('Repeats the cycle in a rectangular grid. **The position below is the first copy**, the others follow in '
-                   'the positive direction of X and Y (negative spacing: the other way). Each copy runs the whole cycle.')
+    description = (tr('Repeats the cycle in a rectangular grid. **The position below is the first copy**, the others follow in '
+                   'the positive direction of X and Y (negative spacing: the other way). Each copy runs the whole cycle.'))
     _hints = {
-        'COUNT_X': 'Count in X: number of copies in X, **at least 1**.',
-        'COUNT_Y': 'Count in Y: number of copies in Y, **at least 1**.',
-        'STEP_X': 'Spacing in X: distance from one copy to the next, measured between the same points of the copies. '
-                  'Negative goes in the other direction.',
-        'STEP_Y': 'Spacing in Y: distance from one copy to the next, measured between the same points of the copies. '
-                  'Negative goes in the other direction.',
+        'COUNT_X': tr('Count in X: number of copies in X, **at least 1**.'),
+        'COUNT_Y': tr('Count in Y: number of copies in Y, **at least 1**.'),
+        'STEP_X': tr('Spacing in X: distance from one copy to the next, measured between the same points of the copies. '
+                  'Negative goes in the other direction.'),
+        'STEP_Y': tr('Spacing in Y: distance from one copy to the next, measured between the same points of the copies. '
+                  'Negative goes in the other direction.'),
     }
 
     def sketch_xy(self):
@@ -194,9 +195,11 @@ class CyclePatternGrid(PatternMixin, Cycle):
         for axis in ("X", "Y"):
             count = int(self.value("COUNT_" + axis))
             if count < 1:
-                errors.append(CycleError(f"Count in {axis} ({count}) must be at least 1.", "COUNT_" + axis))
+                errors.append(CycleError(tr("Count in {axis} ({count}) must be at least 1.").format(axis=axis, count=count),
+                                         "COUNT_" + axis))
             if count > 1 and self.value("STEP_" + axis) == 0:
-                errors.append(CycleError(f"Spacing in {axis} must not be 0 with more than one copy.", "STEP_" + axis))
+                errors.append(CycleError(tr("Spacing in {axis} must not be 0 with more than one copy.").format(axis=axis),
+                                         "STEP_" + axis))
         return errors
 
     def paint_icon(self, painter):
@@ -206,22 +209,22 @@ class CyclePatternGrid(PatternMixin, Cycle):
 
 
 class CyclePatternMirror(PatternMixin, Cycle):
-    name = "Mirror Pattern"
-    short_name = "Mirror"
+    name = tr("Mirror Pattern")
+    short_name = tr("Mirror")
     code = "Pattern_Mirror"
     extra_points = [("LINE_X", "LINE_Y")]
     _default_params = {
-        "LINE_X": ["Line X", 0],
-        "LINE_Y": ["Line Y", 0],
-        "ANGLE": ["Line Angle", 90],
+        "LINE_X": [tr("Line X"), 0],
+        "LINE_Y": [tr("Line Y"), 0],
+        "ANGLE": [tr("Line Angle"), 90],
     }
-    description = ('Runs the cycle and then a copy mirrored across a line. **The position below is the original**, the line '
-                   'is set by a point on it and its direction.')
+    description = (tr('Runs the cycle and then a copy mirrored across a line. **The position below is the original**, the line '
+                   'is set by a point on it and its direction.'))
     _hints = {
-        'LINE_X': 'Line X: X position of a point on the mirror line.',
-        'LINE_Y': 'Line Y: Y position of a point on the mirror line.',
-        'ANGLE': 'Line Angle: direction of the mirror line in degrees. **90 is parallel to Y** (mirrors left and right), '
-                 '**0 is parallel to X** (mirrors front and back).',
+        'LINE_X': tr('Line X: X position of a point on the mirror line.'),
+        'LINE_Y': tr('Line Y: Y position of a point on the mirror line.'),
+        'ANGLE': tr('Line Angle: direction of the mirror line in degrees. **90 is parallel to Y** (mirrors left and right), '
+                 '**0 is parallel to X** (mirrors front and back).'),
     }
 
     def copy_count(self):
@@ -282,24 +285,24 @@ class CyclePatternMirror(PatternMixin, Cycle):
 
 
 class CyclePatternCircle(PatternMixin, Cycle):
-    name = "Circle Pattern"
-    short_name = "Circle"
+    name = tr("Circle Pattern")
+    short_name = tr("Circle")
     code = "Pattern_Circle"
     extra_points = [("CENTER_X", "CENTER_Y")]
     _default_params = {
-        "COUNT": ["Count", 4],
-        "CENTER_X": ["Center X", 0],
-        "CENTER_Y": ["Center Y", 0],
-        "SEGMENT": ["Segment Angle", 360],
+        "COUNT": [tr("Count"), 4],
+        "CENTER_X": [tr("Center X"), 0],
+        "CENTER_Y": [tr("Center Y"), 0],
+        "SEGMENT": [tr("Segment Angle"), 360],
     }
-    description = 'Repeats the cycle around a center point, **the cycle turns with the pattern**. **The position below is the first copy**.'
+    description = tr('Repeats the cycle around a center point, **the cycle turns with the pattern**. **The position below is the first copy**.')
     _hints = {
-        'COUNT': 'Count: number of copies **including the first one**, at least 1.',
-        'CENTER_X': 'Center X: center of the circle the copies are spread around.',
-        'CENTER_Y': 'Center Y: center of the circle the copies are spread around.',
-        'SEGMENT': 'Segment Angle: part of the circle the copies are spread over, counterclockwise, negative is '
+        'COUNT': tr('Count: number of copies **including the first one**, at least 1.'),
+        'CENTER_X': tr('Center X: center of the circle the copies are spread around.'),
+        'CENTER_Y': tr('Center Y: center of the circle the copies are spread around.'),
+        'SEGMENT': tr('Segment Angle: part of the circle the copies are spread over, counterclockwise, negative is '
                    'clockwise. **360 spreads them evenly around the full circle.** Less puts the first and the last copy '
-                   'at the two ends of the segment, e.g. 3 copies over 90 are at 0, 45 and 90 degrees.',
+                   'at the two ends of the segment, e.g. 3 copies over 90 are at 0, 45 and 90 degrees.'),
     }
 
     def count(self):
@@ -346,11 +349,12 @@ class CyclePatternCircle(PatternMixin, Cycle):
         count = int(self.value("COUNT"))
         segment = self.value("SEGMENT")
         if count < 1:
-            errors.append(CycleError(f"Count ({count}) must be at least 1.", "COUNT"))
+            errors.append(CycleError(tr("Count ({count}) must be at least 1.").format(count=count), "COUNT"))
         if count > 1 and segment == 0:
-            errors.append(CycleError("Segment Angle must not be 0 with more than one copy.", "SEGMENT"))
+            errors.append(CycleError(tr("Segment Angle must not be 0 with more than one copy."), "SEGMENT"))
         if abs(segment) > 360:
-            errors.append(CycleError(f"Segment Angle ({segment:g}) must not be more than 360 degrees.", "SEGMENT"))
+            errors.append(CycleError(tr("Segment Angle ({angle}) must not be more than 360 degrees.").format(angle=f"{segment:g}"),
+                                     "SEGMENT"))
         return errors
 
     def paint_icon(self, painter):

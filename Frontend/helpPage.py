@@ -2,10 +2,11 @@ import html
 import re
 
 from PySide6.QtCore import Qt, QSize
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QTextBrowser
 
 from Backend.cycle import Cycle
+from Backend.i18n import N_, tr
 import Backend.Cycles # registers all cycle classes
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
 from Frontend.CustomElements.bottomBar import ActionBar
@@ -15,7 +16,7 @@ from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.sketchView import SketchView
 from Frontend.CustomElements.userLabels import UserBigLabel
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget
-from Frontend.colors import Colors
+from Frontend.colors import Colors, selected_item_style
 
 SKETCH_SIZE = QSize(320, 200) # px of each picture of a cycle
 TOPIC = Qt.UserRole # data of a topic row: the index in HelpPage.topics
@@ -25,22 +26,23 @@ def shortcuts_text():
     # the hotkeys of the main page, from where they are defined
     from Frontend import mainPage
     keys = CyclesListWidget.SHORTCUTS
-    rows = [("Add a cycle", mainPage.ADD_CYCLE_KEY), ("Add a tool change, rotation or G-code line", mainPage.ADD_OTHER_KEY),
-            ("Save, load, create a program", f"{mainPage.SAVE_KEY}, {mainPage.LOAD_KEY}, {mainPage.NEW_KEY}"),
-            ("Undo, redo", f"{mainPage.UNDO_KEY}, {mainPage.REDO_KEY} or Ctrl+Shift+Z"),
-            ("Copy, cut, paste cycles", f"{keys['copy']}, {keys['cut']}, {keys['paste']}"),
-            ("Move the selected cycles up, down", f"{keys['up']}, {keys['down']}"),
-            ("Duplicate the selected cycles", keys["duplicate"]),
-            ("Shift, rotate the selected cycles", f"{keys['shift']}, {keys['rotate']}"),
-            ("Turn the selected cycles off or on", keys["toggle"]),
-            ("Delete the selected cycles", keys["delete"]),
-            ("Shift, rotate all cycles", f"{mainPage.SHIFT_ALL_KEY}, {mainPage.ROTATE_ALL_KEY}")]
+    rows = [(tr("Add a cycle"), mainPage.ADD_CYCLE_KEY),
+            (tr("Add a tool change, rotation or G-code line"), mainPage.ADD_OTHER_KEY),
+            (tr("Save, load, create a program"), f"{mainPage.SAVE_KEY}, {mainPage.LOAD_KEY}, {mainPage.NEW_KEY}"),
+            (tr("Undo, redo"), tr("{undo}, {redo} or Ctrl+Shift+Z").format(undo=mainPage.UNDO_KEY, redo=mainPage.REDO_KEY)),
+            (tr("Copy, cut, paste cycles"), f"{keys['copy']}, {keys['cut']}, {keys['paste']}"),
+            (tr("Move the selected cycles up, down"), f"{keys['up']}, {keys['down']}"),
+            (tr("Duplicate the selected cycles"), keys["duplicate"]),
+            (tr("Shift, rotate the selected cycles"), f"{keys['shift']}, {keys['rotate']}"),
+            (tr("Turn the selected cycles off or on"), keys["toggle"]),
+            (tr("Delete the selected cycles"), keys["delete"]),
+            (tr("Shift, rotate all cycles"), f"{mainPage.SHIFT_ALL_KEY}, {mainPage.ROTATE_ALL_KEY}")]
     return "\n".join(f"- {action}: **{key}**" for action, key in rows)
 
 
 # the topics besides the cycles: title and text. **bold**, a line "## " is a heading, lines "- " a list
 GUIDES = [
-    ("Getting Started", """
+    (N_("Getting Started"), tr("""
 SimpleCAM puts a milling program together from cycles: a pocket, a slot, a hole, ... The program is saved as a file with the cycles and their parameters. For the machine **the app calculates every move** of the cycles (the passes, the tool radius, the patterns) with the tool chosen in the program, and writes them into a G-code job. A cycle needs a **Tool Change before it**, with cutting data for the material of the program, else it can't be sent.
 
 ## The usual way
@@ -55,9 +57,9 @@ SimpleCAM puts a milling program together from cycles: a pocket, a slot, a hole,
 Z is the floor of a cut and **Stock in Z** the material above it that gets removed. With the workpiece zero on top of the stock, **Z is usually negative**: Z = -5 and Stock in Z = 5 cut 5 mm deep.
 
 The program doesn't set the workpiece zero, the machine keeps its current one. Set it on the machine before starting.
-"""),
-    ("Program and Cycle List", """
-The buttons on the right of the bottom bar switch between the pages **Program**, **Prepare** and **Help**, the one shown is marked; left of them are the actions of the page. The boxes of a page can be made wider or narrower by dragging the gap between them.
+""")),
+    (N_("Program and Cycle List"), tr("""
+The buttons on the right of the bottom bar switch between the pages **Program**, **Machine**, **Prepare**, **Settings** and **Help**, the one shown is marked; left of them are the actions of the page. The boxes of a page can be made wider or narrower by dragging the gap between them.
 
 The left column lists the cycles in the order the machine runs them. The **Stock** at the top is the raw material, it doesn't move the machine.
 
@@ -70,8 +72,8 @@ The left column lists the cycles in the order the machine runs them. The **Stock
 - A cycle with a **red background** would stop the program on the machine, its tooltip and the top bar say why.
 - **Load** offers the programs opened last, "Browse..." opens any file.
 - The program name shows a * while there are unsaved changes. Loading another program or closing the window asks to save them.
-"""),
-    ("Parameters", """
+""")),
+    (N_("Parameters"), tr("""
 The middle column holds the parameters of the selected cycle.
 
 - **Click the name of a parameter** to see its explanation and picture in the top bar without changing it. Clicking into the input shows them too.
@@ -79,8 +81,8 @@ The middle column holds the parameters of the selected cycle.
 - **Number inputs calculate**: 40/2, 3*2.5+1, (10+4)/2, pi*10. A comma works as a decimal point. The result is shown when you press Enter or leave the input.
 - An input with a **red frame** is the reason of an error, the top bar shows the error in red.
 - Tool numbers are chosen from the tool library, so only existing tools can be selected.
-"""),
-    ("Views", """
+""")),
+    (N_("Views"), tr("""
 ## 2D views
 The top view (XY) and the side view (XZ) show the cycles over the gray stock, the selected one stronger.
 
@@ -100,9 +102,9 @@ The selected cycle has handles in the 2D views.
 The **3D** tab shows the part after the selected cycle (or all cycles), with the finished shapes, not the tool paths.
 - **Left mouse** rotates, **middle mouse** or **Ctrl + left mouse** moves, the **wheel** zooms on the cursor.
 - **Grid** shows or hides the grid and the axes.
-"""),
-    ("Keyboard Shortcuts", "SHORTCUTS"),
-    ("Tools", """
+""")),
+    (N_("Keyboard Shortcuts"), "SHORTCUTS"),
+    (N_("Tools"), tr("""
 The tool database is stored apart from the programs, so every program uses the same tools. Changes are saved right away. It has three pages under **Prepare**:
 
 - **Cutters**: the catalog of cutter types with their geometry (diameter, cutter length, flutes, the corner radius at the tip, the shank diameter above the cutter length, by default the diameter) and a comment. The table on the right holds **the cutting data of the cutter in each material**: cutting speed, feed per tooth, finishing and plunge feed per tooth, cutting cross-section, Step Z and a comment. RPM and feeds are calculated like the machine does.
@@ -119,8 +121,8 @@ The tool database is stored apart from the programs, so every program uses the s
 ## Machine
 - **Export to Machine** (Tools page) writes a .gcode file with one Tool line per tool in a material you choose. Run it on the machine to use the tools by hand.
 - **Import from Machine** reads the machine's CNC_Mill/variables.cfg or an exported tools file. Each tool gets a cutter with the same geometry (a new one if there is none) and its cutting data for the material you name.
-"""),
-    ("DXF Import", """
+""")),
+    (N_("DXF Import"), tr("""
 **Prepare > DXF Import** turns a drawing into a path for a **Mill Profile** cycle.
 
 - **Load DXF** reads an ASCII DXF: lines, arcs, circles, polylines, ellipses, splines and blocks, converted to mm.
@@ -128,16 +130,16 @@ The tool database is stored apart from the programs, so every program uses the s
 - **Set Zero** chooses the point that becomes X0 Y0.
 - **Reverse Path** changes the direction and with it the side of the material, **Next Start Point** moves the start of a closed path.
 - **Copy G-Code** copies the path. Paste it into Path of a Mill Profile cycle.
-"""),
-    ("Rotary Axes", """
+""")),
+    (N_("Rotary Axes"), tr("""
 **Add Other > Rotate Axes** turns the rotary axes and mills the cycles after it on the turned part. A turns the table around X, C is mounted on A and turns around Z, B tilts the head around Y.
 
 - The point X Y Z becomes **the zero of the cycles after it**, so a point on the face to mill makes Z0 that surface.
 - **Reset Rotation** turns all axes back to 0 and the original zero.
 - The views show cycles on the turned part in purple, where they land on the part.
 - The views assume all axes are at 0 when the program starts.
-"""),
-    ("Machine", """
+""")),
+    (N_("Machine"), tr("""
 The **Machine** page runs the program of the Program page on the machine, through Moonraker (the server Mainsail uses too). Mainsail keeps working next to it.
 
 - Enter the **IP address** of the machine on the right and press Connect. Port 7125 is used unless the address ends in :port. The app reconnects by itself and remembers the address.
@@ -155,8 +157,17 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - **Move To**: Home homes the axes that aren't homed, Rest and Tool Change move to those positions.
 - The tab **Single Cycle** programs one cycle without changing the program: choose its kind, the tool (it starts on the tool of the machine) and its parameters, the views show it in orange over the program. **Run Cycle** runs it with the work zero and the rotary position the machine has now, changing the tool first if the machine has another one. **Add to Program** puts a copy below the selected cycle.
 - **Messages** shows what the machine answers (errors in red) and what the app sent. The line below sends a single command, Up and Down bring back earlier ones.
-"""),
-    ("Machine Setup (Klipper)", """
+""")),
+    (N_("Settings"), tr("""
+The **Settings** page chooses the language of the app, its color theme and how the views start.
+
+- **Language**: English or German. Texts without a translation are shown in English.
+- **Color Theme**: Blue, Light or Dark. The cycles keep their colors in every theme.
+- Language and color theme are saved right away and **apply after a restart**. **Restart Now** in the bottom bar restarts the app, it asks to save the program first if it has unsaved changes.
+- **Visualization at the start**: whether the views of the Program and Machine pages start in **2D** or **3D**, and whether the 3D view starts with its grid. They apply the next time the app starts, the tabs and the Grid checkbox of a view still switch while working.
+- Programs and the tool database are saved the same way in every language, a program can be opened in either.
+""")),
+    (N_("Machine Setup (Klipper)"), tr("""
 The jobs are plain G1/G2/G3 moves, split into pieces of at most 0.2 s so the feed override acts quickly, plus a few small macros (tool, spindle, rotary axes). They are in the folder **Macros** of the app, a copy of the Klipper config directory (~/printer_data/config).
 
 - Copy changed files to the printer and **restart Klipper**.
@@ -165,7 +176,7 @@ The jobs are plain G1/G2/G3 moves, split into pieces of at most 0.2 s so the fee
 - **Set the workpiece zero** before starting a program, e.g. with Set_Workpiece_Coordinates X=0 Y=0 Z=0. Save_Current_Coord_Sys DAT=n and Load_Saved_Coord_Sys DAT=n keep zeros.
 - Before each cycle the job checks that the active tool has **the radius the moves were calculated for** (Check_Tool) and stops the program if not.
 - The rotary axes need the Klipper extra rotary_frame.py, see the README of the app.
-"""),
+""")),
 ]
 
 
@@ -211,14 +222,14 @@ class HelpPage(QWidget):
         topics_widget = UserInteractWidget()
         topics_box = QVBoxLayout(topics_widget)
         topics_box.setContentsMargins(0, 0, 0, 0)
-        topics_box.addWidget(UserBigLabel("Help"))
+        topics_box.addWidget(UserBigLabel(tr("Help")))
         self.topics_list = QListWidget()
         self.topics_list.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
         self.topics_list.setStyleSheet(f"""
             QListWidget {{ outline: 0; }}
             QListWidget::item {{ padding: 3px; }}
             QListWidget::item:hover {{ background-color: {Colors.background_light}; }}
-            QListWidget::item:selected {{ background-color: {Colors.background_label}; color: white; }}
+            QListWidget::item:selected {{ {selected_item_style()} }}
         """)
         topics_box.addWidget(self.topics_list)
 
@@ -242,9 +253,9 @@ class HelpPage(QWidget):
         self.text = QTextBrowser()
         self.text.setOpenLinks(False) # a parameter link shows it in the pictures
         self.text.setStyleSheet(f"QTextBrowser {{ background-color: {Colors.background_light}; border: 0px; "
-                                f"padding: 8px; font-weight: normal; color: black; }}")
+                                f"padding: 8px; font-weight: normal; color: {Colors.text}; }}")
         self.text.document().setDefaultStyleSheet(
-            f"a {{ color: black; text-decoration: none; }} h3 {{ color: {Colors.background_page}; }}")
+            f"a {{ color: {Colors.text}; text-decoration: none; }} h3 {{ color: {Colors.accent}; }}")
         font = QFont(self.text.font())
         font.setPointSize(10)
         self.text.setFont(font)
@@ -266,22 +277,22 @@ class HelpPage(QWidget):
     def fill_topics(self):
         # the guides, then the cycles in the order of the menus, each group under a heading
         cycles = [cls for cls in Cycle.__subclasses__()]
-        groups = [("Guides", GUIDES),
-                  ("Cycles", [cls for cls in cycles if cls.pinned] # the stock first, like in a program
+        groups = [(tr("Guides"), GUIDES),
+                  (tr("Cycles"), [cls for cls in cycles if cls.pinned] # the stock first, like in a program
                    + [cls for cls in cycles if not (cls.other or cls.pattern or cls.pinned)]),
-                  ("Patterns", [cls for cls in cycles if cls.pattern]),
-                  ("Other", [cls for cls in cycles if cls.other])]
+                  (tr("Patterns"), [cls for cls in cycles if cls.pattern]),
+                  (tr("Other"), [cls for cls in cycles if cls.other])]
         for heading, topics in groups:
             item = QListWidgetItem(heading)
             item.setFlags(Qt.NoItemFlags) # a heading, not a topic
             font = item.font()
             font.setBold(True)
             item.setFont(font)
-            item.setForeground(Qt.black)
+            item.setForeground(QColor(Colors.text))
             self.topics_list.addItem(item)
             for topic in topics:
                 if isinstance(topic, tuple):
-                    item = QListWidgetItem(topic[0])
+                    item = QListWidgetItem(tr(topic[0]))
                 else:
                     item = QListWidgetItem(topic.name)
                     item.setIcon(cycle_icon(example_cycle(topic), pixel_ratio=self.devicePixelRatioF()))
@@ -314,7 +325,7 @@ class HelpPage(QWidget):
         if isinstance(topic, tuple):
             title, text = topic
             self.cycle = None
-            self.title_label.setText(title)
+            self.title_label.setText(tr(title))
             self.sketches_row.hide()
             self.text.setHtml(text_to_html(shortcuts_text() if text == "SHORTCUTS" else text))
             return
@@ -330,7 +341,7 @@ class HelpPage(QWidget):
         # the hint without the name in front and without values calculated from the example
         label = self.cycle.params[key][0]
         text = self.cycle.hint(key).removeprefix(label + ":").strip()
-        text = "\n".join(line for line in text.splitlines() if not line.startswith("Current values:"))
+        text = "\n".join(line for line in text.splitlines() if not line.startswith(tr("Current values:")))
         return re.sub(r"^(\**)(\w)", lambda m: m.group(1) + m.group(2).upper(), text) # it continued after the name
 
     def show_cycle(self):
@@ -347,11 +358,11 @@ class HelpPage(QWidget):
             return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(text)).replace("\n", "<br>")
         parts = [f"<p>{bold(cycle.description)}</p>"]
         if not (cycle.pinned or cycle.makes_toolpath() or cycle.code == "Custom_Gcode"):
-            parts.append(f"<p>Klipper macro: <b>{html.escape(cycle.code)}</b></p>")
+            parts.append(f"<p>{tr('Klipper macro:')} <b>{html.escape(cycle.code)}</b></p>")
         keys = list(type(cycle)._default_params) # a pattern: only its own, the others are the repeated cycle's
         if keys:
-            parts.append("<h3>Parameters</h3><p>Click a parameter to see it in the pictures.</p>" if sketches
-                         else "<h3>Parameters</h3>")
+            heading = f"<h3>{tr('Parameters')}</h3>"
+            parts.append(heading + f"<p>{tr('Click a parameter to see it in the pictures.')}</p>" if sketches else heading)
             rows = []
             for key in keys:
                 background = f' style="background-color: {Colors.background_button};"' if key == self.key else ""
@@ -359,7 +370,7 @@ class HelpPage(QWidget):
                             f'</b></a></td><td>{bold(self.parameter_hint(key))}</td></tr>')
             parts.append('<table cellspacing="0" cellpadding="5">' + "".join(rows) + "</table>")
         if cycle.pattern:
-            parts.append("<p>The other parameters are those of the repeated cycle, see its topic.</p>")
+            parts.append(f"<p>{tr('The other parameters are those of the repeated cycle, see its topic.')}</p>")
         scroll = self.text.verticalScrollBar().value()
         self.text.setHtml("".join(parts))
         self.text.verticalScrollBar().setValue(scroll if self.key is not None else 0)

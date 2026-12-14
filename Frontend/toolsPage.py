@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QL
     QMessageBox, QFileDialog, QApplication, QInputDialog
 
 from Backend.expression import evaluate
+from Backend.i18n import tr
 from Backend.tool import Tool
 from Backend.toolLibrary import Cutter, ToolLibrary
 from Frontend.CustomElements.bottomBar import ActionBar
@@ -19,7 +20,7 @@ from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoIntera
     UserComboBox
 from Frontend.CustomElements.userLabels import UserSmallLabel
 from Frontend.CustomElements.valueDialog import ValueDialog
-from Frontend.colors import Colors
+from Frontend.colors import Colors, selected_item_style
 
 
 class ToolsPage(QWidget):
@@ -45,14 +46,14 @@ class ToolsPage(QWidget):
         tools_widget = UserInteractWidget()
         tools_box = QVBoxLayout(tools_widget)
         tools_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        tools_box.addWidget(UserBigLabel("Tools"))
+        tools_box.addWidget(UserBigLabel(tr("Tools")))
         self.tools_list = QListWidget()
         self.tools_list.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tools_list.setStyleSheet(f"""
             QListWidget {{ outline: 0; }}
             QListWidget::item {{ padding: 4px; }}
             QListWidget::item:hover {{ background-color: {Colors.background_light}; }}
-            QListWidget::item:selected {{ background-color: {Colors.background_label}; color: white; }}
+            QListWidget::item:selected {{ {selected_item_style()} }}
         """)
         tools_box.addWidget(self.tools_list)
 
@@ -60,7 +61,7 @@ class ToolsPage(QWidget):
         param_widget = UserNoInteractWidget()
         param_box = QVBoxLayout(param_widget)
         param_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        self.param_label = UserBigLabel("Tool Data")
+        self.param_label = UserBigLabel(tr("Tool Data"))
         param_box.addWidget(self.param_label)
         self.param_list = QListWidget()
         param_box.addWidget(self.param_list)
@@ -69,7 +70,7 @@ class ToolsPage(QWidget):
         view_widget = UserNoInteractWidget()
         view_box = QVBoxLayout(view_widget)
         view_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        view_box.addWidget(UserBigLabel("Tool Geometry"))
+        view_box.addWidget(UserBigLabel(tr("Tool Geometry")))
         self.tool_view = ToolView()
         view_box.addWidget(self.tool_view)
 
@@ -77,10 +78,10 @@ class ToolsPage(QWidget):
         middle_widget, _ = panel_row([(tools_widget, 200, 150), (param_widget, 250, 200), (view_widget, None, 250)])
 
         # actions in the bottom bar of the window
-        self.new_tool_button = PushButton("New Tool")
-        self.modify_tool_button = PushButton("Modify Tool")
-        self.export_button = PushButton("Export to Machine")
-        self.import_button = PushButton("Import from Machine")
+        self.new_tool_button = PushButton(tr("New Tool"))
+        self.modify_tool_button = PushButton(tr("Modify Tool"))
+        self.export_button = PushButton(tr("Export to Machine"))
+        self.import_button = PushButton(tr("Import from Machine"))
         self.actions = ActionBar([self.new_tool_button, self.modify_tool_button, self.export_button, self.import_button])
 
         main_layout = QVBoxLayout()
@@ -105,8 +106,8 @@ class ToolsPage(QWidget):
     ################################################################################################################
 
     HINTS = {
-        "cutter": "Cutter: the cutter type of the catalog (Prepare > Cutters) clamped in this holder. Its geometry "
-                  "and its cutting data in the material of a program are written with every tool change.",
+        "cutter": tr("Cutter: the cutter type of the catalog (Prepare > Cutters) clamped in this holder. Its "
+                     "geometry and its cutting data in the material of a program are written with every tool change."),
         "length": Tool.hints["length"],
         **{key: Tool.hints[key] for key, _ in Cutter.ROWS}, # the geometry of the cutter, see show_parameter_hint
     }
@@ -122,9 +123,9 @@ class ToolsPage(QWidget):
         self.tool_view.set_tool(self.library.geometry(tool.number) if tool is not None else None)
         if tool is None:
             self.param_list.clear()
-            self.param_label.setText("Tool Data")
-            self.show_hint("No tools yet. Create one with \"New Tool\" and choose its cutter. The tools are stored "
-                           "separately from the programs, so every program uses the same tools.")
+            self.param_label.setText(tr("Tool Data"))
+            self.show_hint(tr("No tools yet. Create one with \"New Tool\" and choose its cutter. The tools are stored "
+                              "separately from the programs, so every program uses the same tools."))
             return
         self.tools_list.setCurrentRow(self.library.tools.index(tool))
         self.update_params_list()
@@ -145,7 +146,7 @@ class ToolsPage(QWidget):
         tool = self.active_tool
         self.param_list.clear()
         self.param_widgets = {} # key: input row
-        self.param_label.setText(f"Tool {tool.number}")
+        self.param_label.setText(tr("Tool {number}").format(number=tool.number))
         self.add_cutter_row(tool)
         cutter = self.library.cutter(tool.cutter)
         if cutter is not None:
@@ -170,11 +171,11 @@ class ToolsPage(QWidget):
         # a dropdown of the cutter catalog
         item = QListWidgetItem(self.param_list)
         widget = QWidget()
-        widget.label = UserSmallLabel("Cutter")
+        widget.label = UserSmallLabel(tr("Cutter"))
         widget.input = UserComboBox()
         widget.input.setFixedHeight(20)
         if tool.cutter is None or self.library.cutter(tool.cutter) is None:
-            widget.input.addItem("(choose a cutter)", None)
+            widget.input.addItem(tr("(choose a cutter)"), None)
         for cutter in self.library.cutters:
             widget.input.addItem(cutter.label(), cutter.id)
         widget.input.setCurrentIndex(max(widget.input.findData(tool.cutter), 0))
@@ -244,8 +245,8 @@ class ToolsPage(QWidget):
         cutter = self.library.cutter(self.active_tool.cutter) if self.active_tool is not None else None
         if key in dict(Cutter.ROWS) and cutter is not None:
             users = [f"T{t.number}" for t in self.library.tools_of_cutter(cutter.id)]
-            hint += (f"\nA value of the cutter **{cutter.label()}**: a change here changes the cutter, "
-                     f"so every tool with it ({', '.join(users)}).")
+            hint += "\n" + tr("A value of the cutter **{cutter}**: a change here changes the cutter, so every tool "
+                               "with it ({tools}).").format(cutter=cutter.label(), tools=', '.join(users))
         self.hint_label.setText(hint)
         self.hint_key = key
         self.tool_view.set_key(key) # the value orange in the drawing
@@ -254,19 +255,21 @@ class ToolsPage(QWidget):
         tool = self.active_tool
         cutter = self.library.cutter(tool.cutter)
         if cutter is None:
-            self.show_hint(f"Tool {tool.number} has no cutter yet, choose one. New cutters are made on the "
-                           "Cutters page.")
+            self.show_hint(tr("Tool {number} has no cutter yet, choose one. New cutters are made on the "
+                              "Cutters page.").format(number=tool.number))
             return
         data = self.library.data_of_cutter(cutter.id)
         if data:
-            materials = "; ".join(f"{entry.material}: RPM {rpm}, feed {feed} mm/min" for entry in data
-                                  for rpm, feed, _, _ in [self.library.calculated(cutter, entry)])
+            materials = "; ".join(tr("{material}: RPM {rpm}, feed {feed} mm/min").format(material=entry.material,
+                                                                                         rpm=rpm, feed=feed)
+                                  for entry in data for rpm, feed, _, _ in [self.library.calculated(cutter, entry)])
         else:
-            materials = "no material yet, add its cutting data on the Cutters page"
-        self.show_hint(f"Tool {tool.number}: **{cutter.label()}**, D{cutter.values['diameter']:g}, "
-                       f"{cutter.values['tooth_count']} flutes. Double-click the tool to change the geometry or cutting data "
-                       f"of its cutter, click a value or its name for an explanation.\n"
-                       f"Cutting data: {materials}.")
+            materials = tr("no material yet, add its cutting data on the Cutters page")
+        self.show_hint(tr("Tool {number}: **{cutter}**, D{diameter}, {flutes} flutes. Double-click the tool to change "
+                          "the geometry or cutting data of its cutter, click a value or its name for an explanation.\n"
+                          "Cutting data: {materials}.").format(number=tool.number, cutter=cutter.label(),
+                                                               diameter=f"{cutter.values['diameter']:g}",
+                                                               flutes=cutter.values['tooth_count'], materials=materials))
 
     def new_tool_clicked(self):
         tool = self.library.add_tool()
@@ -284,11 +287,11 @@ class ToolsPage(QWidget):
         if self.active_tool is None:
             return
         menu = QMenu()
-        action_cutter = menu.addAction("Open Cutter")
+        action_cutter = menu.addAction(tr("Open Cutter"))
         action_cutter.setEnabled(self.library.cutter(self.active_tool.cutter) is not None)
-        action_number = menu.addAction("Change Number")
-        action_duplicate = menu.addAction("Duplicate")
-        action_delete = menu.addAction("Delete")
+        action_number = menu.addAction(tr("Change Number"))
+        action_duplicate = menu.addAction(tr("Duplicate"))
+        action_delete = menu.addAction(tr("Delete"))
         action = menu.exec(pos)
         if action == action_cutter:
             self.open_tool_cutter()
@@ -307,14 +310,14 @@ class ToolsPage(QWidget):
         cutter = self.library.cutter(tool.cutter) if tool is not None else None
         if cutter is None:
             if tool is not None:
-                self.show_hint(f"Tool {tool.number} has no cutter yet, choose one first.")
+                self.show_hint(tr("Tool {number} has no cutter yet, choose one first.").format(number=tool.number))
             return
         if self.open_cutter is not None:
             self.open_cutter(cutter)
 
     def change_number(self):
         tool = self.active_tool
-        widget = ParameterItemWidget("New Tool Number", float(tool.number))
+        widget = ParameterItemWidget(tr("New Tool Number"), float(tool.number))
         dialog = ValueDialog([widget]) # keep a reference, the input is deleted with the dialog
         if not dialog.exec_at_cursor():
             return
@@ -323,8 +326,9 @@ class ToolsPage(QWidget):
             return
         other = self.library.get(number)
         if other is not None:
-            answer = QMessageBox.question(self, "Change Number",
-                                          f"Tool {number} already exists. Swap the numbers of the two tools?")
+            answer = QMessageBox.question(self, tr("Change Number"),
+                                          tr("Tool {number} already exists. Swap the numbers of the two tools?")
+                                          .format(number=number))
             if answer != QMessageBox.Yes:
                 return
         self.library.change_number(tool, number)
@@ -333,7 +337,7 @@ class ToolsPage(QWidget):
 
     def delete_tool(self):
         tool = self.active_tool
-        answer = QMessageBox.question(self, "Delete Tool", f"Delete {self.library.label(tool)}?")
+        answer = QMessageBox.question(self, tr("Delete Tool"), tr("Delete {name}?").format(name=self.library.label(tool)))
         if answer != QMessageBox.Yes:
             return
         self.library.delete_tool(tool)
@@ -344,7 +348,7 @@ class ToolsPage(QWidget):
         # a material of the database, with editable also a new name. None if cancelled
         names = [material.name for material in self.library.materials]
         if not names and not editable:
-            QMessageBox.information(self, title, "There are no materials yet, create one on the Materials page.")
+            QMessageBox.information(self, title, tr("There are no materials yet, create one on the Materials page."))
             return None
         name, ok = QInputDialog.getItem(self, title, text, names, 0, editable)
         name = " ".join(name.split())
@@ -352,61 +356,62 @@ class ToolsPage(QWidget):
 
     def export_clicked(self):
         if not self.library.tools:
-            QMessageBox.information(self, "Export to Machine", "There are no tools to export.")
+            QMessageBox.information(self, tr("Export to Machine"), tr("There are no tools to export."))
             return
-        material = self.choose_material("Export to Machine", "Cutting data of which material?", False)
+        material = self.choose_material(tr("Export to Machine"), tr("Cutting data of which material?"), False)
         if material is None:
             return
         gcodes_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "../Gcodes"))
         file_name, _ = QFileDialog.getSaveFileName(
             self,
-            "Export Tools as G-Code",
+            tr("Export Tools as G-Code"),
             os.path.join(gcodes_dir, "tools.gcode"),
-            "G-Code Files (*.gcode);;All Files (*)"
+            tr("G-Code Files (*.gcode);;All Files (*)")
         )
         if not file_name:
             return # dialog cancelled
         skipped = self.library.export_gcode(file_name, material)
-        text = (f"Exported {len(self.library.tools) - len(skipped)} tools in {material} to "
-                f"{os.path.basename(file_name)}. Upload it to the machine and run it like a program, it stores the "
-                "tools in the tool table. M6 T<n> selects one. Programs bring their tool data themselves, this is "
-                "for using the tools by hand.")
+        text = tr("Exported {count} tools in {material} to {file}. Upload it to the machine and run it like a program, "
+                  "it stores the tools in the tool table. M6 T<n> selects one. Programs bring their tool data "
+                  "themselves, this is for using the tools by hand.").format(
+            count=len(self.library.tools) - len(skipped), material=material, file=os.path.basename(file_name))
         if skipped:
-            text += ("\n**Not exported** (no cutter or no cutting data in " + material + "): "
-                     + ", ".join(f"T{tool.number}" for tool in skipped))
+            text += "\n" + tr("**Not exported** (no cutter or no cutting data in {material}): {tools}").format(
+                material=material, tools=", ".join(f"T{tool.number}" for tool in skipped))
         self.show_hint(text)
 
     def import_clicked(self):
         file_name, _ = QFileDialog.getOpenFileName(
             self,
-            "Import Tools (variables.cfg of the machine or a tools .gcode)",
+            tr("Import Tools (variables.cfg of the machine or a tools .gcode)"),
             os.path.abspath(os.path.join(os.path.dirname(__file__), "..")),
-            "Tool Files (*.cfg *.gcode);;All Files (*)"
+            tr("Tool Files (*.cfg *.gcode);;All Files (*)")
         )
         if not file_name:
             return # dialog cancelled
         try:
             tools = ToolLibrary.read_tools_file(file_name)
         except Exception as e:
-            QMessageBox.critical(self, "Import Tools", f"Failed to read the tools:\n{e}")
+            QMessageBox.critical(self, tr("Import Tools"), tr("Failed to read the tools:\n{error}").format(error=e))
             return
-        material = self.choose_material("Import Tools", "The cutting data of the machine are for which material?\n"
-                                        "(type a name for a new one)", True)
+        material = self.choose_material(tr("Import Tools"), tr("The cutting data of the machine are for which "
+                                                               "material?\n(type a name for a new one)"), True)
         if material is None:
             return
         numbers = ", ".join(f"T{tool.number}" for tool in tools)
         replaced = [tool for tool in tools if self.library.get(tool.number) is not None]
-        text = (f"Import {len(tools)} tools ({numbers})? Each one gets a cutter of the catalog with the same "
-                f"geometry (a new one if there is none) and its cutting data for {material}.")
+        text = tr("Import {count} tools ({numbers})? Each one gets a cutter of the catalog with the same geometry (a "
+                  "new one if there is none) and its cutting data for {material}.").format(
+            count=len(tools), numbers=numbers, material=material)
         if replaced:
-            text += ("\n\nThese tools already exist and get the cutter and length from the file (their names are "
-                     "kept): " + ", ".join(f"T{tool.number}" for tool in replaced))
-        text += "\nAll other tools of the CAM stay unchanged."
-        if QMessageBox.question(self, "Import Tools", text) != QMessageBox.Yes:
+            text += "\n\n" + tr("These tools already exist and get the cutter and length from the file (their names "
+                                 "are kept): {tools}").format(tools=", ".join(f"T{tool.number}" for tool in replaced))
+        text += "\n" + tr("All other tools of the CAM stay unchanged.")
+        if QMessageBox.question(self, tr("Import Tools"), text) != QMessageBox.Yes:
             return
         for tool in tools:
             self.library.import_tool(tool, material)
         self.library.save()
         self.load_all(self.library.get(tools[0].number))
-        self.show_hint(f"Imported {len(tools)} tools from {os.path.basename(file_name)} with cutting data for "
-                       f"{material}.")
+        self.show_hint(tr("Imported {count} tools from {file} with cutting data for {material}.").format(
+            count=len(tools), file=os.path.basename(file_name), material=material))

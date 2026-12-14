@@ -6,32 +6,33 @@ from Backend.cutShapes import RoundedRect
 from Backend import cycleIcon, sketch
 from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError
+from Backend.i18n import tr
 
 
 class CycleMillLine(Cycle):
-    name = "Mill Line"
+    name = tr("Mill Line")
     moves = staticmethod(cycleMoves.mill_line)
     code = "Mill_Line"
     color = (39, 191, 36) # light green
     _default_params  = {
-        "X_START": ["X Start Position", 0],
-        "Y_START": ["Y Start Position", 0],
-        "X_END": ["X End Position", 0],
-        "Y_END": ["Y End Position", 0],
-        "Z": ["Z Position", 5],
-        "STOCK_XY": ["Stock in XY", 10],
-        "STOCK_Z": ["Stock in Z", 5],
-        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
-        "FINISH_PASSES": ["Finishing Passes", 1],
+        "X_START": [tr("X Start Position"), 0],
+        "Y_START": [tr("Y Start Position"), 0],
+        "X_END": [tr("X End Position"), 0],
+        "Y_END": [tr("Y End Position"), 0],
+        "Z": [tr("Z Position"), 5],
+        "STOCK_XY": [tr("Stock in XY"), 10],
+        "STOCK_Z": [tr("Stock in Z"), 5],
+        "FINISH_ALLOWANCE": [tr("Finishing Allowance"), 0.1],
+        "FINISH_PASSES": [tr("Finishing Passes"), 1],
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
-    description = 'Faces away material along a line. The line Start → End is the finished wall, the material (Stock in XY wide) **lies on its left side**, seen in the direction Start → End.'
+    description = tr('Faces away material along a line. The line Start → End is the finished wall, the material (Stock in XY wide) **lies on its left side**, seen in the direction Start → End.')
     _hints = {
-        'X_START': 'Start point of the finished wall. **The material to remove lies to the left of the direction Start → End.**',
-        'Y_START': 'Start point of the finished wall. **The material to remove lies to the left of the direction Start → End.**',
-        'X_END': 'End point of the finished wall.',
-        'Y_END': 'End point of the finished wall.',
-        'STOCK_XY': 'Stock in XY: width of the material **left of the line** that gets removed, measured perpendicular to the line. It is removed in equal side steps.',
+        'X_START': tr('Start point of the finished wall. **The material to remove lies to the left of the direction Start → End.**'),
+        'Y_START': tr('Start point of the finished wall. **The material to remove lies to the left of the direction Start → End.**'),
+        'X_END': tr('End point of the finished wall.'),
+        'Y_END': tr('End point of the finished wall.'),
+        'STOCK_XY': tr('Stock in XY: width of the material **left of the line** that gets removed, measured perpendicular to the line. It is removed in equal side steps.'),
     }
 
     def sketch_xy(self):
@@ -48,7 +49,7 @@ class CycleMillLine(Cycle):
     def errors(self, tool):
         errors = self.stock_z_errors(tool)
         if self.value("STOCK_XY") < 0.1:
-            errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
+            errors.append(CycleError(tr("Stock in XY ({value}) must be at least 0.1.").format(value=f"{self.value('STOCK_XY'):g}"), "STOCK_XY"))
         errors += self.finish_errors(tool)
         return errors
 

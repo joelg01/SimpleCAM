@@ -1,6 +1,7 @@
 import math
 
 from Backend.toolpath import SAVE_DISTANCE_Z, TRAVEL_FEED
+from Backend.i18n import tr
 
 
 # The moves of the parametric cycles, written into a Toolpath (Backend/toolpath.py). These are the Klipper cycle macros
@@ -23,9 +24,9 @@ class ToolData:
         self.step_z = values["step_z"]
         self.rpm, self.feed, self.feed_finish, self.feed_plunge = tool.speed_and_feed()
         if self.r_tool <= 0 or self.step_z <= 0 or self.a <= 0:
-            raise ValueError(f"T{tool.number} needs a diameter, Step Z and cutting cross-section above 0.")
+            raise ValueError(tr("T{number} needs a diameter, Step Z and cutting cross-section above 0.").format(number=tool.number))
         if self.feed <= 0 or self.feed_finish <= 0 or self.feed_plunge <= 0:
-            raise ValueError(f"T{tool.number} needs feeds above 0 (feed per tooth, finishing and plunge).")
+            raise ValueError(tr("T{number} needs feeds above 0 (feed per tooth, finishing and plunge).").format(number=tool.number))
 
 
 def z_save(p):
@@ -51,9 +52,9 @@ def finish_offsets(p):
     # finished wall: the first takes off the allowance, the others are spring passes
     allowance, passes = p["FINISH_ALLOWANCE"], round(p["FINISH_PASSES"])
     if allowance < 0:
-        raise ValueError(f"Finishing Allowance ({allowance:g}) must not be negative.")
+        raise ValueError(tr("Finishing Allowance ({value}) must not be negative.").format(value=f"{allowance:g}"))
     if passes < 0:
-        raise ValueError(f"Finishing Passes ({passes}) must not be negative.")
+        raise ValueError(tr("Finishing Passes ({value}) must not be negative.").format(value=passes))
     return [0.0] * passes
 
 

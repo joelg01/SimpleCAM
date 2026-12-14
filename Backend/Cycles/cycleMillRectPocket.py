@@ -7,40 +7,41 @@ from Backend.cutShapes import RoundedRect
 from Backend import cycleIcon, sketch
 from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError
+from Backend.i18n import tr
 
 
 class CycleMillRectPocket(Cycle):
-    name = "Rect Pocket"
+    name = tr("Rect Pocket")
     moves = staticmethod(cycleMoves.mill_rect_pocket)
     code = "Mill_Rect_Pocket"
     color = (255, 140, 38) # orange
     _default_params = {
-        "X_START": ["X Start Position", 0],
-        "Y_START": ["Y Start Position", 0],
-        "X_END": ["X End Position", 30],
-        "Y_END": ["Y End Position", 0],
-        "WIDTH": ["Width", 20],
-        "CORNER_RADIUS": ["Corner Radius", 4],
-        "Z": ["Z Position", 5],
-        "STOCK_Z": ["Stock in Z", 5],
-        "HELIX_RATIO": ["Helix Ratio", 0.6],
-        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
-        "FINISH_PASSES": ["Finishing Passes", 1],
+        "X_START": [tr("X Start Position"), 0],
+        "Y_START": [tr("Y Start Position"), 0],
+        "X_END": [tr("X End Position"), 30],
+        "Y_END": [tr("Y End Position"), 0],
+        "WIDTH": [tr("Width"), 20],
+        "CORNER_RADIUS": [tr("Corner Radius"), 4],
+        "Z": [tr("Z Position"), 5],
+        "STOCK_Z": [tr("Stock in Z"), 5],
+        "HELIX_RATIO": [tr("Helix Ratio"), 0.6],
+        "FINISH_ALLOWANCE": [tr("Finishing Allowance"), 0.1],
+        "FINISH_PASSES": [tr("Finishing Passes"), 1],
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
-    description = ('Mills a closed rectangular pocket with rounded corners. The line Start → End is one side wall, the pocket '
+    description = (tr('Mills a closed rectangular pocket with rounded corners. The line Start → End is one side wall, the pocket '
                    '**extends Width to its left** (seen in the direction Start → End). Each pass plunges in a helix at the center, '
-                   'spirals out to the full width, clears the long side with half circles, then the corners and the contour.')
+                   'spirals out to the full width, clears the long side with half circles, then the corners and the contour.'))
     _hints = {
-        'X_START': 'First corner of the pocket, on the side wall Start → End.',
-        'Y_START': 'First corner of the pocket, on the side wall Start → End.',
-        'X_END': 'Second corner of the pocket, on the side wall Start → End.',
-        'Y_END': 'Second corner of the pocket, on the side wall Start → End.',
-        'WIDTH': 'Width: size of the pocket perpendicular to Start → End, it lies **to the left of the direction Start → End**.',
-        'CORNER_RADIUS': 'Corner Radius: radius of all four corners. **Must be at least 1 mm larger than the tool radius, '
-                         'and Start → End and Width must be at least 2 × Corner Radius.**',
-        'HELIX_RATIO': 'Helix Ratio: radius of the helix entry at the center as a fraction of the tool radius '
-                       '(helix radius = tool radius × ratio). **The shorter side must be at least 2 × (helix radius + tool radius) + 0.2.**',
+        'X_START': tr('First corner of the pocket, on the side wall Start → End.'),
+        'Y_START': tr('First corner of the pocket, on the side wall Start → End.'),
+        'X_END': tr('Second corner of the pocket, on the side wall Start → End.'),
+        'Y_END': tr('Second corner of the pocket, on the side wall Start → End.'),
+        'WIDTH': tr('Width: size of the pocket perpendicular to Start → End, it lies **to the left of the direction Start → End**.'),
+        'CORNER_RADIUS': tr('Corner Radius: radius of all four corners. **Must be at least 1 mm larger than the tool radius, '
+                         'and Start → End and Width must be at least 2 × Corner Radius.**'),
+        'HELIX_RATIO': tr('Helix Ratio: radius of the helix entry at the center as a fraction of the tool radius '
+                       '(helix radius = tool radius × ratio). **The shorter side must be at least 2 × (helix radius + tool radius) + 0.2.**'),
     }
 
     def sketch_xy(self):
@@ -59,11 +60,14 @@ class CycleMillRectPocket(Cycle):
         if tool is not None:
             r_tool = tool.values["diameter"] / 2
             if r_corner - r_tool < 1:
-                errors.append(CycleError(f"Corner Radius ({r_corner:g}) must be at least 1 larger than the tool radius "
-                                         f"({r_tool:g}).", "CORNER_RADIUS"))
+                errors.append(CycleError(tr("Corner Radius ({radius}) must be at least 1 larger than the tool radius "
+                                            "({tool}).").format(radius=f"{r_corner:g}", tool=f"{r_tool:g}"),
+                                         "CORNER_RADIUS"))
             elif r_corner - r_tool - self.finish_allowance(tool) <= 0:
-                errors.append(CycleError(f"Corner Radius ({r_corner:g}) must be larger than the tool radius + Finishing "
-                                         f"Allowance ({r_tool + self.finish_allowance(tool):g}).", "FINISH_ALLOWANCE"))
+                errors.append(CycleError(tr("Corner Radius ({radius}) must be larger than the tool radius + Finishing "
+                                            "Allowance ({sum}).").format(radius=f"{r_corner:g}",
+                                                                         sum=f"{r_tool + self.finish_allowance(tool):g}"),
+                                         "FINISH_ALLOWANCE"))
         errors += self.stock_z_errors(tool)
         errors += self.finish_errors(tool)
         length = np.hypot(self.value("X_END") - self.value("X_START"), self.value("Y_END") - self.value("Y_START"))
@@ -71,8 +75,9 @@ class CycleMillRectPocket(Cycle):
         if length < 2 * r_corner or width < 2 * r_corner:
             # only the width too small is a clear reason, Start → End is two points
             key = "WIDTH" if length >= 2 * r_corner else None
-            errors.append(CycleError(f"Start → End ({length:g}) and Width ({width:g}) must be at least 2 × Corner Radius "
-                                     f"({2 * r_corner:g}).", key))
+            errors.append(CycleError(tr("Start → End ({length}) and Width ({width}) must be at least 2 × Corner Radius "
+                                        "({minimum}).").format(length=f"{length:g}", width=f"{width:g}",
+                                                               minimum=f"{2 * r_corner:g}"), key))
         if tool is not None:
             # the helix at the center has to fit into the shorter side
             r_tool = tool.values["diameter"] / 2
@@ -80,9 +85,9 @@ class CycleMillRectPocket(Cycle):
             # the roughing of the pocket, smaller by the finishing allowance, around it
             allowance = self.finish_allowance(tool)
             if min(length, width) / 2 - r_tool - allowance - r_helix < 0.1:
-                errors.append(CycleError(f"The helix (radius {r_helix:g}) doesn't fit, the shorter side must be at least "
-                                         f"{2 * (r_helix + r_tool + allowance) + 0.2:g} long (with the Finishing "
-                                         f"Allowance)."))
+                errors.append(CycleError(tr("The helix (radius {radius}) doesn't fit, the shorter side must be at least "
+                                            "{minimum} long (with the Finishing Allowance).").format(
+                    radius=f"{r_helix:g}", minimum=f"{2 * (r_helix + r_tool + allowance) + 0.2:g}")))
         return errors
 
     def contour(self):

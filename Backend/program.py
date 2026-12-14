@@ -9,6 +9,7 @@ from Backend.Cycles.cycleRotateAxes import CycleRotateAxes
 from Backend.Cycles.cycleToolChange import CycleToolChange
 from Backend.rotaryFrame import IDENTITY
 from Backend.stock import Stock
+from Backend.i18n import tr
 
 
 EXTENSION = ".json" # program files: the cycles and their parameters, the G-code is only written for the machine
@@ -117,14 +118,15 @@ class Program:
         try:
             errors = cycle.all_errors(self.library_tool(index, library))
         except (KeyError, ValueError, TypeError):
-            return [CycleError("A parameter is missing or isn't a number.")] # e.g. written by hand
+            return [CycleError(tr("A parameter is missing or isn't a number."))] # e.g. written by hand
         if isinstance(cycle, CycleToolChange):
             problem = library.problem(cycle.tool_number(), self.material())
             if problem:
                 errors.append(CycleError(problem, "T" if library.get(cycle.tool_number()) is None else None))
         if cycle.pinned and self.material() and library.material(self.material()) is None:
-            errors.append(CycleError(f"The material \"{self.material()}\" is not in the tool database, choose another "
-                                     f"one or add it on the Materials page (Prepare).", "MATERIAL"))
+            errors.append(CycleError(tr("The material \"{material}\" is not in the tool database, choose another one "
+                                        "or add it on the Materials page (Prepare).").format(material=self.material()),
+                                     "MATERIAL"))
         return errors
 
     def save(self):
@@ -201,8 +203,8 @@ class Program:
         with open(self.file_path, encoding="utf-8") as f:
             data = json.load(f)
         if not isinstance(data, dict) or "cycles" not in data:
-            raise ValueError(f"{self.file_name} is not a SimpleCAM program")
+            raise ValueError(tr("{file} is not a SimpleCAM program").format(file=self.file_name))
         if data.get("version", VERSION) > VERSION:
-            raise ValueError(f"{self.file_name} was saved by a newer version of SimpleCAM")
+            raise ValueError(tr("{file} was saved by a newer version of SimpleCAM").format(file=self.file_name))
         self.stock_cycle.set_values(data.get("stock", {}))
         self.program_array += self.cycles_from_data(data["cycles"])

@@ -1,7 +1,9 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QButtonGroup, QCheckBox, QHBoxLayout, QPushButton, QSplitter, QStackedWidget, QVBoxLayout
 
-from Frontend.colors import Colors
+from Backend.i18n import tr
+from Frontend import appSettings
+from Frontend.colors import Colors, tab_style
 from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
 from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
 from Frontend.CustomElements.userLabels import UserBigLabel
@@ -16,7 +18,7 @@ class VisualizationPanel(UserNoInteractWidget):
     2D / 3D tabs of its header. The program page and the machine page each have one, both show the program of the
     handler. editable: the selected cycle has handles to drag in the 2D views
     """
-    def __init__(self, handler, library, title = "Visualization", editable = True):
+    def __init__(self, handler, library, title = None, editable = True):
         super().__init__()
         self.handler = handler
         self.library = library
@@ -44,26 +46,22 @@ class VisualizationPanel(UserNoInteractWidget):
         for tab in (self.tab_2d, self.tab_3d):
             tab.setCheckable(True)
             tab.setFixedWidth(50)
-            tab.setStyleSheet(f"QPushButton {{ background-color: {Colors.background_button}; }}"
-                              f"QPushButton:checked {{ background-color: {Colors.background_page}; color: white; }}")
+            tab.setStyleSheet(tab_style())
             tabs.addButton(tab)
-        self.tab_2d.setChecked(True)
-        self.grid_box = QCheckBox("Grid")
-        self.grid_box.setChecked(True)
-        self.grid_box.setToolTip("Ticked: the 3D view shows the grid and the axes")
-        self.grid_box.hide() # only for the 3D view
+        self.grid_box = QCheckBox(tr("Grid"))
+        self.grid_box.setToolTip(tr("Ticked: the 3D view shows the grid and the axes"))
         # the views show the cycles up to the selected one (stepping through the program) or all of them
         # a checkbox, its tick shows the state (a button would have to name the other one)
-        self.show_all_box = QCheckBox("Show all cycles")
-        self.show_all_box.setToolTip("Ticked: the views show the whole program. "
-                                     "Not ticked: only the cycles up to the selected one, to step through the program")
+        self.show_all_box = QCheckBox(tr("Show all cycles"))
+        self.show_all_box.setToolTip(tr("Ticked: the views show the whole program. "
+                                        "Not ticked: only the cycles up to the selected one, to step through the program"))
         for box in (self.show_all_box, self.grid_box):
-            box.setStyleSheet(f"QCheckBox {{ background-color: {Colors.background_button}; color: black; "
+            box.setStyleSheet(f"QCheckBox {{ background-color: {Colors.background_button}; color: {Colors.text}; "
                               f"font-weight: bold; padding: 0px 8px; }}")
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(0)
-        header.addWidget(UserBigLabel(title))
+        header.addWidget(UserBigLabel(title or tr("Visualization")))
         header.addWidget(self.grid_box)
         header.addWidget(self.show_all_box)
         header.addWidget(self.tab_2d)
@@ -78,6 +76,13 @@ class VisualizationPanel(UserNoInteractWidget):
         self.xz.scaleChanged.connect(self.xy.scaleView)
         self.xy.hScrollChanged.connect(self.xz.setHScroll)
         self.xz.hScrollChanged.connect(self.xy.setHScroll)
+        # the defaults of the settings page, set before the signals are connected (the program isn't drawn yet)
+        show_3d = appSettings.saved_view() == "3d"
+        (self.tab_3d if show_3d else self.tab_2d).setChecked(True)
+        self.stack.setCurrentIndex(1 if show_3d else 0)
+        self.grid_box.setVisible(show_3d) # only for the 3D view
+        self.grid_box.setChecked(appSettings.saved_grid())
+        self.view_3d.set_grid_visible(self.grid_box.isChecked())
         self.tab_3d.toggled.connect(self.set_3d_view)
         self.grid_box.toggled.connect(self.view_3d.set_grid_visible)
         self.show_all_box.toggled.connect(self.set_show_all)

@@ -3,6 +3,7 @@ import math
 import numpy as np
 
 from Backend.profilePath import Path, PathError, Segment, closed_offset, number
+from Backend.i18n import tr
 
 
 # Toolpath of Mill Profile along a closed path. There may be no free space beside the material to go down, so the tool
@@ -51,8 +52,8 @@ def ring_paths(path, distance, wall):
     except PathError:
         rings = closed_offset(path, distance) # always works
     if wall and not rings:
-        raise PathError(f"The tool doesn't fit anywhere beside the path, its center would be {abs(distance):g} away "
-                        f"from it.")
+        raise PathError(tr("The tool doesn't fit anywhere beside the path, its center would be {distance} away from "
+                           "it.").format(distance=f"{abs(distance):g}"))
     return rings
 
 
@@ -82,7 +83,7 @@ def ring_count(width, step):
     # equal steps of at most step over width: (number of steps, step)
     count = math.ceil(width / step - 1e-9)
     if count > MAX_RINGS:
-        raise PathError("There are too many side steps. Reduce Stock in XY.", key="STOCK_XY")
+        raise PathError(tr("There are too many side steps. Reduce Stock in XY."), key="STOCK_XY")
     return count, width / max(count, 1)
 
 
@@ -219,9 +220,9 @@ def finishing_walls(path, side, distance, roots, allowance, r_tool):
         points = ring.samples(SAMPLE)
         gap = np.min([root.path.distances(points) for root in roots], axis=0)
         if gap.max() > r_tool + DISTANCE_TOLERANCE:
-            raise PathError(f"The finishing pass would cut up to {gap.max():.1f} mm deep into the wall where the "
-                            f"roughing with the Finishing Allowance doesn't fit. Reduce the Finishing Allowance or use "
-                            f"a smaller tool.",
+            raise PathError(tr("The finishing pass would cut up to {depth} mm deep into the wall where the roughing "
+                               "with the Finishing Allowance doesn't fit. Reduce the Finishing Allowance or use a "
+                               "smaller tool.").format(depth=f"{gap.max():.1f}"),
                             key="FINISH_ALLOWANCE")
         root = min(roots, key=lambda loop: ring.distances(np.array([loop.path.start])).min())
         walls.setdefault(root, []).append(Loop(ring.started_at(root.path.start), distance))

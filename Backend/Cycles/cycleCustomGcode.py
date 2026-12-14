@@ -3,6 +3,7 @@ from PySide6.QtGui import QColor, QFont, Qt
 
 from Backend import cycleIcon
 from Backend.cycle import Cycle
+from Backend.i18n import tr
 
 
 class CycleCustomGcode(Cycle):
@@ -11,16 +12,16 @@ class CycleCustomGcode(Cycle):
     Program.load() also uses it for every line without a matching cycle, so those lines are written back unchanged.
     It is not visualized, shifted or rotated.
     """
-    name = "Custom Gcode"
+    name = tr("Custom Gcode")
     code = "Custom_Gcode"
     color = (30, 45, 60) # dark, not visualized
     other = True
     _default_params = {
-        "GCODE": ["G-Code", ""]
+        "GCODE": [tr("G-Code"), ""]
     }
-    description = 'One line of free G-code, **sent to the machine unchanged**, e.g. G4 P1000 to wait or PAUSE to stop until RESUME. **Not shown in the visualization** and not moved by shift or rotate.'
+    description = tr('One line of free G-code, **sent to the machine unchanged**, e.g. G4 P1000 to wait or PAUSE to stop until RESUME. **Not shown in the visualization** and not moved by shift or rotate.')
     _hints = {
-        'GCODE': 'G-Code: the command line exactly as Klipper should receive it, e.g. G4 P1000 or a macro call with parameters.',
+        'GCODE': tr('G-Code: the command line exactly as Klipper should receive it, e.g. G4 P1000 or a macro call with parameters.'),
     }
 
     def __init__(self, gcode = ""):
@@ -40,7 +41,7 @@ class CycleCustomGcode(Cycle):
         self.params[key][1] = str(value).strip()
         parts = self.params["GCODE"][1].split()
         # show the command in the program list, e.g. "Custom: M6"
-        self.name = "Custom: " + parts[0] if parts else CycleCustomGcode.name
+        self.name = tr("Custom: {command}").format(command=parts[0]) if parts else CycleCustomGcode.name
 
     def paint_icon(self, painter):
         # a "G" for a free G-code line

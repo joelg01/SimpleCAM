@@ -1,13 +1,22 @@
 import os
+import sys
 
+from PySide6.QtCore import QLibraryInfo, QProcess, QTranslator
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QStyle, QVBoxLayout, QWidget
 
+from Backend import i18n
+from Frontend import appSettings
+
+# the language and the color theme before the pages are imported: they translate and color while they are built
+appSettings.apply_saved()
+
 from Frontend.helpPage import HelpPage
-from Frontend.colors import Colors
+from Frontend.colors import Colors, palette
 from Frontend.CustomElements.bottomBar import BottomBar
 from Frontend.machinePage import MachinePage
 from Frontend.mainPage import MainPage
 from Frontend.preparePage import PreparePage
+from Frontend.settingsPage import SettingsPage
 from Backend.toolLibrary import ToolLibrary
 
 
@@ -41,8 +50,11 @@ class MainWindow(QMainWindow):
         self.machine_page = MachinePage(self.main_page, self.library) # runs the program of the main page
         self.prepare_page = PreparePage(self.library) # tools, DXF import
         self.about_page = HelpPage()
+        self.settings_page = SettingsPage() # language and color theme
+        self.settings_page.restartRequested.connect(self.restart)
+        self.restarting = False # the unsaved changes were already asked for
         self.pages = {"Program": self.main_page, "Machine": self.machine_page, "Prepare": self.prepare_page,
-                      "Help": self.about_page}
+                      "Settings": self.settings_page, "Help": self.about_page}
         for page in self.pages.values():
             self.stack.addWidget(page)
 
@@ -52,7 +64,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         # unsaved changes of the program: save, discard or keep the window open
-        if self.main_page.confirm_discard():
+        if self.restarting or self.main_page.confirm_discard():
             event.accept()
         else:
             event.ignore()
@@ -69,6 +81,15 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(page)
         self.bottom_bar.show_page(name, page.actions)
 
+    def restart(self):
+        # a new process with the saved language and theme, after the unsaved changes are saved or discarded
+        if not self.main_page.confirm_discard():
+            return
+        if not QProcess.startDetached(sys.executable, sys.argv, os.getcwd())[0]:
+            return
+        self.restarting = True
+        self.close()
+
     def open_help(self):
         # the help shows the topic of what was on screen: the selected cycle, the tools or the DXF import
         current = self.stack.currentWidget()
@@ -78,6 +99,8 @@ class MainWindow(QMainWindow):
                 self.about_page.show_cycle_topic(type(handler.active_cycle))
         elif current is self.machine_page:
             self.about_page.show_guide("Machine")
+        elif current is self.settings_page:
+            self.about_page.show_guide("Settings")
         elif current is self.prepare_page:
             self.about_page.show_guide(("Tools", "Tools", "Tools", "DXF Import")[self.prepare_page.stack.currentIndex()])
 
@@ -92,84 +115,113 @@ class MainWindow(QMainWindow):
 
 
 def apply_style(app):
-    # Global style settings
-    app.setStyleSheet("""
-        QWidget {
+    # Global style settings, in the colors of the theme (Frontend/colors.py)
+    app.setPalette(palette())
+    app.setStyleSheet(f"""
+        QWidget {{
             padding: 0px;
             margin: 0px;
-        }
-        QVBoxLayout {
+            color: {Colors.text};
+        }}
+        QVBoxLayout {{
             border-radius: 0px;
             padding: 0px;
             margin: 0px;
-        }
-        
-        QHBoxLayout {
+        }}
+
+        QHBoxLayout {{
             border-radius: 0px;
             padding: 30px;
             margin: 0px;
-        }
+        }}
 
-        QPushButton {
-            border: 1px solid #0b68a5;
+        QPushButton {{
+            border: 1px solid {Colors.background_page};
             padding: 3px;
             border-radius: 0px;
             font-size: 14px;
             font-weight: bold;
-        }
-        QLineEdit {
-            border: 1px solid #0b68a5;
+        }}
+        QPushButton:disabled {{
+            color: {Colors.text_disabled};
+        }}
+        QLineEdit {{
+            border: 1px solid {Colors.background_page};
             border-radius: 0px;
             font-weight: bold;
-        }
-        
-        QLabel {
-            border: 0px solid #0b68a5;
+        }}
+
+        QLabel {{
+            border: 0px solid {Colors.background_page};
             padding: 2px;
             border-radius: 0px;
             font-weight: bold;
             margin: 2px;
 
-        }
+        }}
 
-        QComboBox {
-            border: 1px solid #0b68a5;
+        QComboBox {{
+            border: 1px solid {Colors.background_page};
             border-radius: 0px;
             padding: 0px;
             margin: 0px;
-        }
-        
-        QMenu {
-            background-color: #0b68a5;     /* menu background */
-            color: white;                  /* text color */
+        }}
+        QComboBox QAbstractItemView {{
+            background-color: {Colors.background_light};
+            selection-background-color: {Colors.selection};
+            selection-color: {Colors.text_selected};
+        }}
+
+        QMenu {{
+            background-color: {Colors.accent};     /* menu background */
+            color: {Colors.menu_text};         /* text color */
             border: 1px solid #555;
             padding: 2px;
-        }
-        QMenu::item {
-        background-color: #62c7dd;
-        }
-        QCheckBox {
-            color: #62c7dd;
-        }
-        QCheckBox::indicator {
+        }}
+        QMenu::item {{
+        background-color: {Colors.background_button};
+        }}
+        QMenu::item:disabled {{
+            color: {Colors.text_disabled};
+        }}
+        QToolTip {{
+            background-color: {Colors.background_light};
+            color: {Colors.text};
+            border: 1px solid {Colors.background_page};
+        }}
+        QCheckBox {{
+            color: {Colors.background_button};
+        }}
+        QCheckBox::indicator {{
             width: 14px;
             height: 14px;
-            border: 2px solid #0b68a5;
+            border: 2px solid {Colors.accent};
             border-radius: 5px;
-        }
-        QCheckBox::indicator:unchecked {
-            background-color: #a7e4e6;
-        }
-        QCheckBox::indicator:checked {
-            background-color: #0b68a5;
+        }}
+        QCheckBox::indicator:unchecked {{
+            background-color: {Colors.background_light};
+        }}
+        QCheckBox::indicator:checked {{
+            background-color: {Colors.accent};
             image: url("CHECK_ICON"); /* the styled indicator replaces the tick Qt draws */
-        }
+        }}
     """.replace("CHECK_ICON", os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                           "Frontend", "icons", "check.svg").replace("\\", "/")))
 
 
+def install_qt_translation(app):
+    # Qt's own texts (the buttons of message boxes, file dialogs) in the language of the app
+    language = i18n.language()
+    if language == i18n.DEFAULT:
+        return
+    translator = QTranslator(app)
+    if translator.load(f"qtbase_{language}", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+        app.installTranslator(translator)
+
+
 if __name__ == "__main__":
     app = QApplication([])
+    install_qt_translation(app)
     apply_style(app)
 
     # ... load your windows or widgets

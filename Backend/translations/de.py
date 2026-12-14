@@ -1,0 +1,1254 @@
+# German translations of the app texts: English text (as written in the code) -> German.
+# Backend/translations/check.py lists missing ones. Keep the {fields} and the **bold** marks of the English text.
+TEXTS = {
+    'Custom Gcode':
+        'Eigener G-Code',
+    'G-Code':
+        'G-Code',
+    'One line of free G-code, **sent to the machine unchanged**, e.g. G4 P1000 to wait or PAUSE to stop until RESUME. **Not shown in the visualization** and not moved by shift or rotate.':
+        'Eine Zeile freier G-Code, **unverändert an die Maschine gesendet**, z. B. G4 P1000 zum Warten oder PAUSE zum Anhalten bis RESUME. **Wird in der Ansicht nicht gezeigt** und beim Verschieben oder Drehen nicht mitbewegt.',
+    'G-Code: the command line exactly as Klipper should receive it, e.g. G4 P1000 or a macro call with parameters.':
+        'G-Code: die Befehlszeile genau so, wie Klipper sie bekommen soll, z. B. G4 P1000 oder ein Makroaufruf mit Parametern.',
+    'Custom: {command}':
+        'Eigener: {command}',
+    'Drill Hole':
+        'Bohrung',
+    'X Position':
+        'X-Position',
+    'Y Position':
+        'Y-Position',
+    'Z Position':
+        'Z-Position',
+    'Stock in Z':
+        'Material in Z',
+    'Drills a hole at one position, pecking in passes of Step Z and retracting to the approach height after each peck.':
+        'Bohrt ein Loch an einer Position, in Schritten der Zustellung Z mit Rückzug auf die Anfahrhöhe nach jedem Schritt (Spanbrechen).',
+    'Position of the hole center.':
+        'Position der Lochmitte.',
+    'Mill Arc':
+        'Bogen fräsen',
+    'X Start Position':
+        'X-Startposition',
+    'Y Start Position':
+        'Y-Startposition',
+    'X End Position':
+        'X-Endposition',
+    'Y End Position':
+        'Y-Endposition',
+    'Radius':
+        'Radius',
+    'Stock in XY':
+        'Material in XY',
+    'Overtravel at Start':
+        'Überlauf am Start',
+    'Overtravel at End':
+        'Überlauf am Ende',
+    'Finishing Allowance':
+        'Schlichtaufmaß',
+    'Finishing Passes':
+        'Schlichtdurchgänge',
+    'Mills along an arc, e.g. a **corner radius on the outside** of a rectangle. The arc Start → End is the finished wall, it turns clockwise around the part with its center on the right, the material (Stock in XY wide) **lies on its left side** like in Mill Line. The overtravel continues the wall straight along the tangent before Start and after End. The tool comes in and leaves along the tangents of the arc, **the material beyond the arc ends and the overtravel must be removed already** (the sides of the rectangle).':
+        'Fräst entlang eines Bogens, z. B. einen **Eckenradius außen** an einem Rechteck. Der Bogen Start → Ende ist die fertige Wand, er dreht im Uhrzeigersinn um das Teil mit dem Mittelpunkt rechts, das Material (Material in XY breit) **liegt links davon** wie bei Linie fräsen. Der Überlauf verlängert die Wand gerade entlang der Tangente vor Start und nach Ende. Das Werkzeug fährt entlang der Tangenten des Bogens ein und aus, **das Material jenseits der Bogenenden und des Überlaufs muss schon entfernt sein** (die Seiten des Rechtecks).',
+    'Start of the arc on the finished wall, for a corner where it touches the first side. **The material to remove lies to the left of the direction Start → End.**':
+        'Start des Bogens an der fertigen Wand, bei einer Ecke dort, wo er die erste Seite berührt. **Das zu entfernende Material liegt links der Richtung Start → Ende.**',
+    'End of the arc on the finished wall, for a corner where it touches the second side.':
+        'Ende des Bogens an der fertigen Wand, bei einer Ecke dort, wo er die zweite Seite berührt.',
+    'Overtravel at Start: length of a straight wall along the tangent **before Start**, milled with the arc in every pass. 0: the wall starts at Start.':
+        'Überlauf am Start: Länge einer geraden Wand entlang der Tangente **vor Start**, in jedem Durchgang mit dem Bogen gefräst. 0: die Wand beginnt bei Start.',
+    'Overtravel at End: length of a straight wall along the tangent **after End**, milled with the arc in every pass. 0: the wall ends at End.':
+        'Überlauf am Ende: Länge einer geraden Wand entlang der Tangente **nach Ende**, in jedem Durchgang mit dem Bogen gefräst. 0: die Wand endet bei Ende.',
+    'Radius: radius of the finished arc. Its center lies on the right of Start → End, the arc is at most a half circle. **Must be at least half the distance between Start and End.**':
+        'Radius: Radius des fertigen Bogens. Sein Mittelpunkt liegt rechts von Start → Ende, der Bogen ist höchstens ein Halbkreis. **Muss mindestens der halbe Abstand zwischen Start und Ende sein.**',
+    'Stock in XY: width of the material **left of the arc** that gets removed, measured from the arc outwards. It is removed in equal side steps. For a corner the material is thickest in the middle of the arc.':
+        'Material in XY: Breite des Materials **links vom Bogen**, das entfernt wird, vom Bogen nach außen gemessen. Es wird in gleichen seitlichen Zustellungen abgetragen. Bei einer Ecke ist das Material in der Mitte des Bogens am dicksten.',
+    'the corner of the tangents lies {distance} from the arc.':
+        'die Ecke der Tangenten liegt {distance} vom Bogen entfernt.',
+    'Stock in XY ({value}) must be at least 0.1.':
+        'Material in XY ({value}) muss mindestens 0.1 sein.',
+    '{parameter} ({value}) must not be negative.':
+        '{parameter} ({value}) darf nicht negativ sein.',
+    'Start and End are the same point.':
+        'Start und Ende sind derselbe Punkt.',
+    'Radius ({radius}) is smaller than half the distance between Start and End ({half}).':
+        'Radius ({radius}) ist kleiner als der halbe Abstand zwischen Start und Ende ({half}).',
+    'Circular Pocket':
+        'Kreistasche',
+    'X Middle Position':
+        'X-Mittelpunkt',
+    'Y Middle Position':
+        'Y-Mittelpunkt',
+    'Helix Ratio':
+        'Helix-Verhältnis',
+    'Mills a round pocket: plunges in a helix at the center, then spirals outwards to the diameter.':
+        'Fräst eine runde Tasche: taucht in einer Helix in der Mitte ein und fräst dann spiralförmig nach außen bis zum Durchmesser.',
+    'Center of the pocket.':
+        'Mittelpunkt der Tasche.',
+    'Diameter: diameter of the finished pocket. **Must be larger than 2 × (helix radius + tool radius).**':
+        'Durchmesser: Durchmesser der fertigen Tasche. **Muss größer sein als 2 × (Helixradius + Werkzeugradius).**',
+    'Helix Ratio: radius of the helix entry as a fraction of the tool radius (helix radius = tool radius × ratio). Larger values plunge more gently but need a larger pocket.':
+        'Helix-Verhältnis: Radius der Helix beim Eintauchen als Anteil des Werkzeugradius (Helixradius = Werkzeugradius × Verhältnis). Größere Werte tauchen sanfter ein, brauchen aber eine größere Tasche.',
+    'Diameter / 2 ({radius}) must be at least 0.1 larger than helix radius + tool radius + Finishing Allowance ({inside}), the diameter at least {minimum}.':
+        'Durchmesser / 2 ({radius}) muss mindestens 0.1 größer sein als Helixradius + Werkzeugradius + Schlichtaufmaß ({inside}), der Durchmesser also mindestens {minimum}.',
+    'Circular Stem':
+        'Kreiszapfen',
+    'Stem Diameter':
+        'Zapfendurchmesser',
+    'Mills around a round stem so that it remains standing. The material is removed in a ring Stock in XY wide around the stem.':
+        'Fräst um einen runden Zapfen herum, sodass er stehen bleibt. Das Material wird in einem Ring von der Breite Material in XY um den Zapfen entfernt.',
+    'Center of the stem.':
+        'Mittelpunkt des Zapfens.',
+    'Stem Diameter: diameter of the finished stem.':
+        'Zapfendurchmesser: Durchmesser des fertigen Zapfens.',
+    'Stock in XY: width of the ring around the stem that gets removed, **measured from the stem outwards**.':
+        'Material in XY: Breite des Rings um den Zapfen, der entfernt wird, **vom Zapfen nach außen gemessen**.',
+    'Face Surface':
+        'Planfräsen',
+    'Width':
+        'Breite',
+    'Finish Last Layer':
+        'Letzte Lage schlichten',
+    'Faces a rectangular surface flat. The line Start → End is one edge, the surface **extends Width to its left** (seen in the direction Start → End). Each layer enters from outside at the corner left of Start and **spirals clockwise from the edges to the middle**, so the material is always on the right of the tool (climb milling) and it does not lift within a layer. **It enters from outside and reaches past the edges, so the surface must be open on all sides** (e.g. the top of the stock). Like the other cycles it takes **as few layers as the Step Z of the tool allows**, and the rings are as far apart as the cutting cross-section allows at that depth, **at most 70 % of the tool diameter**. The outer ring takes no more, even on a surface as big as the stock, so its tool center can run outside the edges.':
+        'Fräst eine rechteckige Fläche plan. Die Linie Start → Ende ist eine Kante, die Fläche **reicht um die Breite nach links** (in Richtung Start → Ende gesehen). Jede Lage fährt von außen an der Ecke links von Start ein und **fräst spiralförmig im Uhrzeigersinn von den Kanten zur Mitte**, so liegt das Material immer rechts vom Werkzeug (Gleichlauf) und es hebt innerhalb einer Lage nicht ab. **Es fährt von außen ein und über die Kanten hinaus, die Fläche muss also auf allen Seiten offen sein** (z. B. die Oberseite des Rohteils). Wie die anderen Zyklen nimmt es **so wenige Lagen, wie die Zustellung Z des Werkzeugs erlaubt**, und die Ringe liegen so weit auseinander, wie der Spanungsquerschnitt in dieser Tiefe erlaubt, **höchstens 70 % des Werkzeugdurchmessers**. Der äußere Ring nimmt nicht mehr, auch auf einer Fläche so groß wie das Rohteil, daher kann seine Werkzeugmitte außerhalb der Kanten laufen.',
+    'First corner of the surface, on the edge Start → End.':
+        'Erste Ecke der Fläche, auf der Kante Start → Ende.',
+    'Second corner of the surface, on the edge Start → End.':
+        'Zweite Ecke der Fläche, auf der Kante Start → Ende.',
+    'Width: size of the surface perpendicular to Start → End, it lies **to the left of the direction Start → End**.':
+        'Breite: Größe der Fläche quer zu Start → Ende, sie liegt **links der Richtung Start → Ende**.',
+    'Finish Last Layer: **On mills the last layer (the finished surface) with the finishing feed** of the tool, slower but cleaner. Off mills every layer with the normal feed.':
+        'Letzte Lage schlichten: **Ein fräst die letzte Lage (die fertige Fläche) mit dem Schlichtvorschub** des Werkzeugs, langsamer, aber sauberer. Aus fräst jede Lage mit dem normalen Vorschub.',
+    'Start → End ({length}) and Width ({width}) must be at least 0.1.':
+        'Start → Ende ({length}) und Breite ({width}) müssen mindestens 0.1 sein.',
+    'Mill Line':
+        'Linie fräsen',
+    'Faces away material along a line. The line Start → End is the finished wall, the material (Stock in XY wide) **lies on its left side**, seen in the direction Start → End.':
+        'Fräst Material entlang einer Linie ab. Die Linie Start → Ende ist die fertige Wand, das Material (Material in XY breit) **liegt links davon**, in Richtung Start → Ende gesehen.',
+    'Start point of the finished wall. **The material to remove lies to the left of the direction Start → End.**':
+        'Startpunkt der fertigen Wand. **Das zu entfernende Material liegt links der Richtung Start → Ende.**',
+    'End point of the finished wall.':
+        'Endpunkt der fertigen Wand.',
+    'Stock in XY: width of the material **left of the line** that gets removed, measured perpendicular to the line. It is removed in equal side steps.':
+        'Material in XY: Breite des Materials **links der Linie**, das entfernt wird, senkrecht zur Linie gemessen. Es wird in gleichen seitlichen Zustellungen abgetragen.',
+    'Open Rect Pocket':
+        'Offene Rechtecktasche',
+    'Mills a pocket that is open on one side. The line Start → End is the closed side wall, the pocket **extends Stock in XY to its left** (seen in the direction Start → End) and is limited by the perpendicular lines through Start and End.':
+        'Fräst eine Tasche, die auf einer Seite offen ist. Die Linie Start → Ende ist die geschlossene Seitenwand, die Tasche **reicht um Material in XY nach links** (in Richtung Start → Ende gesehen) und wird von den Senkrechten durch Start und Ende begrenzt.',
+    'First corner of the pocket, on the closed side wall.':
+        'Erste Ecke der Tasche, an der geschlossenen Seitenwand.',
+    'Second corner of the pocket, on the closed side wall.':
+        'Zweite Ecke der Tasche, an der geschlossenen Seitenwand.',
+    'Corner Radius: radius of the two inner corners at Start and End. **Must be at least 1 mm larger than the tool radius, and Start → End must be at least 2 × Corner Radius long.**':
+        'Eckenradius: Radius der beiden inneren Ecken bei Start und Ende. **Muss mindestens 1 mm größer sein als der Werkzeugradius, und Start → Ende muss mindestens 2 × Eckenradius lang sein.**',
+    'Stock in XY: depth of the pocket away from the wall, measured perpendicular to Start → End.':
+        'Material in XY: Tiefe der Tasche von der Wand weg, senkrecht zu Start → Ende gemessen.',
+    'Corner Radius ({radius}) must be at least 1 larger than the tool radius ({tool}).':
+        'Eckenradius ({radius}) muss mindestens 1 größer sein als der Werkzeugradius ({tool}).',
+    'Corner Radius ({radius}) must be larger than the tool radius + Finishing Allowance ({sum}).':
+        'Eckenradius ({radius}) muss größer sein als Werkzeugradius + Schlichtaufmaß ({sum}).',
+    'Start → End ({length}) must be at least 2 × Corner Radius ({minimum}) long.':
+        'Start → Ende ({length}) muss mindestens 2 × Eckenradius ({minimum}) lang sein.',
+    'Polygon Pocket':
+        'Polygontasche',
+    'Corners':
+        'Ecken',
+    'Rotation':
+        'Drehung',
+    'Incircle Diameter':
+        'Inkreisdurchmesser',
+    'Mills a regular polygon pocket with the first corner at the Rotation angle from X+. First clears the incircle like a circular pocket, then mills out the corners.':
+        'Fräst eine regelmäßige Polygontasche mit der ersten Ecke im Drehwinkel von X+. Räumt zuerst den Inkreis wie eine Kreistasche aus und fräst dann die Ecken aus.',
+    'Center of the polygon.':
+        'Mittelpunkt des Polygons.',
+    'Corners: number of corners, **at least 3**. With Rotation 0 the first corner is in X+: 6 has its flats parallel to X, 4 is a diamond.':
+        'Ecken: Anzahl der Ecken, **mindestens 3**. Mit Drehung 0 liegt die erste Ecke in X+: bei 6 sind die Schlüsselflächen parallel zu X, 4 ist eine Raute.',
+    'Rotation: angle of the first corner in degrees from X+, **counterclockwise**. E.g. 45 turns a square with 4 corners so that its sides are parallel to X and Y.':
+        'Drehung: Winkel der ersten Ecke in Grad von X+, **gegen den Uhrzeigersinn**. Z. B. dreht 45 ein Quadrat mit 4 Ecken so, dass seine Seiten parallel zu X und Y sind.',
+    'Incircle Diameter: diameter of the circle touching all flats. For an even number of corners this is the **width across flats**, e.g. 13 for an M8 nut.':
+        'Inkreisdurchmesser: Durchmesser des Kreises, der alle Seiten berührt. Bei einer geraden Anzahl Ecken ist das die **Schlüsselweite**, z. B. 13 für eine M8-Mutter.',
+    'Helix Ratio: radius of the helix entry of the circular pocket that clears the center, as a fraction of the tool radius (helix radius = tool radius × ratio).':
+        'Helix-Verhältnis: Radius der Helix beim Eintauchen der Kreistasche, die die Mitte ausräumt, als Anteil des Werkzeugradius (Helixradius = Werkzeugradius × Verhältnis).',
+    'Corners ({count}) must be at least 3.':
+        'Ecken ({count}) müssen mindestens 3 sein.',
+    'Incircle Diameter / 2 ({radius}) must be at least 0.1 larger than the tool radius + Finishing Allowance ({inside}).':
+        'Inkreisdurchmesser / 2 ({radius}) muss mindestens 0.1 größer sein als Werkzeugradius + Schlichtaufmaß ({inside}).',
+    'Mill Profile':
+        'Kontur fräsen',
+    'Path':
+        'Pfad',
+    'Material on the Right':
+        'Material rechts',
+    'Offset':
+        'Versatz',
+    'Return along Path':
+        'Rückweg entlang Pfad',
+    'Free beyond Stock':
+        'Frei hinter Material',
+    'Mills along a path of G1, G2 and G3 lines, the finished wall follows the path at the Offset. The material (Stock in XY wide) lies **on the left of the path**, or on the right with "Material on the Right". A closed path is entered on a ramp and cut in rings. **Where the tool does not fit (a notch or gap narrower than the tool), it passes by and leaves that material.** **The CAM calculates the toolpath with the tool of the last Tool Change before it.**':
+        'Fräst entlang eines Pfads aus G1-, G2- und G3-Zeilen, die fertige Wand folgt dem Pfad im Abstand Versatz. Das Material (Material in XY breit) liegt **links vom Pfad**, oder rechts mit "Material rechts". Ein geschlossener Pfad wird über eine Rampe angefahren und in Ringen gefräst. **Wo das Werkzeug nicht hineinpasst (eine Kerbe oder Lücke schmaler als das Werkzeug), fährt es vorbei und lässt das Material stehen.** **Das CAM berechnet die Werkzeugbahn mit dem Werkzeug des letzten Werkzeugwechsels davor.**',
+    'Path: one move per line. The first line is the start point (G1 X0 Y0), then G1 X Y for a line, G2 (clockwise) or G3 (counterclockwise) X Y I J for an arc with its center at I J relative to the start of the arc. A missing X or Y keeps the last value. Text after ; is ignored. **If the path ends at its start it is closed and milled all around.** "Prepare", "DXF Import" makes such a path from a drawing.':
+        'Pfad: eine Bewegung pro Zeile. Die erste Zeile ist der Startpunkt (G1 X0 Y0), dann G1 X Y für eine Gerade, G2 (im Uhrzeigersinn) oder G3 (gegen den Uhrzeigersinn) X Y I J für einen Bogen mit dem Mittelpunkt bei I J relativ zum Bogenanfang. Ein fehlendes X oder Y behält den letzten Wert. Text nach ; wird ignoriert. **Endet der Pfad an seinem Start, ist er geschlossen und wird rundum gefräst.** "Vorbereiten", "DXF-Import" erzeugt einen solchen Pfad aus einer Zeichnung.',
+    'Material on the Right: the material to remove lies **on the right of the path**, seen in its direction. Off: on the left.':
+        'Material rechts: das zu entfernende Material liegt **rechts vom Pfad**, in seiner Richtung gesehen. Aus: links.',
+    'Offset: distance from the path to the finished wall, **towards the material**. 0 mills the wall exactly on the path, a positive value leaves material for a later pass, a negative value (down to minus the tool radius) cuts beyond the path.':
+        'Versatz: Abstand vom Pfad zur fertigen Wand, **zum Material hin**. 0 fräst die Wand genau auf dem Pfad, ein positiver Wert lässt Material für einen späteren Durchgang stehen, ein negativer Wert (bis minus Werkzeugradius) schneidet über den Pfad hinaus.',
+    'Stock in XY: width of the material beside the path that gets removed, measured from the finished wall. It is removed in equal side steps, the last one at the wall. **On a closed path at least the tool diameter, unless "Free beyond Stock" is on.** On the inside a large value clears the whole pocket.':
+        'Material in XY: Breite des Materials neben dem Pfad, das entfernt wird, von der fertigen Wand gemessen. Es wird in gleichen seitlichen Zustellungen abgetragen, die letzte an der Wand. **Bei einem geschlossenen Pfad mindestens der Werkzeugdurchmesser, außer "Frei hinter Material" ist an.** Innen räumt ein großer Wert die ganze Tasche aus.',
+    'Return along Path: after each pass the tool lifts {lift} mm, moves {away} mm away from the wall and goes back along the path to its start, over the material it has just cut. Shorter than going around above the part. **A closed path needs no return, there it has no effect.** Off: it goes up to the approach height after each pass and back from there.':
+        'Rückweg entlang Pfad: nach jedem Durchgang hebt das Werkzeug {lift} mm ab, fährt {away} mm von der Wand weg und entlang des Pfads zurück zu seinem Start, über das eben gefräste Material. Kürzer als oben um das Teil herum. **Ein geschlossener Pfad braucht keinen Rückweg, dort hat es keine Wirkung.** Aus: es fährt nach jedem Durchgang auf die Anfahrhöhe und von dort zurück.',
+    'Free beyond Stock: **only for a closed path**. On: there is no material beyond Stock in XY (e.g. a pocket that is already roughed), so the tool takes the full depth steps. Off: the material is solid, the tool cuts with its full width and takes smaller depth steps, like Mill Slot.':
+        'Frei hinter Material: **nur für einen geschlossenen Pfad**. Ein: hinter Material in XY ist kein Material (z. B. eine schon geschruppte Tasche), das Werkzeug nimmt die volle Zustellung in Z. Aus: das Material ist massiv, das Werkzeug schneidet mit voller Breite und nimmt kleinere Zustellungen in Z, wie Nut fräsen.',
+    'On: material right':
+        'Ein: Material rechts',
+    'Off: material left':
+        'Aus: Material links',
+    'pass':
+        'Durchgang',
+    'On: back along the path':
+        'Ein: zurück entlang Pfad',
+    'Off: back over the top':
+        'Aus: zurück über oben',
+    'solid':
+        'massiv',
+    'free':
+        'frei',
+    'On: full depth steps':
+        'Ein: volle Zustellung',
+    'Off: smaller steps':
+        'Aus: kleinere Zustellung',
+    'Start':
+        'Start',
+    'Center':
+        'Mitte',
+    'Return along Path: {error} Switch it off to return at the approach height.':
+        'Rückweg entlang Pfad: {error} Schalte es aus, um auf der Anfahrhöhe zurückzufahren.',
+    "There is no room for the tool to go down beside the material: the path {distance} away from it doesn't fit ({error}) Reduce Stock in XY.":
+        'Neben dem Material ist kein Platz, um das Werkzeug abzusenken: der Pfad im Abstand {distance} passt nicht ({error}) Verringere Material in XY.',
+    'Offset ({offset}) must be at least minus the tool radius (-{radius}).':
+        'Versatz ({offset}) muss mindestens minus Werkzeugradius sein (-{radius}).',
+    'Rect Pocket':
+        'Rechtecktasche',
+    'Mills a closed rectangular pocket with rounded corners. The line Start → End is one side wall, the pocket **extends Width to its left** (seen in the direction Start → End). Each pass plunges in a helix at the center, spirals out to the full width, clears the long side with half circles, then the corners and the contour.':
+        'Fräst eine geschlossene rechteckige Tasche mit runden Ecken. Die Linie Start → Ende ist eine Seitenwand, die Tasche **reicht um die Breite nach links** (in Richtung Start → Ende gesehen). Jeder Durchgang taucht in einer Helix in der Mitte ein, fräst spiralförmig bis zur vollen Breite, räumt die lange Seite mit Halbkreisen aus, dann die Ecken und die Kontur.',
+    'First corner of the pocket, on the side wall Start → End.':
+        'Erste Ecke der Tasche, an der Seitenwand Start → Ende.',
+    'Second corner of the pocket, on the side wall Start → End.':
+        'Zweite Ecke der Tasche, an der Seitenwand Start → Ende.',
+    'Width: size of the pocket perpendicular to Start → End, it lies **to the left of the direction Start → End**.':
+        'Breite: Größe der Tasche quer zu Start → Ende, sie liegt **links der Richtung Start → Ende**.',
+    'Corner Radius: radius of all four corners. **Must be at least 1 mm larger than the tool radius, and Start → End and Width must be at least 2 × Corner Radius.**':
+        'Eckenradius: Radius aller vier Ecken. **Muss mindestens 1 mm größer sein als der Werkzeugradius, und Start → Ende und Breite müssen mindestens 2 × Eckenradius sein.**',
+    'Helix Ratio: radius of the helix entry at the center as a fraction of the tool radius (helix radius = tool radius × ratio). **The shorter side must be at least 2 × (helix radius + tool radius) + 0.2.**':
+        'Helix-Verhältnis: Radius der Helix beim Eintauchen in der Mitte als Anteil des Werkzeugradius (Helixradius = Werkzeugradius × Verhältnis). **Die kürzere Seite muss mindestens 2 × (Helixradius + Werkzeugradius) + 0.2 sein.**',
+    'Start → End ({length}) and Width ({width}) must be at least 2 × Corner Radius ({minimum}).':
+        'Start → Ende ({length}) und Breite ({width}) müssen mindestens 2 × Eckenradius ({minimum}) sein.',
+    "The helix (radius {radius}) doesn't fit, the shorter side must be at least {minimum} long (with the Finishing Allowance).":
+        'Die Helix (Radius {radius}) passt nicht, die kürzere Seite muss mindestens {minimum} lang sein (mit dem Schlichtaufmaß).',
+    'Mill Slot':
+        'Nut fräsen',
+    'Mills a slot **as wide as the tool**, with the tool center moving from Start to End. Each pass plunges at Start. The step down is limited further because the full tool width cuts.':
+        'Fräst eine Nut **so breit wie das Werkzeug**, die Werkzeugmitte fährt von Start nach Ende. Jeder Durchgang taucht bei Start ein. Die Zustellung in Z ist kleiner, weil das Werkzeug mit voller Breite schneidet.',
+    'Start of the slot (tool center). **The tool plunges here on every pass.**':
+        'Start der Nut (Werkzeugmitte). **Hier taucht das Werkzeug in jedem Durchgang ein.**',
+    'End of the slot (tool center).':
+        'Ende der Nut (Werkzeugmitte).',
+    'Grid Pattern':
+        'Rastermuster',
+    'Grid':
+        'Raster',
+    'Count in X':
+        'Anzahl in X',
+    'Count in Y':
+        'Anzahl in Y',
+    'Spacing in X':
+        'Abstand in X',
+    'Spacing in Y':
+        'Abstand in Y',
+    'Repeats the cycle in a rectangular grid. **The position below is the first copy**, the others follow in the positive direction of X and Y (negative spacing: the other way). Each copy runs the whole cycle.':
+        'Wiederholt den Zyklus in einem rechteckigen Raster. **Die Position unten ist die erste Kopie**, die anderen folgen in positiver Richtung von X und Y (negativer Abstand: in die andere Richtung). Jede Kopie fährt den ganzen Zyklus.',
+    'Count in X: number of copies in X, **at least 1**.':
+        'Anzahl in X: Anzahl der Kopien in X, **mindestens 1**.',
+    'Count in Y: number of copies in Y, **at least 1**.':
+        'Anzahl in Y: Anzahl der Kopien in Y, **mindestens 1**.',
+    'Spacing in X: distance from one copy to the next, measured between the same points of the copies. Negative goes in the other direction.':
+        'Abstand in X: Abstand von einer Kopie zur nächsten, zwischen den gleichen Punkten der Kopien gemessen. Negativ geht in die andere Richtung.',
+    'Spacing in Y: distance from one copy to the next, measured between the same points of the copies. Negative goes in the other direction.':
+        'Abstand in Y: Abstand von einer Kopie zur nächsten, zwischen den gleichen Punkten der Kopien gemessen. Negativ geht in die andere Richtung.',
+    'Count in {axis} ({count}) must be at least 1.':
+        'Anzahl in {axis} ({count}) muss mindestens 1 sein.',
+    'Spacing in {axis} must not be 0 with more than one copy.':
+        'Abstand in {axis} darf bei mehr als einer Kopie nicht 0 sein.',
+    'Mirror Pattern':
+        'Spiegelmuster',
+    'Mirror':
+        'Spiegel',
+    'Line X':
+        'Linie X',
+    'Line Y':
+        'Linie Y',
+    'Line Angle':
+        'Linienwinkel',
+    'Runs the cycle and then a copy mirrored across a line. **The position below is the original**, the line is set by a point on it and its direction.':
+        'Fährt den Zyklus und dann eine an einer Linie gespiegelte Kopie. **Die Position unten ist das Original**, die Linie ist durch einen Punkt auf ihr und ihre Richtung festgelegt.',
+    'Line X: X position of a point on the mirror line.':
+        'Linie X: X-Position eines Punkts auf der Spiegellinie.',
+    'Line Y: Y position of a point on the mirror line.':
+        'Linie Y: Y-Position eines Punkts auf der Spiegellinie.',
+    'Line Angle: direction of the mirror line in degrees. **90 is parallel to Y** (mirrors left and right), **0 is parallel to X** (mirrors front and back).':
+        'Linienwinkel: Richtung der Spiegellinie in Grad. **90 ist parallel zu Y** (spiegelt links und rechts), **0 ist parallel zu X** (spiegelt vorne und hinten).',
+    'Circle Pattern':
+        'Kreismuster',
+    'Circle':
+        'Kreis',
+    'Count':
+        'Anzahl',
+    'Center X':
+        'Mittelpunkt X',
+    'Center Y':
+        'Mittelpunkt Y',
+    'Segment Angle':
+        'Segmentwinkel',
+    'Repeats the cycle around a center point, **the cycle turns with the pattern**. **The position below is the first copy**.':
+        'Wiederholt den Zyklus um einen Mittelpunkt, **der Zyklus dreht sich mit dem Muster**. **Die Position unten ist die erste Kopie**.',
+    'Count: number of copies **including the first one**, at least 1.':
+        'Anzahl: Anzahl der Kopien **einschließlich der ersten**, mindestens 1.',
+    'Center X: center of the circle the copies are spread around.':
+        'Mittelpunkt X: Mittelpunkt des Kreises, um den die Kopien verteilt werden.',
+    'Center Y: center of the circle the copies are spread around.':
+        'Mittelpunkt Y: Mittelpunkt des Kreises, um den die Kopien verteilt werden.',
+    'Segment Angle: part of the circle the copies are spread over, counterclockwise, negative is clockwise. **360 spreads them evenly around the full circle.** Less puts the first and the last copy at the two ends of the segment, e.g. 3 copies over 90 are at 0, 45 and 90 degrees.':
+        'Segmentwinkel: Teil des Kreises, über den die Kopien verteilt werden, gegen den Uhrzeigersinn, negativ im Uhrzeigersinn. **360 verteilt sie gleichmäßig über den ganzen Kreis.** Weniger setzt die erste und die letzte Kopie an die beiden Enden des Segments, z. B. liegen 3 Kopien über 90 bei 0, 45 und 90 Grad.',
+    'Count ({count}) must be at least 1.':
+        'Anzahl ({count}) muss mindestens 1 sein.',
+    'Segment Angle must not be 0 with more than one copy.':
+        'Segmentwinkel darf bei mehr als einer Kopie nicht 0 sein.',
+    'Segment Angle ({angle}) must not be more than 360 degrees.':
+        'Segmentwinkel ({angle}) darf nicht mehr als 360 Grad sein.',
+    'Reset Rotation':
+        'Drehung zurücksetzen',
+    'Turns all rotary axes back to 0. The following cycles use the original coordinates of the part again.':
+        'Dreht alle Drehachsen zurück auf 0. Die folgenden Zyklen verwenden wieder die ursprünglichen Koordinaten des Teils.',
+    'Rotate Axes':
+        'Achsen drehen',
+    'A point of the part in the original work coordinates. **It becomes X0 Y0 Z0 of the following cycles**, so put it on the face to mill: Z0 is then that surface.':
+        'Ein Punkt des Teils in den ursprünglichen Werkstückkoordinaten. **Er wird X0 Y0 Z0 der folgenden Zyklen**, lege ihn also auf die zu fräsende Fläche: Z0 ist dann diese Oberfläche.',
+    'A Angle':
+        'A-Winkel',
+    'B Angle':
+        'B-Winkel',
+    'C Angle':
+        'C-Winkel',
+    'Rotation Point X':
+        'Drehpunkt X',
+    'Rotation Point Y':
+        'Drehpunkt Y',
+    'Rotation Point Z':
+        'Drehpunkt Z',
+    'Retracts, turns the rotary axes and stops, the following cycles are programmed for the part in that position. **Only B turns the program axes**, so Z always runs along the tool. A and C keep X, Y and Z parallel to the machine and move the rotation point with the table.':
+        'Fährt hoch, dreht die Drehachsen und hält an, die folgenden Zyklen sind für das Teil in dieser Lage programmiert. **Nur B dreht die Programmachsen**, sodass Z immer entlang des Werkzeugs läuft. A und C lassen X, Y und Z parallel zur Maschine und bewegen den Drehpunkt mit dem Tisch.',
+    'A Angle: table around X, **absolute** in degrees. Positive moves the +Y side of the table down.':
+        'A-Winkel: Tisch um X, **absolut** in Grad. Positiv bewegt die +Y-Seite des Tischs nach unten.',
+    'B Angle: head around Y, **absolute** in degrees. The program axes turn with the head.':
+        'B-Winkel: Kopf um Y, **absolut** in Grad. Die Programmachsen drehen sich mit dem Kopf.',
+    'C Angle: table around Z, **absolute** in degrees. Positive turns the table clockwise seen from above.':
+        'C-Winkel: Tisch um Z, **absolut** in Grad. Positiv dreht den Tisch von oben gesehen im Uhrzeigersinn.',
+    'Stock':
+        'Rohteil',
+    'Size from Cycles':
+        'Größe aus Zyklen',
+    'X Start':
+        'X-Start',
+    'Y Start':
+        'Y-Start',
+    'X Size':
+        'X-Größe',
+    'Y Size':
+        'Y-Größe',
+    'Z Top':
+        'Z oben',
+    'Z Bottom':
+        'Z unten',
+    'The raw material shown in the 3D view, always the first entry of the program. **It doesn\'t move the machine.** Add the machining with "Add Cycle". A defined stock is kept in the file by "Save Program".':
+        'Das Rohmaterial, das in der 3D-Ansicht gezeigt wird, immer der erste Eintrag des Programms. **Es bewegt die Maschine nicht.** Die Bearbeitung kommt mit "Zyklus hinzufügen" dazu. Ein festgelegtes Rohteil wird mit "Programm speichern" in der Datei gespeichert.',
+    "Material: what the program cuts, one of the materials of the tool database (Prepare). **Every tool change writes the cutting data of its tool in this material** into the program, so the program doesn't depend on the tool data stored on the machine.":
+        'Werkstoff: was das Programm zerspant, einer der Werkstoffe der Werkzeugdatenbank (Vorbereiten). **Jeder Werkzeugwechsel schreibt die Schnittdaten seines Werkzeugs in diesem Werkstoff** ins Programm, so hängt das Programm nicht von den auf der Maschine gespeicherten Werkzeugdaten ab.',
+    "Size from Cycles: the block around all cycles with a margin of 5 mm, cycles after a Rotate Axes don't count. **Typing a value below switches it off** and defines the stock.":
+        'Größe aus Zyklen: der Quader um alle Zyklen mit 5 mm Rand, Zyklen nach Achsen drehen zählen nicht. **Ein Wert unten schaltet es aus** und legt das Rohteil fest.',
+    'X Start: X position of the corner of the stock, in workpiece coordinates.':
+        'X-Start: X-Position der Ecke des Rohteils, in Werkstückkoordinaten.',
+    'Y Start: Y position of the corner of the stock, in workpiece coordinates.':
+        'Y-Start: Y-Position der Ecke des Rohteils, in Werkstückkoordinaten.',
+    'X Size: length of the stock in X, from X Start in the positive direction.':
+        'X-Größe: Länge des Rohteils in X, ab X-Start in positiver Richtung.',
+    'Y Size: length of the stock in Y, from Y Start in the positive direction.':
+        'Y-Größe: Länge des Rohteils in Y, ab Y-Start in positiver Richtung.',
+    'Z Top: height of the top of the stock. With the zero on top of the stock it is 0.':
+        'Z oben: Höhe der Oberseite des Rohteils. Mit dem Nullpunkt auf dem Rohteil ist sie 0.',
+    'Z Bottom: height of the bottom of the stock, negative with the zero on top. A cut that reaches it leaves a hole through the stock in the 3D view.':
+        'Z unten: Höhe der Unterseite des Rohteils, negativ mit dem Nullpunkt oben. Ein Schnitt, der sie erreicht, macht in der 3D-Ansicht ein Loch durch das Rohteil.',
+    '{parameter} ({value}) must be larger than 0.':
+        '{parameter} ({value}) muss größer als 0 sein.',
+    'Z Top ({top}) must be above Z Bottom ({bottom}).':
+        'Z oben ({top}) muss über Z unten ({bottom}) liegen.',
+    'Tool Change':
+        'Werkzeugwechsel',
+    'Tool':
+        'Werkzeug',
+    "Selects a tool with M6 T<n>: the following cycles use its diameter and cutting data, and its length is applied as Z offset. **The saved program first defines the tool with its cutting data for the material of the Stock entry** (a Tool line), so the machine doesn't need it stored.":
+        'Wählt ein Werkzeug mit M6 T<n>: die folgenden Zyklen verwenden seinen Durchmesser und seine Schnittdaten, seine Länge wird als Z-Versatz angewendet. **Das gespeicherte Programm legt das Werkzeug zuerst mit seinen Schnittdaten für den Werkstoff des Rohteils fest** (eine Tool-Zeile), so muss die Maschine es nicht gespeichert haben.',
+    'Tool: one of the tools on the tools page ("Prepare"). M6 only switches the tool data and length offset, **the machine doesn\'t stop for changing the tool in the spindle.**':
+        'Werkzeug: eines der Werkzeuge der Werkzeugseite ("Vorbereiten"). M6 wechselt nur die Werkzeugdaten und den Längenversatz, **die Maschine hält zum Wechseln des Werkzeugs in der Spindel nicht an.**',
+    'no tool data written, the machine uses the T{number} it has stored.':
+        'keine Werkzeugdaten geschrieben, die Maschine verwendet das gespeicherte T{number}.',
+    "The tool doesn't fit anywhere beside the path, its center would be {distance} away from it.":
+        'Das Werkzeug passt nirgends neben den Pfad, seine Mitte wäre {distance} davon entfernt.',
+    'There are too many side steps. Reduce Stock in XY.':
+        'Es sind zu viele seitliche Zustellungen. Verringere Material in XY.',
+    "The finishing pass would cut up to {depth} mm deep into the wall where the roughing with the Finishing Allowance doesn't fit. Reduce the Finishing Allowance or use a smaller tool.":
+        'Der Schlichtdurchgang würde bis zu {depth} mm tief in die Wand schneiden, wo das Schruppen mit dem Schlichtaufmaß nicht hinpasst. Verringere das Schlichtaufmaß oder nimm ein kleineres Werkzeug.',
+    'Z Position: height of the finished floor, the bottom of the last pass. **With the zero on top of the stock it is negative**, e.g. -5 for a 5 mm deep cut.':
+        'Z-Position: Höhe des fertigen Bodens, die Unterseite des letzten Durchgangs. **Mit dem Nullpunkt auf dem Rohteil ist sie negativ**, z. B. -5 für einen 5 mm tiefen Schnitt.',
+    'Stock in Z: **material above Z that gets removed**. The cut starts at Z + Stock in Z (the top of the material) and goes down to Z in equal passes, each at most the Step Z of the tool. The tool approaches at Z + Stock in Z + {safe} mm, but not lower than Z = {safe}.':
+        'Material in Z: **Material über Z, das entfernt wird**. Der Schnitt beginnt bei Z + Material in Z (der Oberseite des Materials) und geht in gleichen Durchgängen bis Z hinunter, jeder höchstens die Zustellung Z des Werkzeugs. Das Werkzeug fährt auf Z + Material in Z + {safe} mm an, aber nicht tiefer als Z = {safe}.',
+    "Finishing Allowance: material the roughing **leaves on the walls**, the first finishing pass removes it at the full height of the wall with the finishing feed. **The CAM leaves less if the tool's cutting cross-section is smaller than Finishing Allowance × Stock in Z.** 0: the roughing goes to the wall.":
+        'Schlichtaufmaß: Material, das das Schruppen **an den Wänden stehen lässt**, der erste Schlichtdurchgang nimmt es mit der vollen Wandhöhe und dem Schlichtvorschub ab. **Das CAM lässt weniger stehen, wenn der Spanungsquerschnitt des Werkzeugs kleiner ist als Schlichtaufmaß × Material in Z.** 0: das Schruppen geht bis an die Wand.',
+    'Finishing Passes: how many times the tool goes along the finished wall with the finishing feed, **all at the final size**: the first removes the Finishing Allowance, the others are spring passes that take off what the tool bent away from. At least 1.':
+        'Schlichtdurchgänge: wie oft das Werkzeug mit dem Schlichtvorschub an der fertigen Wand entlangfährt, **alle auf Endmaß**: der erste nimmt das Schlichtaufmaß ab, die anderen sind Leerschnitte, die abnehmen, was das Werkzeug weggedrückt hat. Mindestens 1.',
+    'Current values:':
+        'Aktuelle Werte:',
+    'cuts from Z = {top} down to Z = {z}, approach height Z = {approach}.':
+        'schneidet von Z = {top} bis Z = {z}, Anfahrhöhe Z = {approach}.',
+    'Needs a Tool Change before it, with cutting data for the material of the program: the CAM calculates the moves for that tool.':
+        'Braucht davor einen Werkzeugwechsel mit Schnittdaten für den Werkstoff des Programms: das CAM berechnet die Bewegungen für dieses Werkzeug.',
+    "The moves can't be calculated.":
+        'Die Bewegungen können nicht berechnet werden.',
+    'the machine stops the program here: ':
+        'die Maschine hält das Programm hier an: ',
+    'milling begins below Z0.':
+        'das Fräsen beginnt unter Z0.',
+    'Stock in Z ({stock}) is deeper than the cutter length of T{number} ({length}).':
+        'Material in Z ({stock}) ist tiefer als die Schneidenlänge von T{number} ({length}).',
+    'Stock in Z ({stock}) must be at least 0.1.':
+        'Material in Z ({stock}) muss mindestens 0.1 sein.',
+    'Finishing Allowance ({value}) must not be negative.':
+        'Schlichtaufmaß ({value}) darf nicht negativ sein.',
+    'Finishing Allowance ({value}) must be smaller than Stock in XY ({stock}).':
+        'Schlichtaufmaß ({value}) muss kleiner sein als Material in XY ({stock}).',
+    'Finishing Passes ({value}) must be a whole number, at least 1.':
+        'Schlichtdurchgänge ({value}) muss eine ganze Zahl sein, mindestens 1.',
+    'T{number} needs a diameter, Step Z and cutting cross-section above 0.':
+        'T{number} braucht Durchmesser, Zustellung Z und Spanungsquerschnitt über 0.',
+    'T{number} needs feeds above 0 (feed per tooth, finishing and plunge).':
+        'T{number} braucht Vorschübe über 0 (Vorschub pro Zahn, Schlichten und Eintauchen).',
+    'Finishing Passes ({value}) must not be negative.':
+        'Schlichtdurchgänge ({value}) darf nicht negativ sein.',
+    'inch':
+        'Zoll',
+    'feet':
+        'Fuß',
+    'micron':
+        'Mikrometer',
+    'This is a binary DXF, save it as ASCII DXF.':
+        'Das ist ein binäres DXF, speichere es als ASCII-DXF.',
+    'This is not an ASCII DXF file.':
+        'Das ist keine ASCII-DXF-Datei.',
+    'This is not a DXF file.':
+        'Das ist keine DXF-Datei.',
+    'no unit, read as mm':
+        'keine Einheit, als mm gelesen',
+    'The file is damaged ({error}).':
+        'Die Datei ist beschädigt ({error}).',
+    'The file has no lines, arcs, polylines, ellipses or splines in the XY plane.':
+        'Die Datei hat keine Linien, Bögen, Polylinien, Ellipsen oder Splines in der XY-Ebene.',
+    '{kind} in a tilted plane':
+        '{kind} in einer geneigten Ebene',
+    'SPLINE without control points':
+        'SPLINE ohne Kontrollpunkte',
+    'INSERT without its block':
+        'INSERT ohne seinen Block',
+    'The selected elements branch, a path has to be a single line. Ctrl + click removes an element.':
+        'Die ausgewählten Elemente verzweigen sich, ein Pfad muss eine einzige Linie sein. Strg + Klick entfernt ein Element.',
+    "The selected elements aren't connected to each other. Ctrl + click adds the missing ones or removes an element.":
+        'Die ausgewählten Elemente hängen nicht zusammen. Strg + Klick fügt die fehlenden hinzu oder entfernt ein Element.',
+    "The arc of path line {line} has a radius smaller than the offset ({offset}), the tool doesn't fit into it.":
+        'Der Bogen in Pfadzeile {line} hat einen kleineren Radius als der Versatz ({offset}), das Werkzeug passt nicht hinein.',
+    'Path line {line}: "{word}" is not G1, G2 or G3.':
+        'Pfadzeile {line}: "{word}" ist nicht G1, G2 oder G3.',
+    'Path line {line}: "{word}" is not a letter with a number.':
+        'Pfadzeile {line}: "{word}" ist kein Buchstabe mit einer Zahl.',
+    'Path line {line}: only X, Y, I and J are allowed, not "{word}".':
+        'Pfadzeile {line}: nur X, Y, I und J sind erlaubt, nicht "{word}".',
+    'Path line {line}: the first line is the start point, e.g. G1 X0 Y0.':
+        'Pfadzeile {line}: die erste Zeile ist der Startpunkt, z. B. G1 X0 Y0.',
+    'Path line {line}: G0 would interrupt the path, only the first line can be a G0.':
+        'Pfadzeile {line}: G0 würde den Pfad unterbrechen, nur die erste Zeile darf ein G0 sein.',
+    'Path line {line}: an arc needs its center as I and J (relative to its start).':
+        'Pfadzeile {line}: ein Bogen braucht seinen Mittelpunkt als I und J (relativ zu seinem Start).',
+    'Path line {line}: the arc has radius 0.':
+        'Pfadzeile {line}: der Bogen hat den Radius 0.',
+    "Path line {line}: the end point isn't on the circle, its distance to the center is {distance} instead of {radius}.":
+        'Pfadzeile {line}: der Endpunkt liegt nicht auf dem Kreis, sein Abstand zum Mittelpunkt ist {distance} statt {radius}.',
+    'The path needs a start point and at least one G1, G2 or G3 move.':
+        'Der Pfad braucht einen Startpunkt und mindestens eine G1-, G2- oder G3-Bewegung.',
+    'The offset ({offset}) is too large for the path, there is no room for the tool beside it.':
+        'Der Versatz ({offset}) ist zu groß für den Pfad, neben ihm ist kein Platz für das Werkzeug.',
+    '{distance} beside the path it splits into {count} separate parts.':
+        'Im Abstand {distance} neben dem Pfad zerfällt er in {count} getrennte Teile.',
+    "The path turns back on itself at the end of path line {line}, it can't be offset there.":
+        'Der Pfad kehrt am Ende von Pfadzeile {line} in sich selbst um, dort kann er nicht versetzt werden.',
+    "The offset ({offset}) doesn't fit at the end of path line {line}.":
+        'Der Versatz ({offset}) passt nicht an das Ende von Pfadzeile {line}.',
+    'The offset ({offset}) is too large for path line {line}, that part of the path would vanish.':
+        'Der Versatz ({offset}) ist zu groß für Pfadzeile {line}, dieser Teil des Pfads würde verschwinden.',
+    "The offset ({offset}) doesn't fit beside path line {line}: the tool would cut into path line {other}.":
+        'Der Versatz ({offset}) passt nicht neben Pfadzeile {line}: das Werkzeug würde in Pfadzeile {other} schneiden.',
+    "The offset of the path couldn't be calculated: a part of it doesn't close.":
+        'Der Versatz des Pfads konnte nicht berechnet werden: ein Teil davon schließt sich nicht.',
+    "A parameter is missing or isn't a number.":
+        'Ein Parameter fehlt oder ist keine Zahl.',
+    'The material "{material}" is not in the tool database, choose another one or add it on the Materials page (Prepare).':
+        'Der Werkstoff "{material}" ist nicht in der Werkzeugdatenbank, wähle einen anderen oder lege ihn auf der Werkstoffseite an (Vorbereiten).',
+    '{file} is not a SimpleCAM program':
+        '{file} ist kein SimpleCAM-Programm',
+    '{file} was saved by a newer version of SimpleCAM':
+        '{file} wurde mit einer neueren Version von SimpleCAM gespeichert',
+    'Diameter':
+        'Durchmesser',
+    'Length':
+        'Länge',
+    'Cutter Length':
+        'Schneidenlänge',
+    'Tooth Count':
+        'Zähnezahl',
+    'Feed per Tooth':
+        'Vorschub pro Zahn',
+    'Cutting Speed':
+        'Schnittgeschwindigkeit',
+    'Cutting Cross-Section':
+        'Spanungsquerschnitt',
+    'Step Z':
+        'Zustellung Z',
+    'Finishing Feed per Tooth':
+        'Schlicht-Vorschub pro Zahn',
+    'Plunge Feed per Tooth':
+        'Eintauch-Vorschub pro Zahn',
+    'Diameter of the cutter in mm. The cycles offset the toolpath by the radius.':
+        'Durchmesser des Fräsers in mm. Die Zyklen versetzen die Werkzeugbahn um den Radius.',
+    'Length: tool length relative to the reference (length 0), e.g. the stick-out from the spindle nose. A longer tool has a larger value. M6 applies it as SET_GCODE_OFFSET Z.':
+        'Länge: Werkzeuglänge relativ zur Referenz (Länge 0), z. B. der Überstand aus der Spindelnase. Ein längeres Werkzeug hat einen größeren Wert. M6 wendet sie als SET_GCODE_OFFSET Z an.',
+    'Cutter Length: usable length of the cutting edges. A cycle that cuts deeper aborts with an error.':
+        'Schneidenlänge: nutzbare Länge der Schneiden. Ein Zyklus, der tiefer schneidet, bricht mit einem Fehler ab.',
+    'Tooth Count: number of flutes, used for the feed (RPM * feed per tooth * tooth count).':
+        'Zähnezahl: Anzahl der Schneiden, für den Vorschub (Drehzahl * Vorschub pro Zahn * Zähnezahl).',
+    'Feed per Tooth in mm, from the cutting data of the tool and material.':
+        'Vorschub pro Zahn in mm, aus den Schnittdaten von Werkzeug und Werkstoff.',
+    'Cutting Speed in m/min, gives the RPM. The spindle is limited to 3500 - 25000 RPM.':
+        'Schnittgeschwindigkeit in m/min, ergibt die Drehzahl. Die Spindel ist auf 3500 - 25000 U/min begrenzt.',
+    'Cutting Cross-Section in mm²: maximum engaged area (depth * width), the cycles use it to limit the stepover (area / depth) and the depth of full-width cuts like slots.':
+        'Spanungsquerschnitt in mm²: größte Eingriffsfläche (Tiefe * Breite), die Zyklen begrenzen damit die seitliche Zustellung (Fläche / Tiefe) und die Tiefe von Schnitten mit voller Breite wie Nuten.',
+    'Step Z: maximum depth per pass in mm.':
+        'Zustellung Z: größte Tiefe pro Durchgang in mm.',
+    "Corner Radius in mm: rounding of the cutting edge at the tip. **0 for a flat end mill, half the diameter for a ball end mill.** It leaves a fillet of that radius between wall and floor. Only in the CAM, the machine doesn't use it.":
+        'Eckenradius in mm: Rundung der Schneide an der Spitze. **0 für einen Schaftfräser, der halbe Durchmesser für einen Kugelfräser.** Er lässt eine Hohlkehle mit diesem Radius zwischen Wand und Boden. Nur im CAM, die Maschine verwendet ihn nicht.',
+    "Shank Diameter in mm: the part of the cutter above the cutter length, clamped in the collet. The same as the diameter unless you change it (smaller for a necked cutter, larger for a small cutter on a 3 or 6 mm shank). Only for the drawing, the machine doesn't use it.":
+        'Schaftdurchmesser in mm: der Teil des Fräsers über der Schneidenlänge, in der Spannzange gespannt. Gleich wie der Durchmesser, außer du änderst ihn (kleiner für einen Fräser mit Freischliff, größer für einen kleinen Fräser auf einem 3- oder 6-mm-Schaft). Nur für die Zeichnung, die Maschine verwendet ihn nicht.',
+    'Finishing Feed per Tooth in mm, for the finishing passes (the last pass along a finished wall or floor). Usually smaller than the feed per tooth.':
+        'Schlicht-Vorschub pro Zahn in mm, für die Schlichtdurchgänge (der letzte Durchgang an einer fertigen Wand oder einem fertigen Boden). Meist kleiner als der Vorschub pro Zahn.',
+    'Plunge Feed per Tooth in mm, for moves down into the material: helix entries of the pockets, the ramp of a closed profile, drilling and the plunge of a slot.':
+        'Eintauch-Vorschub pro Zahn in mm, für Bewegungen nach unten ins Material: Helix-Eintauchen der Taschen, die Rampe einer geschlossenen Kontur, Bohren und das Eintauchen einer Nut.',
+    'D{diameter} {count}-flute':
+        'D{diameter} {count}-Schneider',
+    'Corner Radius':
+        'Eckenradius',
+    'Shank Diameter':
+        'Schaftdurchmesser',
+    'Cutting data of the tools before the material database, rename it to the material they were for.':
+        'Schnittdaten der Werkzeuge aus der Zeit vor der Werkstoffdatenbank, benenne ihn nach dem Werkstoff um, für den sie galten.',
+    'Material':
+        'Werkstoff',
+    ' (copy)':
+        ' (Kopie)',
+    "T{number} is not in the tool library, M6 stops if the machine doesn't have it.":
+        'T{number} ist nicht in der Werkzeugbibliothek, M6 hält an, wenn die Maschine es nicht hat.',
+    'T{number} has no cutter, choose one on the tools page (Prepare).':
+        'T{number} hat keinen Fräser, wähle einen auf der Werkzeugseite (Vorbereiten).',
+    'The program has no material, choose it on the Stock entry. The cutting data of the tools depend on it, without it the machine uses the tool data it has stored.':
+        'Das Programm hat keinen Werkstoff, wähle ihn beim Rohteil. Die Schnittdaten der Werkzeuge hängen davon ab, ohne ihn verwendet die Maschine die gespeicherten Werkzeugdaten.',
+    'The material "{material}" of the program is not in the tool database.':
+        'Der Werkstoff "{material}" des Programms ist nicht in der Werkzeugdatenbank.',
+    '{cutter} (T{number}) has no cutting data for {material}. Add them on the Cutters or Materials page (Prepare).':
+        '{cutter} (T{number}) hat keine Schnittdaten für {material}. Lege sie auf der Fräser- oder Werkstoffseite an (Vorbereiten).',
+    'the file has no tool_table, define a tool on the machine first':
+        'die Datei hat keine tool_table, lege zuerst ein Werkzeug auf der Maschine an',
+    'the file has no tool definitions (Tool TOOL_NUMBER=... lines)':
+        'die Datei hat keine Werkzeugdefinitionen (Zeilen Tool TOOL_NUMBER=...)',
+    'Prepare':
+        'Vorbereiten',
+    'RPM':
+        'Drehzahl',
+    'Feed':
+        'Vorschub',
+    'Finish Feed':
+        'Schlicht-Vorschub',
+    'Plunge Feed':
+        'Eintauch-Vorschub',
+    'cutter {id}':
+        'Fräser {id}',
+    'Paste':
+        'Einfügen',
+    'Copy':
+        'Kopieren',
+    'Cut':
+        'Ausschneiden',
+    'Paste below':
+        'Darunter einfügen',
+    'Turn off':
+        'Ausschalten',
+    'Turn on':
+        'Einschalten',
+    'Move up':
+        'Nach oben',
+    'Move down':
+        'Nach unten',
+    'Shift Position':
+        'Position verschieben',
+    'Rotate':
+        'Drehen',
+    'Turned off: the machine skips it. Tick it to turn it on.':
+        'Ausgeschaltet: die Maschine überspringt ihn. Häkchen setzen, um ihn einzuschalten.',
+    'Step {unit}':
+        'Schritt {unit}',
+    'Jog':
+        'Verfahren',
+    'Move {axis} by the step, {sign}':
+        '{axis} um den Schritt verfahren, {sign}',
+    'Turn {axis} by the step with Rotate_Axes, around the rotation point it has now':
+        '{axis} mit Rotate_Axes um den Schritt drehen, um den aktuellen Drehpunkt',
+    'Work Zero':
+        'Werkstücknullpunkt',
+    'The tool tip becomes {position} of the program (G92). While the axes are turned it is only valid until the next Rotate_Axes':
+        'Die Werkzeugspitze wird {position} des Programms (G92). Solange die Achsen gedreht sind, gilt das nur bis zum nächsten Rotate_Axes',
+    'Datum':
+        'Nullpunkt',
+    'Number of the saved work zero':
+        'Nummer des gespeicherten Werkstücknullpunkts',
+    'Save the current work zero under this number (tool independent)':
+        'Den aktuellen Werkstücknullpunkt unter dieser Nummer speichern (unabhängig vom Werkzeug)',
+    'Make the work zero saved under this number the current one':
+        'Den unter dieser Nummer gespeicherten Werkstücknullpunkt zum aktuellen machen',
+    'Move To':
+        'Fahren zu',
+    'Home':
+        'Referenz',
+    "Home the axes that aren't homed":
+        'Referenzfahrt der Achsen, die noch nicht referenziert sind',
+    'Rest':
+        'Ruhe',
+    'The resting position':
+        'Die Ruheposition',
+    'The position to change the tool':
+        'Die Position zum Werkzeugwechsel',
+    'Jog {axis} {distance}':
+        'Verfahren {axis} {distance}',
+    'Messages':
+        'Meldungen',
+    'G-code command, e.g. M114 (Enter sends it)':
+        'G-Code-Befehl, z. B. M114 (Enter sendet ihn)',
+    'Send':
+        'Senden',
+    'The kind of cycle':
+        'Die Art des Zyklus',
+    'Send this cycle to the machine and run it, with the tool chosen above':
+        'Diesen Zyklus an die Maschine senden und ausführen, mit dem oben gewählten Werkzeug',
+    'Add to Program':
+        'Ins Programm',
+    'Put a copy of this cycle into the program, below the selected cycle':
+        'Eine Kopie dieses Zyklus ins Programm einfügen, unter dem ausgewählten Zyklus',
+    'The tool the cycle runs with. If the machine has another one, the job changes to this one first (M6 with its data)':
+        'Das Werkzeug, mit dem der Zyklus läuft. Hat die Maschine ein anderes, wechselt der Auftrag zuerst zu diesem (M6 mit seinen Daten)',
+    'Choose a cycle.':
+        'Wähle einen Zyklus.',
+    'There are no tools yet, define one with Prepare.':
+        'Es gibt noch keine Werkzeuge, lege eines unter Vorbereiten an.',
+    "A parameter isn't a number.":
+        'Ein Parameter ist keine Zahl.',
+    'shank Ø{diameter}':
+        'Schaft Ø{diameter}',
+    '{count} teeth':
+        '{count} Schneiden',
+    '{feed} mm per tooth':
+        '{feed} mm pro Zahn',
+    'A number or a calculation, e.g. 40/2, -5-2 or 3*(2+1.5)':
+        'Eine Zahl oder eine Rechnung, z. B. 40/2, -5-2 oder 3*(2+1.5)',
+    'T{number}: not in the tool library':
+        'T{number}: nicht in der Werkzeugbibliothek',
+    '(none)':
+        '(keiner)',
+    '{name}: not in the tool database':
+        '{name}: nicht in der Werkzeugdatenbank',
+    'Left mouse: rotate    Ctrl + left or middle mouse: move    Wheel: zoom':
+        'Linke Maustaste: drehen    Strg + linke oder mittlere Maustaste: verschieben    Mausrad: zoomen',
+    'Ticked: the 3D view shows the grid and the axes':
+        'Angehakt: die 3D-Ansicht zeigt das Raster und die Achsen',
+    'Show all cycles':
+        'Alle Zyklen zeigen',
+    'Ticked: the views show the whole program. Not ticked: only the cycles up to the selected one, to step through the program':
+        'Angehakt: die Ansichten zeigen das ganze Programm. Nicht angehakt: nur die Zyklen bis zum ausgewählten, um durch das Programm zu gehen',
+    'Visualization':
+        'Ansicht',
+    'Tool of the machine':
+        'Werkzeug der Maschine',
+    ' (only {axes} here)':
+        ' (hier nur {axes})',
+    ' and ':
+        ' und ',
+    '    Shift: move the whole cycle':
+        '    Umschalt: den ganzen Zyklus verschieben',
+    'Drag: move this point':
+        'Ziehen: diesen Punkt verschieben',
+    'Drag: change {parameter}':
+        'Ziehen: {parameter} ändern',
+    'Drag: move the floor (Z) or the top of the material    Shift: move the whole cut up or down':
+        'Ziehen: den Boden (Z) oder die Oberseite des Materials verschieben    Umschalt: den ganzen Schnitt nach oben oder unten verschieben',
+    '    Alt: no snapping    Esc: cancel':
+        '    Alt: nicht einrasten    Esc: abbrechen',
+    'Click a value or its column for an explanation. **Double-click or type to change it**, it is saved right away. A right-click deletes the cutting data of a row.':
+        'Klicke auf einen Wert oder seine Spalte für eine Erklärung. **Doppelklicken oder tippen, um ihn zu ändern**, er wird sofort gespeichert. Ein Rechtsklick löscht die Schnittdaten einer Zeile.',
+    'RPM: calculated like the machine does: cutting speed × 1000 / (π × diameter), limited to 3500 - 25000.':
+        'Drehzahl: berechnet wie auf der Maschine: Schnittgeschwindigkeit × 1000 / (π × Durchmesser), begrenzt auf 3500 - 25000.',
+    'Feed in mm/min: RPM × feed per tooth × tooth count.':
+        'Vorschub in mm/min: Drehzahl × Vorschub pro Zahn × Zähnezahl.',
+    'Finish Feed in mm/min: RPM × finishing feed per tooth × tooth count.':
+        'Schlicht-Vorschub in mm/min: Drehzahl × Schlicht-Vorschub pro Zahn × Zähnezahl.',
+    'Plunge Feed in mm/min: RPM × plunge feed per tooth × tooth count.':
+        'Eintauch-Vorschub in mm/min: Drehzahl × Eintauch-Vorschub pro Zahn × Zähnezahl.',
+    'Comment: anything worth remembering about this cutter in this material, e.g. coolant, chip clearing or how the surface came out.':
+        'Kommentar: alles, was man sich zu diesem Fräser in diesem Werkstoff merken sollte, z. B. Kühlung, Spanabfuhr oder wie die Oberfläche wurde.',
+    'Cutting Data':
+        'Schnittdaten',
+    'Modify':
+        'Ändern',
+    'Add Cutting Data':
+        'Schnittdaten hinzufügen',
+    'Delete {name}?':
+        '{name} löschen?',
+    'For {cutter} in {material}: ':
+        'Für {cutter} in {material}: ',
+    'RPM {rpm}, feed {feed} mm/min, finishing feed {finish} mm/min, plunge feed {plunge} mm/min.':
+        'Drehzahl {rpm}, Vorschub {feed} mm/min, Schlicht-Vorschub {finish} mm/min, Eintauch-Vorschub {plunge} mm/min.',
+    'Duplicate (with its cutting data)':
+        'Duplizieren (mit seinen Schnittdaten)',
+    'Delete':
+        'Löschen',
+    'Create one with "{button}" first.':
+        'Lege zuerst einen mit "{button}" an.',
+    'There is nothing to add: every combination already has cutting data.':
+        'Es gibt nichts hinzuzufügen: jede Kombination hat schon Schnittdaten.',
+    '{cutter} in {material}':
+        '{cutter} in {material}',
+    'the cutter':
+        'den Fräser',
+    'Delete the cutting data of {name}':
+        'Schnittdaten von {name} löschen',
+    'Delete the cutting data of {name}?':
+        'Schnittdaten von {name} löschen?',
+    'Cutter':
+        'Fräser',
+    'Cutters':
+        'Fräser',
+    'New Cutter':
+        'Neuer Fräser',
+    'Name: e.g. "4 mm 3-flute carbide, aluminium". The tools on the tools page choose a cutter by it.':
+        'Name: z. B. "4 mm 3-Schneider VHM, Aluminium". Die Werkzeuge auf der Werkzeugseite wählen einen Fräser danach aus.',
+    'Comment: anything about this cutter, e.g. coating, supplier, where it is stored.':
+        'Kommentar: alles zu diesem Fräser, z. B. Beschichtung, Lieferant, wo er gelagert ist.',
+    'No cutters yet. Create one with "New Cutter": its geometry, then its cutting data for each material with "Add Cutting Data". The tools on the tools page use a cutter.':
+        'Noch keine Fräser. Lege einen mit "Neuer Fräser" an: seine Geometrie, dann seine Schnittdaten für jeden Werkstoff mit "Schnittdaten hinzufügen". Die Werkzeuge auf der Werkzeugseite verwenden einen Fräser.',
+    'no tool yet':
+        'noch kein Werkzeug',
+    '**{cutter}**: used by {tools}, cutting data for {count} of {total} materials. Click a value or its name for an explanation.':
+        '**{cutter}**: verwendet von {tools}, Schnittdaten für {count} von {total} Werkstoffen. Klicke auf einen Wert oder seinen Namen für eine Erklärung.',
+    'New Material...':
+        'Neuer Werkstoff...',
+    'Name of the material:':
+        'Name des Werkstoffs:',
+    'Delete {cutter} and its cutting data?':
+        '{cutter} und seine Schnittdaten löschen?',
+    "{tools} use it and won't have a cutter then.":
+        '{tools} verwenden ihn und haben dann keinen Fräser.',
+    'Materials':
+        'Werkstoffe',
+    'New Material':
+        'Neuer Werkstoff',
+    'Name: e.g. "Aluminium 6082". **Programs refer to the material by its name** (Stock entry), a program of the old name has to choose it again after renaming.':
+        'Name: z. B. "Aluminium 6082". **Programme verweisen über den Namen auf den Werkstoff** (beim Rohteil), ein Programm mit dem alten Namen muss ihn nach dem Umbenennen neu wählen.',
+    'Comment: anything about this material, e.g. coolant, clamping, how it behaves.':
+        'Kommentar: alles zu diesem Werkstoff, z. B. Kühlung, Spannen, wie er sich verhält.',
+    'Name':
+        'Name',
+    'Comment':
+        'Kommentar',
+    'No materials yet. Create one with "New Material", then the cutting data of each cutter in it with "Add Cutting Data". A program chooses its material on the Stock entry.':
+        'Noch keine Werkstoffe. Lege einen mit "Neuer Werkstoff" an, dann mit "Schnittdaten hinzufügen" die Schnittdaten jedes Fräsers darin. Ein Programm wählt seinen Werkstoff beim Rohteil.',
+    '**{material}**: cutting data for {count} of {total} cutters. Click a value or its name for an explanation.':
+        '**{material}**: Schnittdaten für {count} von {total} Fräsern. Klicke auf einen Wert oder seinen Namen für eine Erklärung.',
+    'Delete {material} and its cutting data? Programs of this material have to choose another one.':
+        '{material} und seine Schnittdaten löschen? Programme mit diesem Werkstoff müssen einen anderen wählen.',
+    'Click an element to select its whole contour (a closed path starts there), Ctrl + click adds or removes a single element.':
+        'Klicke auf ein Element, um seine ganze Kontur auszuwählen (ein geschlossener Pfad beginnt dort), Strg + Klick fügt ein einzelnes Element hinzu oder entfernt es.',
+    'Layers':
+        'Ebenen',
+    'Position':
+        'Position',
+    'Zero X':
+        'Nullpunkt X',
+    'Zero Y':
+        'Nullpunkt Y',
+    'Scale':
+        'Maßstab',
+    'Zero X / Y: the point of the drawing (in mm, before Scale) that becomes X0 Y0 of the path. "Set Zero" offers some points.':
+        'Nullpunkt X / Y: der Punkt der Zeichnung (in mm, vor dem Maßstab), der X0 Y0 des Pfads wird. "Nullpunkt setzen" bietet einige Punkte an.',
+    'Scale: multiplies the size of the drawing, 1 keeps it. The unit of the file is already converted to mm.':
+        'Maßstab: vervielfacht die Größe der Zeichnung, 1 behält sie. Die Einheit der Datei ist schon in mm umgerechnet.',
+    'Drawing':
+        'Zeichnung',
+    'Profile G-Code':
+        'Kontur-G-Code',
+    'Load DXF':
+        'DXF laden',
+    'Set Zero':
+        'Nullpunkt setzen',
+    'Reverse Path':
+        'Pfad umkehren',
+    'Next Start Point':
+        'Nächster Startpunkt',
+    'Copy G-Code':
+        'G-Code kopieren',
+    'Open DXF File':
+        'DXF-Datei öffnen',
+    'DXF Files (*.dxf);;All Files (*)':
+        'DXF-Dateien (*.dxf);;Alle Dateien (*)',
+    'Failed to read {file}:\n{error}':
+        '{file} konnte nicht gelesen werden:\n{error}',
+    'Loaded {file} ({unit}).':
+        '{file} geladen ({unit}).',
+    'The drawing is far from its zero, so the zero was set to its lower left corner.':
+        'Die Zeichnung liegt weit von ihrem Nullpunkt entfernt, daher wurde der Nullpunkt auf ihre linke untere Ecke gesetzt.',
+    'Not read: ':
+        'Nicht gelesen: ',
+    'Zero of the Drawing':
+        'Nullpunkt der Zeichnung',
+    'Lower Left of the Drawing':
+        'Links unten in der Zeichnung',
+    'Center of the Drawing':
+        'Mitte der Zeichnung',
+    'Start of the Path':
+        'Start des Pfads',
+    'Lower Left of the Path':
+        'Links unten im Pfad',
+    'Center of the Path':
+        'Mitte des Pfads',
+    'Pick Corner or Center':
+        'Ecke oder Mittelpunkt wählen',
+    '✓  Copied. Paste it into the Path of a Mill Profile cycle.':
+        '✓  Kopiert. Füge es in den Pfad eines Zyklus Kontur fräsen ein.',
+    'Load a DXF file, select a path in it and copy its G-code into the Path of a Mill Profile cycle.':
+        'Lade eine DXF-Datei, wähle darin einen Pfad und kopiere seinen G-Code in den Pfad eines Zyklus Kontur fräsen.',
+    'Click the corner (square) or center point (circle with a cross) that becomes X0 Y0. Escape cancels.':
+        'Klicke auf die Ecke (Quadrat) oder den Mittelpunkt (Kreis mit Kreuz), der X0 Y0 wird. Escape bricht ab.',
+    'Closed path':
+        'Geschlossener Pfad',
+    'the inside of the path':
+        'der Innenseite des Pfads',
+    'the outside of the path':
+        'der Außenseite des Pfads',
+    'Open path':
+        'Offener Pfad',
+    'the left side along the arrows':
+        'der linken Seite entlang der Pfeile',
+    '{kind}, {moves} moves, {length} mm, starts at the dot. Mill Profile removes the material on {side}, with "Material on the Right" on the other side.':
+        '{kind}, {moves} Bewegungen, {length} mm, beginnt beim Punkt. Kontur fräsen entfernt das Material auf {side}, mit "Material rechts" auf der anderen Seite.',
+    'Add a cycle':
+        'Zyklus hinzufügen',
+    'Add a tool change, rotation or G-code line':
+        'Werkzeugwechsel, Drehung oder G-Code-Zeile hinzufügen',
+    'Save, load, create a program':
+        'Programm speichern, laden, neu anlegen',
+    'Undo, redo':
+        'Rückgängig, Wiederholen',
+    '{undo}, {redo} or Ctrl+Shift+Z':
+        '{undo}, {redo} oder Strg+Umschalt+Z',
+    'Copy, cut, paste cycles':
+        'Zyklen kopieren, ausschneiden, einfügen',
+    'Move the selected cycles up, down':
+        'Ausgewählte Zyklen nach oben, nach unten',
+    'Duplicate the selected cycles':
+        'Ausgewählte Zyklen duplizieren',
+    'Shift, rotate the selected cycles':
+        'Ausgewählte Zyklen verschieben, drehen',
+    'Turn the selected cycles off or on':
+        'Ausgewählte Zyklen aus- oder einschalten',
+    'Delete the selected cycles':
+        'Ausgewählte Zyklen löschen',
+    'Shift, rotate all cycles':
+        'Alle Zyklen verschieben, drehen',
+    'Getting Started':
+        'Erste Schritte',
+    "\nSimpleCAM puts a milling program together from cycles: a pocket, a slot, a hole, ... The program is saved as a file with the cycles and their parameters. For the machine **the app calculates every move** of the cycles (the passes, the tool radius, the patterns) with the tool chosen in the program, and writes them into a G-code job. A cycle needs a **Tool Change before it**, with cutting data for the material of the program, else it can't be sent.\n\n## The usual way\n- **Prepare > Cutters** and **Materials**: enter your cutters and their cutting data per material once, **Prepare > Tools** puts the cutters into numbered tools.\n- **New** or **Load** in the bottom bar of the Program page, choose the **Material** on the Stock entry.\n- **Add Other > Tool Change** selects the tool for the cycles after it.\n- **Add Cycle** adds the machining, its parameters are in the middle column.\n- Check the views and the red marks of errors, then **Save**.\n- Run it from the **Machine** page with **Send Program**.\n\n## Coordinates\nZ is the floor of a cut and **Stock in Z** the material above it that gets removed. With the workpiece zero on top of the stock, **Z is usually negative**: Z = -5 and Stock in Z = 5 cut 5 mm deep.\n\nThe program doesn't set the workpiece zero, the machine keeps its current one. Set it on the machine before starting.\n":
+        '\nSimpleCAM setzt ein Fräsprogramm aus Zyklen zusammen: eine Tasche, eine Nut, eine Bohrung, ... Das Programm wird als Datei mit den Zyklen und ihren Parametern gespeichert. Für die Maschine **berechnet die App jede Bewegung** der Zyklen (die Durchgänge, den Werkzeugradius, die Muster) mit dem im Programm gewählten Werkzeug und schreibt sie in einen G-Code-Auftrag. Ein Zyklus braucht **davor einen Werkzeugwechsel** mit Schnittdaten für den Werkstoff des Programms, sonst kann er nicht gesendet werden.\n\n## Der übliche Weg\n- **Vorbereiten > Fräser** und **Werkstoffe**: gib deine Fräser und ihre Schnittdaten pro Werkstoff einmal ein, **Vorbereiten > Werkzeuge** macht aus den Fräsern nummerierte Werkzeuge.\n- **Neu** oder **Laden** in der unteren Leiste der Programmseite, wähle den **Werkstoff** beim Rohteil.\n- **Weiteres hinzufügen > Werkzeugwechsel** wählt das Werkzeug für die Zyklen danach.\n- **Zyklus hinzufügen** fügt die Bearbeitung hinzu, ihre Parameter stehen in der mittleren Spalte.\n- Prüfe die Ansichten und die roten Fehlermarkierungen, dann **Speichern**.\n- Starte es auf der Seite **Maschine** mit **Programm senden**.\n\n## Koordinaten\nZ ist der Boden eines Schnitts und **Material in Z** das Material darüber, das entfernt wird. Mit dem Werkstücknullpunkt auf dem Rohteil ist **Z meistens negativ**: Z = -5 und Material in Z = 5 schneiden 5 mm tief.\n\nDas Programm setzt den Werkstücknullpunkt nicht, die Maschine behält ihren aktuellen. Setze ihn vor dem Start an der Maschine.\n',
+    'Program and Cycle List':
+        'Programm und Zyklusliste',
+    '\nThe buttons on the right of the bottom bar switch between the pages **Program**, **Machine**, **Prepare**, **Settings** and **Help**, the one shown is marked; left of them are the actions of the page. The boxes of a page can be made wider or narrower by dragging the gap between them.\n\nThe left column lists the cycles in the order the machine runs them. The **Stock** at the top is the raw material, it doesn\'t move the machine.\n\n- **Add Cycle** and **Add Other** insert a new cycle below the selected one.\n- Drag a cycle in the list to move it, or right-click it to move, duplicate, shift, rotate, copy, cut, turn off or delete it.\n- **Ctrl + click** selects several cycles, **Shift + click** a range of them. Moving, dragging, duplicating, shifting, rotating, copying, turning off and deleting then work on all of them, the parameters show the one clicked last.\n- The **checkbox** of a cycle turns it off without deleting it: **the machine skips it** (it is left out of the job), the views leave it out unless it is selected, and a turned off tool change or Rotate Axes doesn\'t change the following cycles. Tick it to turn it on again.\n- **Copy and paste** works between programs: the cycles go to the clipboard and are pasted below the selected cycle. In a text editor the copied cycles paste as their G-code lines.\n- **Modify Program** shifts or rotates all cycles at once and has Undo and Redo.\n- A cycle with a **red background** would stop the program on the machine, its tooltip and the top bar say why.\n- **Load** offers the programs opened last, "Browse..." opens any file.\n- The program name shows a * while there are unsaved changes. Loading another program or closing the window asks to save them.\n':
+        '\nDie Schaltflächen rechts in der unteren Leiste wechseln zwischen den Seiten **Programm**, **Maschine**, **Vorbereiten**, **Einstellungen** und **Hilfe**, die gezeigte ist markiert; links davon sind die Aktionen der Seite. Die Kästen einer Seite lassen sich breiter oder schmaler machen, indem man die Lücke zwischen ihnen zieht.\n\nDie linke Spalte listet die Zyklen in der Reihenfolge, in der die Maschine sie ausführt. Das **Rohteil** oben ist das Rohmaterial, es bewegt die Maschine nicht.\n\n- **Zyklus hinzufügen** und **Weiteres hinzufügen** fügen einen neuen Zyklus unter dem ausgewählten ein.\n- Ziehe einen Zyklus in der Liste, um ihn zu verschieben, oder klicke ihn mit rechts an, um ihn zu verschieben, zu duplizieren, zu versetzen, zu drehen, zu kopieren, auszuschneiden, auszuschalten oder zu löschen.\n- **Strg + Klick** wählt mehrere Zyklen aus, **Umschalt + Klick** einen Bereich. Verschieben, Ziehen, Duplizieren, Versetzen, Drehen, Kopieren, Ausschalten und Löschen wirken dann auf alle, die Parameter zeigen den zuletzt angeklickten.\n- Das **Häkchen** eines Zyklus schaltet ihn aus, ohne ihn zu löschen: **die Maschine überspringt ihn** (er fehlt im Auftrag), die Ansichten lassen ihn weg, außer er ist ausgewählt, und ein ausgeschalteter Werkzeugwechsel oder Achsen drehen ändert die folgenden Zyklen nicht. Setze das Häkchen, um ihn wieder einzuschalten.\n- **Kopieren und Einfügen** funktioniert zwischen Programmen: die Zyklen kommen in die Zwischenablage und werden unter dem ausgewählten Zyklus eingefügt. In einem Texteditor werden die kopierten Zyklen als ihre G-Code-Zeilen eingefügt.\n- **Programm ändern** verschiebt oder dreht alle Zyklen auf einmal und hat Rückgängig und Wiederholen.\n- Ein Zyklus mit **rotem Hintergrund** würde das Programm auf der Maschine anhalten, sein Tooltip und die obere Leiste sagen warum.\n- **Laden** bietet die zuletzt geöffneten Programme an, "Durchsuchen..." öffnet jede Datei.\n- Der Programmname zeigt ein *, solange es ungespeicherte Änderungen gibt. Beim Laden eines anderen Programms oder Schließen des Fensters wird gefragt, ob sie gespeichert werden sollen.\n',
+    'Parameters':
+        'Parameter',
+    '\nThe middle column holds the parameters of the selected cycle.\n\n- **Click the name of a parameter** to see its explanation and picture in the top bar without changing it. Clicking into the input shows them too.\n- The pictures show what a parameter means, the orange part is the selected parameter.\n- **Number inputs calculate**: 40/2, 3*2.5+1, (10+4)/2, pi*10. A comma works as a decimal point. The result is shown when you press Enter or leave the input.\n- An input with a **red frame** is the reason of an error, the top bar shows the error in red.\n- Tool numbers are chosen from the tool library, so only existing tools can be selected.\n':
+        '\nDie mittlere Spalte enthält die Parameter des ausgewählten Zyklus.\n\n- **Klicke auf den Namen eines Parameters**, um seine Erklärung und sein Bild in der oberen Leiste zu sehen, ohne ihn zu ändern. Ein Klick in das Eingabefeld zeigt sie auch.\n- Die Bilder zeigen, was ein Parameter bedeutet, der orange Teil ist der ausgewählte Parameter.\n- **Zahlenfelder rechnen**: 40/2, 3*2.5+1, (10+4)/2, pi*10. Ein Komma geht als Dezimalpunkt. Das Ergebnis erscheint, wenn du Enter drückst oder das Feld verlässt.\n- Ein Feld mit **rotem Rahmen** ist der Grund eines Fehlers, die obere Leiste zeigt den Fehler in Rot.\n- Werkzeugnummern werden aus der Werkzeugbibliothek gewählt, so lassen sich nur vorhandene Werkzeuge auswählen.\n',
+    'Views':
+        'Ansichten',
+    '\n## 2D views\nThe top view (XY) and the side view (XZ) show the cycles over the gray stock, the selected one stronger.\n\n- **Mouse wheel**: zoom on the cursor. **Drag**: move the view.\n- **Click** a cycle to select it. The cycle under the mouse is outlined in orange in the views and in the list.\n- **Show all cycles** ticked: the whole program. Not ticked: the cycles up to the selected one, to step through the program.\n\n## Handles\nThe selected cycle has handles in the 2D views.\n- **Square handles** are positions: drag one to move that point. **Shift** moves the whole cycle.\n- **Round handles** are sizes: a diameter, a width or the stock beside a wall. They move only along their direction.\n- In the side view the handles are the floor (Z) and the top of the material. **Shift** moves both.\n- A cycle after **Rotate Axes** has handles too, where they lie on the part. A view only shows a handle that moves in its plane: tilted with B, the XY view moves the program Y of a point and the XZ view its program X, the floor and the top move along the tool.\n- The handles snap to the points of other cycles, the stock corners, the zero and the grid. **Alt** turns snapping off, **Esc** cancels the drag. Each drag is one undo step.\n\n## 3D view\nThe **3D** tab shows the part after the selected cycle (or all cycles), with the finished shapes, not the tool paths.\n- **Left mouse** rotates, **middle mouse** or **Ctrl + left mouse** moves, the **wheel** zooms on the cursor.\n- **Grid** shows or hides the grid and the axes.\n':
+        '\n## 2D-Ansichten\nDie Draufsicht (XY) und die Seitenansicht (XZ) zeigen die Zyklen über dem grauen Rohteil, den ausgewählten kräftiger.\n\n- **Mausrad**: zoomt auf den Mauszeiger. **Ziehen**: verschiebt die Ansicht.\n- **Klicke** auf einen Zyklus, um ihn auszuwählen. Der Zyklus unter der Maus wird in den Ansichten und in der Liste orange umrandet.\n- **Alle Zyklen zeigen** angehakt: das ganze Programm. Nicht angehakt: die Zyklen bis zum ausgewählten, um durch das Programm zu gehen.\n\n## Griffe\nDer ausgewählte Zyklus hat Griffe in den 2D-Ansichten.\n- **Eckige Griffe** sind Positionen: zieh einen, um diesen Punkt zu verschieben. **Umschalt** verschiebt den ganzen Zyklus.\n- **Runde Griffe** sind Größen: ein Durchmesser, eine Breite oder das Material neben einer Wand. Sie bewegen sich nur entlang ihrer Richtung.\n- In der Seitenansicht sind die Griffe der Boden (Z) und die Oberseite des Materials. **Umschalt** verschiebt beide.\n- Auch ein Zyklus nach **Achsen drehen** hat Griffe, dort wo sie auf dem Teil liegen. Eine Ansicht zeigt nur einen Griff, der sich in ihrer Ebene bewegt: mit B geneigt verschiebt die XY-Ansicht das Programm-Y eines Punkts und die XZ-Ansicht sein Programm-X, Boden und Oberseite bewegen sich entlang des Werkzeugs.\n- Die Griffe rasten an den Punkten anderer Zyklen, den Ecken des Rohteils, dem Nullpunkt und dem Raster ein. **Alt** schaltet das Einrasten aus, **Esc** bricht das Ziehen ab. Jedes Ziehen ist ein Rückgängig-Schritt.\n\n## 3D-Ansicht\nDer Reiter **3D** zeigt das Teil nach dem ausgewählten Zyklus (oder allen Zyklen), mit den fertigen Formen, nicht den Werkzeugbahnen.\n- **Linke Maustaste** dreht, **mittlere Maustaste** oder **Strg + linke Maustaste** verschiebt, das **Mausrad** zoomt auf den Mauszeiger.\n- **Raster** zeigt oder versteckt das Raster und die Achsen.\n',
+    'Keyboard Shortcuts':
+        'Tastenkürzel',
+    'Tools':
+        'Werkzeuge',
+    "\nThe tool database is stored apart from the programs, so every program uses the same tools. Changes are saved right away. It has three pages under **Prepare**:\n\n- **Cutters**: the catalog of cutter types with their geometry (diameter, cutter length, flutes, the corner radius at the tip, the shank diameter above the cutter length, by default the diameter) and a comment. The table on the right holds **the cutting data of the cutter in each material**: cutting speed, feed per tooth, finishing and plunge feed per tooth, cutting cross-section, Step Z and a comment. RPM and feeds are calculated like the machine does.\n- **Materials**: the materials with a comment, and the same cutting data seen from the material: one row per cutter.\n- **Tools**: the numbered tools of the machine. Each one is **a cutter of the catalog and its length** in the holder. The same cutter can be in several tools. A tool is named after its cutter and shows the cutter's geometry, which can also be changed there (that changes the cutter, so every tool with it). **A double-click on a tool opens its cutter**, for its cutting data.\n\n**Add Cutting Data** adds a row for a material (or cutter) that has none yet, **double-click or type** into a cell to change it, a **right-click** on a row deletes it. **Modify** (or a right-click in the list) duplicates or deletes an entry, a duplicate keeps its cutting data.\n\n## In a program\n- Choose the **Material** on the Stock entry.\n- **Tool Change** (M6 T<n>) selects a tool for the cycles after it. **The job for the machine writes the tool with its cutting data in that material before M6**, so the machine doesn't need the tool stored. A tool change is red if the database can't give the data: no material, no cutter or no cutting data for the combination.\n- The machine doesn't stop for a manual change. The views use the radius of the tool's cutter, before the first tool change a radius of 2.5 mm.\n\n## Machine\n- **Export to Machine** (Tools page) writes a .gcode file with one Tool line per tool in a material you choose. Run it on the machine to use the tools by hand.\n- **Import from Machine** reads the machine's CNC_Mill/variables.cfg or an exported tools file. Each tool gets a cutter with the same geometry (a new one if there is none) and its cutting data for the material you name.\n":
+        '\nDie Werkzeugdatenbank wird getrennt von den Programmen gespeichert, so verwendet jedes Programm dieselben Werkzeuge. Änderungen werden sofort gespeichert. Sie hat drei Seiten unter **Vorbereiten**:\n\n- **Fräser**: der Katalog der Fräsertypen mit ihrer Geometrie (Durchmesser, Schneidenlänge, Schneiden, der Eckenradius an der Spitze, der Schaftdurchmesser über der Schneidenlänge, standardmäßig der Durchmesser) und einem Kommentar. Die Tabelle rechts enthält **die Schnittdaten des Fräsers in jedem Werkstoff**: Schnittgeschwindigkeit, Vorschub pro Zahn, Schlicht- und Eintauch-Vorschub pro Zahn, Spanungsquerschnitt, Zustellung Z und einen Kommentar. Drehzahl und Vorschübe werden berechnet wie auf der Maschine.\n- **Werkstoffe**: die Werkstoffe mit einem Kommentar und dieselben Schnittdaten vom Werkstoff aus gesehen: eine Zeile pro Fräser.\n- **Werkzeuge**: die nummerierten Werkzeuge der Maschine. Jedes ist **ein Fräser aus dem Katalog und seine Länge** im Halter. Derselbe Fräser kann in mehreren Werkzeugen sein. Ein Werkzeug ist nach seinem Fräser benannt und zeigt dessen Geometrie, die sich auch dort ändern lässt (das ändert den Fräser, also jedes Werkzeug damit). **Ein Doppelklick auf ein Werkzeug öffnet seinen Fräser**, für seine Schnittdaten.\n\n**Schnittdaten hinzufügen** fügt eine Zeile für einen Werkstoff (oder Fräser) hinzu, der noch keine hat, **Doppelklicken oder Tippen** in eine Zelle ändert sie, ein **Rechtsklick** auf eine Zeile löscht sie. **Ändern** (oder ein Rechtsklick in der Liste) dupliziert oder löscht einen Eintrag, ein Duplikat behält seine Schnittdaten.\n\n## In einem Programm\n- Wähle den **Werkstoff** beim Rohteil.\n- **Werkzeugwechsel** (M6 T<n>) wählt ein Werkzeug für die Zyklen danach. **Der Auftrag für die Maschine schreibt das Werkzeug mit seinen Schnittdaten in diesem Werkstoff vor M6**, so muss die Maschine das Werkzeug nicht gespeichert haben. Ein Werkzeugwechsel ist rot, wenn die Datenbank die Daten nicht liefern kann: kein Werkstoff, kein Fräser oder keine Schnittdaten für die Kombination.\n- Die Maschine hält für einen Wechsel von Hand nicht an. Die Ansichten verwenden den Radius des Fräsers des Werkzeugs, vor dem ersten Werkzeugwechsel einen Radius von 2.5 mm.\n\n## Maschine\n- **An Maschine exportieren** (Werkzeugseite) schreibt eine .gcode-Datei mit einer Tool-Zeile pro Werkzeug in einem Werkstoff deiner Wahl. Führe sie auf der Maschine aus, um die Werkzeuge von Hand zu verwenden.\n- **Von Maschine importieren** liest die CNC_Mill/variables.cfg der Maschine oder eine exportierte Werkzeugdatei. Jedes Werkzeug bekommt einen Fräser mit derselben Geometrie (einen neuen, wenn es keinen gibt) und seine Schnittdaten für den Werkstoff, den du angibst.\n',
+    'DXF Import':
+        'DXF-Import',
+    '\n**Prepare > DXF Import** turns a drawing into a path for a **Mill Profile** cycle.\n\n- **Load DXF** reads an ASCII DXF: lines, arcs, circles, polylines, ellipses, splines and blocks, converted to mm.\n- **Click** an element to select its whole contour, **Ctrl + click** adds or removes a single element.\n- **Set Zero** chooses the point that becomes X0 Y0.\n- **Reverse Path** changes the direction and with it the side of the material, **Next Start Point** moves the start of a closed path.\n- **Copy G-Code** copies the path. Paste it into Path of a Mill Profile cycle.\n':
+        '\n**Vorbereiten > DXF-Import** macht aus einer Zeichnung einen Pfad für einen Zyklus **Kontur fräsen**.\n\n- **DXF laden** liest ein ASCII-DXF: Linien, Bögen, Kreise, Polylinien, Ellipsen, Splines und Blöcke, in mm umgerechnet.\n- **Klicke** auf ein Element, um seine ganze Kontur auszuwählen, **Strg + Klick** fügt ein einzelnes Element hinzu oder entfernt es.\n- **Nullpunkt setzen** wählt den Punkt, der X0 Y0 wird.\n- **Pfad umkehren** ändert die Richtung und damit die Seite des Materials, **Nächster Startpunkt** verschiebt den Start eines geschlossenen Pfads.\n- **G-Code kopieren** kopiert den Pfad. Füge ihn in Pfad eines Zyklus Kontur fräsen ein.\n',
+    'Rotary Axes':
+        'Drehachsen',
+    '\n**Add Other > Rotate Axes** turns the rotary axes and mills the cycles after it on the turned part. A turns the table around X, C is mounted on A and turns around Z, B tilts the head around Y.\n\n- The point X Y Z becomes **the zero of the cycles after it**, so a point on the face to mill makes Z0 that surface.\n- **Reset Rotation** turns all axes back to 0 and the original zero.\n- The views show cycles on the turned part in purple, where they land on the part.\n- The views assume all axes are at 0 when the program starts.\n':
+        '\n**Weiteres hinzufügen > Achsen drehen** dreht die Drehachsen und fräst die Zyklen danach am gedrehten Teil. A dreht den Tisch um X, C sitzt auf A und dreht um Z, B neigt den Kopf um Y.\n\n- Der Punkt X Y Z wird **der Nullpunkt der Zyklen danach**, ein Punkt auf der zu fräsenden Fläche macht also Z0 zu dieser Oberfläche.\n- **Drehung zurücksetzen** dreht alle Achsen zurück auf 0 und den ursprünglichen Nullpunkt.\n- Die Ansichten zeigen Zyklen am gedrehten Teil in Lila, dort wo sie auf dem Teil landen.\n- Die Ansichten nehmen an, dass alle Achsen beim Programmstart auf 0 stehen.\n',
+    'Machine':
+        'Maschine',
+    "\nThe **Machine** page runs the program of the Program page on the machine, through Moonraker (the server Mainsail uses too). Mainsail keeps working next to it.\n\n- Enter the **IP address** of the machine on the right and press Connect. Port 7125 is used unless the address ends in :port. The app reconnects by itself and remembers the address.\n- **Open Mainsail** opens the web interface of the machine in the browser, for what the app doesn't do (console history, config files, webcam, updates).\n- The bar at the top shows the connection, the job with its progress and the feed override of the potentiometer.\n- **Send Program** writes the job of the program as it is (saved or not), uploads it into the folder SimpleCAM on the machine and starts it.\n- **Send Selected** runs only the selected cycles, **Start from Selected** the program from the first selected cycle to the end. Both first set **the tool and the rotary position the program has there**, so they run like inside the program.\n- Every start asks first. Cycles with errors are refused, correct them on the Program page.\n- The views show **the tool of the machine in green** where it is now, on the turned part too, and the right column its position in program and machine coordinates.\n- While a job of this program runs, its **current cycle is marked green** in the list and named in the top bar. The machine reads the job a little ahead, so the mark can switch a moment before the tool gets there.\n- **Pause**, **Resume** and **Cancel** control the running job. Pause turns the laser off, goes up to the highest Z, turns the spindle off and parks at the highest Y in the middle of X. Resume goes back over the paused point, turns the spindle on again, moves down and turns the laser on again if it was on (only with the laser safety closed). The feed override stays on the potentiometer.\n- The machine uses **the work zero it has now**, set it before starting.\n- **Jog** moves X, Y and Z by the chosen step (A, B and C by an angle, only the axes the machine has, with Rotate_Axes around the current rotation point). Off while a job runs.\n- **Work Zero**: X = 0, Y = 0, Z = 0 make the tool tip that coordinate (G92), **Datum** saves and loads work zeros by number. A zero set while the axes are turned is only valid until the next Rotate_Axes.\n- **Move To**: Home homes the axes that aren't homed, Rest and Tool Change move to those positions.\n- The tab **Single Cycle** programs one cycle without changing the program: choose its kind, the tool (it starts on the tool of the machine) and its parameters, the views show it in orange over the program. **Run Cycle** runs it with the work zero and the rotary position the machine has now, changing the tool first if the machine has another one. **Add to Program** puts a copy below the selected cycle.\n- **Messages** shows what the machine answers (errors in red) and what the app sent. The line below sends a single command, Up and Down bring back earlier ones.\n":
+        '\nDie Seite **Maschine** führt das Programm der Programmseite auf der Maschine aus, über Moonraker (den Server, den auch Mainsail verwendet). Mainsail funktioniert daneben weiter.\n\n- Gib rechts die **IP-Adresse** der Maschine ein und drücke Verbinden. Port 7125 wird verwendet, außer die Adresse endet auf :Port. Die App verbindet sich von selbst neu und merkt sich die Adresse.\n- **Mainsail öffnen** öffnet die Weboberfläche der Maschine im Browser, für das, was die App nicht macht (Konsolenverlauf, Konfigurationsdateien, Webcam, Updates).\n- Die Leiste oben zeigt die Verbindung, den Auftrag mit seinem Fortschritt und den Vorschub-Override des Potentiometers.\n- **Programm senden** schreibt den Auftrag des Programms so, wie es ist (gespeichert oder nicht), lädt ihn in den Ordner SimpleCAM auf der Maschine hoch und startet ihn.\n- **Auswahl senden** führt nur die ausgewählten Zyklen aus, **Ab Auswahl starten** das Programm vom ersten ausgewählten Zyklus bis zum Ende. Beide setzen zuerst **das Werkzeug und die Drehlage, die das Programm dort hat**, so laufen sie wie innerhalb des Programms.\n- Vor jedem Start wird gefragt. Zyklen mit Fehlern werden abgelehnt, korrigiere sie auf der Programmseite.\n- Die Ansichten zeigen **das Werkzeug der Maschine in Grün** dort, wo es gerade ist, auch am gedrehten Teil, und die rechte Spalte seine Position in Programm- und Maschinenkoordinaten.\n- Während ein Auftrag dieses Programms läuft, ist sein **aktueller Zyklus in der Liste grün markiert** und in der oberen Leiste genannt. Die Maschine liest den Auftrag etwas voraus, daher kann die Markierung kurz wechseln, bevor das Werkzeug dort ist.\n- **Pause**, **Fortsetzen** und **Abbrechen** steuern den laufenden Auftrag. Pause schaltet den Laser aus, fährt auf das höchste Z, schaltet die Spindel aus und parkt beim höchsten Y in der Mitte von X. Fortsetzen fährt zurück über den Pausenpunkt, schaltet die Spindel wieder ein, fährt hinunter und schaltet den Laser wieder ein, wenn er an war (nur mit geschlossener Lasersicherung). Der Vorschub-Override bleibt auf dem Potentiometer.\n- Die Maschine verwendet **den Werkstücknullpunkt, den sie gerade hat**, setze ihn vor dem Start.\n- **Verfahren** bewegt X, Y und Z um den gewählten Schritt (A, B und C um einen Winkel, nur die Achsen, die die Maschine hat, mit Rotate_Axes um den aktuellen Drehpunkt). Aus, während ein Auftrag läuft.\n- **Werkstücknullpunkt**: X = 0, Y = 0, Z = 0 machen die Werkzeugspitze zu dieser Koordinate (G92), **Nullpunkt** speichert und lädt Werkstücknullpunkte nach Nummer. Ein Nullpunkt, der bei gedrehten Achsen gesetzt wird, gilt nur bis zum nächsten Rotate_Axes.\n- **Fahren zu**: Referenz fährt die Achsen an, die noch nicht referenziert sind, Ruhe und Werkzeugwechsel fahren zu diesen Positionen.\n- Der Reiter **Einzelzyklus** programmiert einen Zyklus, ohne das Programm zu ändern: wähle seine Art, das Werkzeug (es beginnt mit dem Werkzeug der Maschine) und seine Parameter, die Ansichten zeigen ihn orange über dem Programm. **Zyklus ausführen** führt ihn mit dem Werkstücknullpunkt und der Drehlage aus, die die Maschine gerade hat, und wechselt zuerst das Werkzeug, wenn die Maschine ein anderes hat. **Ins Programm** fügt eine Kopie unter dem ausgewählten Zyklus ein.\n- **Meldungen** zeigt, was die Maschine antwortet (Fehler in Rot) und was die App gesendet hat. Die Zeile darunter sendet einen einzelnen Befehl, Pfeil hoch und runter holen frühere zurück.\n',
+    'Settings':
+        'Einstellungen',
+    'Machine Setup (Klipper)':
+        'Maschine einrichten (Klipper)',
+    "\nThe jobs are plain G1/G2/G3 moves, split into pieces of at most 0.2 s so the feed override acts quickly, plus a few small macros (tool, spindle, rotary axes). They are in the folder **Macros** of the app, a copy of the Klipper config directory (~/printer_data/config).\n\n- Copy changed files to the printer and **restart Klipper**.\n- **Don't overwrite CNC_Mill/variables.cfg** on the printer: there it holds the tool table and the saved workpiece zeros.\n- Programs define their tools themselves. To use tools by hand, load them with the file of **Export to Machine** or define one with the macro Tool.\n- **Set the workpiece zero** before starting a program, e.g. with Set_Workpiece_Coordinates X=0 Y=0 Z=0. Save_Current_Coord_Sys DAT=n and Load_Saved_Coord_Sys DAT=n keep zeros.\n- Before each cycle the job checks that the active tool has **the radius the moves were calculated for** (Check_Tool) and stops the program if not.\n- The rotary axes need the Klipper extra rotary_frame.py, see the README of the app.\n":
+        '\nDie Aufträge sind einfache G1/G2/G3-Bewegungen, in Stücke von höchstens 0.2 s geteilt, damit der Vorschub-Override schnell wirkt, dazu einige kleine Makros (Werkzeug, Spindel, Drehachsen). Sie liegen im Ordner **Macros** der App, einer Kopie des Klipper-Konfigurationsordners (~/printer_data/config).\n\n- Kopiere geänderte Dateien auf den Drucker und **starte Klipper neu**.\n- Auf dem Drucker **CNC_Mill/variables.cfg nicht überschreiben**: dort stehen die Werkzeugtabelle und die gespeicherten Werkstücknullpunkte.\n- Programme legen ihre Werkzeuge selbst fest. Um Werkzeuge von Hand zu verwenden, lade sie mit der Datei von **An Maschine exportieren** oder lege eines mit dem Makro Tool an.\n- **Setze den Werkstücknullpunkt** vor dem Start eines Programms, z. B. mit Set_Workpiece_Coordinates X=0 Y=0 Z=0. Save_Current_Coord_Sys DAT=n und Load_Saved_Coord_Sys DAT=n behalten Nullpunkte.\n- Vor jedem Zyklus prüft der Auftrag, ob das aktive Werkzeug **den Radius hat, für den die Bewegungen berechnet wurden** (Check_Tool), und hält das Programm sonst an.\n- Die Drehachsen brauchen das Klipper-Extra rotary_frame.py, siehe das README der App.\n',
+    'Help':
+        'Hilfe',
+    'Guides':
+        'Anleitungen',
+    'Cycles':
+        'Zyklen',
+    'Patterns':
+        'Muster',
+    'Other':
+        'Weiteres',
+    'Klipper macro:':
+        'Klipper-Makro:',
+    'Click a parameter to see it in the pictures.':
+        'Klicke auf einen Parameter, um ihn in den Bildern zu sehen.',
+    'The other parameters are those of the repeated cycle, see its topic.':
+        'Die anderen Parameter sind die des wiederholten Zyklus, siehe sein Thema.',
+    'No job':
+        'Kein Auftrag',
+    'Running':
+        'Läuft',
+    'Paused':
+        'Pausiert',
+    'Finished':
+        'Fertig',
+    'Cancelled':
+        'Abgebrochen',
+    'Stopped by an error':
+        'Durch einen Fehler angehalten',
+    'Turned off, the machine skips it':
+        'Ausgeschaltet, die Maschine überspringt ihn',
+    'Program':
+        'Programm',
+    'Single Cycle':
+        'Einzelzyklus',
+    'The cycles of the program, select the ones to send':
+        'Die Zyklen des Programms, wähle die zu sendenden aus',
+    'Program one cycle here and run it, without changing the program':
+        'Hier einen Zyklus programmieren und ausführen, ohne das Programm zu ändern',
+    'IP address, e.g. 192.168.1.50':
+        'IP-Adresse, z. B. 192.168.1.50',
+    'Address of the machine (Moonraker). Port 7125 unless given as address:port':
+        'Adresse der Maschine (Moonraker). Port 7125, außer als Adresse:Port angegeben',
+    'Connect':
+        'Verbinden',
+    'Open Mainsail':
+        'Mainsail öffnen',
+    'The web interface of the machine in the browser, e.g. for its console, config and webcam':
+        'Die Weboberfläche der Maschine im Browser, z. B. für ihre Konsole, Konfiguration und Webcam',
+    'Send Program':
+        'Programm senden',
+    'Send Selected':
+        'Auswahl senden',
+    'Start from Selected':
+        'Ab Auswahl starten',
+    'Pause':
+        'Pause',
+    'Resume':
+        'Fortsetzen',
+    'Cancel':
+        'Abbrechen',
+    'Upload the program to the machine and start it':
+        'Das Programm auf die Maschine hochladen und starten',
+    'Run only the selected cycles, with the tool and rotary position they have in the program':
+        'Nur die ausgewählten Zyklen ausführen, mit dem Werkzeug und der Drehlage, die sie im Programm haben',
+    'Run the program from the first selected cycle to the end, with the tool and rotary position it has there':
+        'Das Programm vom ersten ausgewählten Zyklus bis zum Ende ausführen, mit dem Werkzeug und der Drehlage, die es dort hat',
+    'Pause the job, the machine stops after the current move':
+        'Den Auftrag pausieren, die Maschine hält nach der aktuellen Bewegung an',
+    'Continue the paused job':
+        'Den pausierten Auftrag fortsetzen',
+    'Stop the job':
+        'Den Auftrag beenden',
+    'The machine changes to T{number} first.':
+        'Die Maschine wechselt zuerst zu T{number}.',
+    'It runs with T{number}, the tool the machine has.':
+        'Er läuft mit T{number}, dem Werkzeug, das die Maschine hat.',
+    'Run Cycle':
+        'Zyklus ausführen',
+    'Run {cycle} on the machine?':
+        '{cycle} auf der Maschine ausführen?',
+    'The machine uses the work zero and the rotary position it has now.':
+        'Die Maschine verwendet den Werkstücknullpunkt und die Drehlage, die sie gerade hat.',
+    'Added {cycle} to the program.':
+        '{cycle} zum Programm hinzugefügt.',
+    'the program':
+        'das Programm',
+    'the selected cycles':
+        'die ausgewählten Zyklen',
+    'the program from cycle {number} on':
+        'das Programm ab Zyklus {number}',
+    'The machine would stop the job at these cycles, correct them on the program page first:':
+        'Die Maschine würde den Auftrag bei diesen Zyklen anhalten, korrigiere sie zuerst auf der Programmseite:',
+    'Starts with tool T{number}.':
+        'Beginnt mit Werkzeug T{number}.',
+    'The program changes the tool itself.':
+        'Das Programm wechselt das Werkzeug selbst.',
+    'No tool change before these cycles, the machine keeps its current tool.':
+        'Kein Werkzeugwechsel vor diesen Zyklen, die Maschine behält ihr aktuelles Werkzeug.',
+    'The machine uses the work zero it has now.':
+        'Die Maschine verwendet den Werkstücknullpunkt, den sie gerade hat.',
+    'Warnings:':
+        'Warnungen:',
+    'Send to Machine':
+        'An Maschine senden',
+    'Run {what} ({file}) on the machine?':
+        '{what} ({file}) auf der Maschine ausführen?',
+    'Cancel Job':
+        'Auftrag abbrechen',
+    'Stop the job on the machine?':
+        'Den Auftrag auf der Maschine beenden?',
+    'Not connected: enter the address of the machine':
+        'Nicht verbunden: gib die Adresse der Maschine ein',
+    'Connecting to {host} …':
+        'Verbinde mit {host} …',
+    '{host}: Klipper is {state}':
+        '{host}: Klipper ist {state}',
+    '{host}: ready':
+        '{host}: bereit',
+    'Cycle {cycle}':
+        'Zyklus {cycle}',
+    'Feed {percent} %':
+        'Vorschub {percent} %',
+    'Reconnect':
+        'Neu verbinden',
+    'Turned:':
+        'Gedreht:',
+    'Active tool:':
+        'Aktives Werkzeug:',
+    'none':
+        'keines',
+    'Homed axes:':
+        'Referenzierte Achsen:',
+    'Job:':
+        'Auftrag:',
+    'Klipper is {state}.':
+        'Klipper ist {state}.',
+    'SimpleCAM Programs (*{extension});;All Files (*)':
+        'SimpleCAM-Programme (*{extension});;Alle Dateien (*)',
+    'Add Cycle':
+        'Zyklus hinzufügen',
+    'Add Other':
+        'Weiteres hinzufügen',
+    'Modify Program':
+        'Programm ändern',
+    'Save':
+        'Speichern',
+    'Load':
+        'Laden',
+    'New':
+        'Neu',
+    '{count} cycles':
+        '{count} Zyklen',
+    '✓  Copied {what}. Paste with {key} below the selected cycle, also in another program.':
+        '✓  {what} kopiert. Mit {key} unter dem ausgewählten Zyklus einfügen, auch in einem anderen Programm.',
+    'Paste: the clipboard holds no cycles. Copy a cycle in the list first ({key}).':
+        'Einfügen: die Zwischenablage enthält keine Zyklen. Kopiere zuerst einen Zyklus in der Liste ({key}).',
+    'Add a cycle with "Add Cycle" or load a program. Select a cycle to see what it does, click into a parameter for an explanation.':
+        'Füge mit "Zyklus hinzufügen" einen Zyklus hinzu oder lade ein Programm. Wähle einen Zyklus, um zu sehen, was er macht, klicke in einen Parameter für eine Erklärung.',
+    'There are no tools yet. Define a tool first with "Prepare".':
+        'Es gibt noch keine Werkzeuge. Lege zuerst unter "Vorbereiten" ein Werkzeug an.',
+    'Undo':
+        'Rückgängig',
+    'Redo':
+        'Wiederholen',
+    'Shift all Cycles':
+        'Alle Zyklen verschieben',
+    'Rotate all Cycles':
+        'Alle Zyklen drehen',
+    "The program contains a grid pattern or a Rotate Axes. A grid always runs along X and Y and the angles of the axes don't turn with the program, so it can't be rotated.":
+        'Das Programm enthält ein Rastermuster oder ein Achsen drehen. Ein Raster läuft immer entlang X und Y und die Winkel der Achsen drehen sich nicht mit dem Programm, daher kann es nicht gedreht werden.',
+    'Save Program':
+        'Programm speichern',
+    'Could not save {file}:\n{error}':
+        '{file} konnte nicht gespeichert werden:\n{error}',
+    '✓  Saved {file} at {time}':
+        '✓  {file} um {time} gespeichert',
+    'Unsaved Changes':
+        'Ungespeicherte Änderungen',
+    "{name} has changes that aren't saved. Save them?":
+        '{name} hat Änderungen, die nicht gespeichert sind. Speichern?',
+    'Browse...':
+        'Durchsuchen...',
+    'Open Program':
+        'Programm öffnen',
+    'New Program':
+        'Neues Programm',
+    'Could not create {file}:\n{error}':
+        '{file} konnte nicht angelegt werden:\n{error}',
+    'Error: ':
+        'Fehler: ',
+    '**Turned off, the machine skips it** (tick it in the list to turn it on). ':
+        '**Ausgeschaltet, die Maschine überspringt ihn** (setze das Häkchen in der Liste, um ihn einzuschalten). ',
+    'Shift in X':
+        'Verschiebung in X',
+    'Shift in Y':
+        'Verschiebung in Y',
+    'Shift in Z':
+        'Verschiebung in Z',
+    'Rotation Angle':
+        'Drehwinkel',
+    'Rotate around Start':
+        'Um Start drehen',
+    'Error':
+        'Fehler',
+    'Failed to open file:\n{error}':
+        'Datei konnte nicht geöffnet werden:\n{error}',
+    'The connection to the machine was lost.':
+        'Die Verbindung zur Maschine ist abgebrochen.',
+    'Not connected to the machine.':
+        'Nicht mit der Maschine verbunden.',
+    'Uploaded {file} and started it.':
+        '{file} hochgeladen und gestartet.',
+    'Uploaded {file}.':
+        '{file} hochgeladen.',
+    'Upload of {file} failed: {error}':
+        'Hochladen von {file} fehlgeschlagen: {error}',
+    'Blue':
+        'Blau',
+    'Light':
+        'Hell',
+    'Dark':
+        'Dunkel',
+    'Language':
+        'Sprache',
+    'Color Theme':
+        'Farbschema',
+    'Restart Now':
+        'Jetzt neu starten',
+    'Restart the app to apply the changes. Unsaved changes of the program can be saved first.':
+        'Starte die App neu, um die Änderungen anzuwenden. Ungespeicherte Änderungen des Programms können zuerst gespeichert werden.',
+    'Tool Data':
+        'Werkzeugdaten',
+    'Tool Geometry':
+        'Werkzeuggeometrie',
+    'New Tool':
+        'Neues Werkzeug',
+    'Modify Tool':
+        'Werkzeug ändern',
+    'Export to Machine':
+        'An Maschine exportieren',
+    'Import from Machine':
+        'Von Maschine importieren',
+    'Cutter: the cutter type of the catalog (Prepare > Cutters) clamped in this holder. Its geometry and its cutting data in the material of a program are written with every tool change.':
+        'Fräser: der Fräsertyp aus dem Katalog (Vorbereiten > Fräser), der in diesem Halter gespannt ist. Seine Geometrie und seine Schnittdaten im Werkstoff eines Programms werden bei jedem Werkzeugwechsel geschrieben.',
+    'No tools yet. Create one with "New Tool" and choose its cutter. The tools are stored separately from the programs, so every program uses the same tools.':
+        'Noch keine Werkzeuge. Lege eines mit "Neues Werkzeug" an und wähle seinen Fräser. Die Werkzeuge werden getrennt von den Programmen gespeichert, so verwendet jedes Programm dieselben Werkzeuge.',
+    'Tool {number}':
+        'Werkzeug {number}',
+    '(choose a cutter)':
+        '(Fräser wählen)',
+    'A value of the cutter **{cutter}**: a change here changes the cutter, so every tool with it ({tools}).':
+        'Ein Wert des Fräsers **{cutter}**: eine Änderung hier ändert den Fräser, also jedes Werkzeug damit ({tools}).',
+    'Tool {number} has no cutter yet, choose one. New cutters are made on the Cutters page.':
+        'Werkzeug {number} hat noch keinen Fräser, wähle einen. Neue Fräser werden auf der Fräserseite angelegt.',
+    '{material}: RPM {rpm}, feed {feed} mm/min':
+        '{material}: Drehzahl {rpm}, Vorschub {feed} mm/min',
+    'no material yet, add its cutting data on the Cutters page':
+        'noch kein Werkstoff, lege seine Schnittdaten auf der Fräserseite an',
+    'Tool {number}: **{cutter}**, D{diameter}, {flutes} flutes. Double-click the tool to change the geometry or cutting data of its cutter, click a value or its name for an explanation.\nCutting data: {materials}.':
+        'Werkzeug {number}: **{cutter}**, D{diameter}, {flutes} Schneiden. Doppelklicke auf das Werkzeug, um Geometrie oder Schnittdaten seines Fräsers zu ändern, klicke auf einen Wert oder seinen Namen für eine Erklärung.\nSchnittdaten: {materials}.',
+    'Open Cutter':
+        'Fräser öffnen',
+    'Change Number':
+        'Nummer ändern',
+    'Duplicate':
+        'Duplizieren',
+    'Tool {number} has no cutter yet, choose one first.':
+        'Werkzeug {number} hat noch keinen Fräser, wähle zuerst einen.',
+    'New Tool Number':
+        'Neue Werkzeugnummer',
+    'Tool {number} already exists. Swap the numbers of the two tools?':
+        'Werkzeug {number} gibt es schon. Die Nummern der beiden Werkzeuge tauschen?',
+    'Delete Tool':
+        'Werkzeug löschen',
+    'There are no materials yet, create one on the Materials page.':
+        'Es gibt noch keine Werkstoffe, lege einen auf der Werkstoffseite an.',
+    'There are no tools to export.':
+        'Es gibt keine Werkzeuge zum Exportieren.',
+    'Cutting data of which material?':
+        'Schnittdaten welches Werkstoffs?',
+    'Export Tools as G-Code':
+        'Werkzeuge als G-Code exportieren',
+    'G-Code Files (*.gcode);;All Files (*)':
+        'G-Code-Dateien (*.gcode);;Alle Dateien (*)',
+    'Exported {count} tools in {material} to {file}. Upload it to the machine and run it like a program, it stores the tools in the tool table. M6 T<n> selects one. Programs bring their tool data themselves, this is for using the tools by hand.':
+        '{count} Werkzeuge in {material} nach {file} exportiert. Lade sie auf die Maschine hoch und führe sie wie ein Programm aus, sie speichert die Werkzeuge in der Werkzeugtabelle. M6 T<n> wählt eines. Programme bringen ihre Werkzeugdaten selbst mit, das hier ist für die Verwendung der Werkzeuge von Hand.',
+    '**Not exported** (no cutter or no cutting data in {material}): {tools}':
+        '**Nicht exportiert** (kein Fräser oder keine Schnittdaten in {material}): {tools}',
+    'Import Tools (variables.cfg of the machine or a tools .gcode)':
+        'Werkzeuge importieren (variables.cfg der Maschine oder eine Werkzeug-.gcode)',
+    'Tool Files (*.cfg *.gcode);;All Files (*)':
+        'Werkzeugdateien (*.cfg *.gcode);;Alle Dateien (*)',
+    'Failed to read the tools:\n{error}':
+        'Die Werkzeuge konnten nicht gelesen werden:\n{error}',
+    'Import Tools':
+        'Werkzeuge importieren',
+    'The cutting data of the machine are for which material?\n(type a name for a new one)':
+        'Für welchen Werkstoff gelten die Schnittdaten der Maschine?\n(Namen eintippen für einen neuen)',
+    'Import {count} tools ({numbers})? Each one gets a cutter of the catalog with the same geometry (a new one if there is none) and its cutting data for {material}.':
+        '{count} Werkzeuge importieren ({numbers})? Jedes bekommt einen Fräser aus dem Katalog mit derselben Geometrie (einen neuen, wenn es keinen gibt) und seine Schnittdaten für {material}.',
+    'These tools already exist and get the cutter and length from the file (their names are kept): {tools}':
+        'Diese Werkzeuge gibt es schon, sie bekommen Fräser und Länge aus der Datei (ihre Namen bleiben): {tools}',
+    'All other tools of the CAM stay unchanged.':
+        'Alle anderen Werkzeuge des CAM bleiben unverändert.',
+    'Imported {count} tools from {file} with cutting data for {material}.':
+        '{count} Werkzeuge aus {file} mit Schnittdaten für {material} importiert.',
+    '\nThe **Settings** page chooses the language of the app, its color theme and how the views start.\n\n- **Language**: English or German. Texts without a translation are shown in English.\n- **Color Theme**: Blue, Light or Dark. The cycles keep their colors in every theme.\n- Language and color theme are saved right away and **apply after a restart**. **Restart Now** in the bottom bar restarts the app, it asks to save the program first if it has unsaved changes.\n- **Visualization at the start**: whether the views of the Program and Machine pages start in **2D** or **3D**, and whether the 3D view starts with its grid. They apply the next time the app starts, the tabs and the Grid checkbox of a view still switch while working.\n- Programs and the tool database are saved the same way in every language, a program can be opened in either.\n':
+        '\nDie Seite **Einstellungen** wählt die Sprache der App, ihr Farbschema und wie die Ansichten starten.\n\n- **Sprache**: Englisch oder Deutsch. Texte ohne Übersetzung werden auf Englisch gezeigt.\n- **Farbschema**: Blau, Hell oder Dunkel. Die Zyklen behalten in jedem Farbschema ihre Farben.\n- Sprache und Farbschema werden sofort gespeichert und **gelten nach einem Neustart**. **Jetzt neu starten** in der unteren Leiste startet die App neu, bei ungespeicherten Änderungen fragt sie zuerst, ob das Programm gespeichert werden soll.\n- **Ansicht beim Start**: ob die Ansichten der Seiten Programm und Maschine in **2D** oder **3D** starten und ob die 3D-Ansicht mit ihrem Raster startet. Das gilt beim nächsten Start der App, die Reiter und das Häkchen Raster einer Ansicht schalten während der Arbeit weiterhin um.\n- Programme und die Werkzeugdatenbank werden in jeder Sprache gleich gespeichert, ein Programm lässt sich in beiden öffnen.\n',
+    'Changes are saved right away. Language and color theme apply after a restart of the app, the visualization settings the next time the app starts.':
+        'Änderungen werden sofort gespeichert. Sprache und Farbschema gelten nach einem Neustart der App, die Einstellungen der Ansicht beim nächsten Start.',
+    'Visualization at the start':
+        'Ansicht beim Start',
+    'View':
+        'Ansicht',
+    '3D Grid':
+        '3D-Raster',
+    'Shown':
+        'Anzeigen',
+    'Hidden':
+        'Ausblenden',
+}

@@ -1,3 +1,6 @@
+from Backend.i18n import tr
+
+
 class Tool:
     """
     The complete data of a tool as the machine gets it: the cutter, its length in the holder and the cutting data for
@@ -7,17 +10,17 @@ class Tool:
     # key: (parameter of the Tool macro, display label, type, default)
     # the order is the input order on the tools page and in the macro
     fields = {
-        "diameter": ("DIAMETER", "Diameter", float, 6.0),
-        "length": ("LENGTH", "Length", float, 70.0),
-        "cutter_length": ("CUTTER_LENGTH", "Cutter Length", float, 15.0),
-        "tooth_count": ("TOOTH_COUNT", "Tooth Count", int, 2),
-        "feed_per_tooth": ("FEED_PER_TOOTH", "Feed per Tooth", float, 0.03),
-        "cutting_speed": ("CUTTING_SPEED", "Cutting Speed", int, 150),
-        "cutting_area": ("CUTTING_CROSSSECTION", "Cutting Cross-Section", float, 1.0),
-        "step_z": ("STEP_Z", "Step Z", float, 1.0),
+        "diameter": ("DIAMETER", tr("Diameter"), float, 6.0),
+        "length": ("LENGTH", tr("Length"), float, 70.0),
+        "cutter_length": ("CUTTER_LENGTH", tr("Cutter Length"), float, 15.0),
+        "tooth_count": ("TOOTH_COUNT", tr("Tooth Count"), int, 2),
+        "feed_per_tooth": ("FEED_PER_TOOTH", tr("Feed per Tooth"), float, 0.03),
+        "cutting_speed": ("CUTTING_SPEED", tr("Cutting Speed"), int, 150),
+        "cutting_area": ("CUTTING_CROSSSECTION", tr("Cutting Cross-Section"), float, 1.0),
+        "step_z": ("STEP_Z", tr("Step Z"), float, 1.0),
         # added later, at the end so the older parameters keep their order in the Mainsail macro dialog
-        "feed_per_tooth_finish": ("FEED_PER_TOOTH_FINISH", "Finishing Feed per Tooth", float, 0.02),
-        "feed_per_tooth_plunge": ("FEED_PER_TOOTH_PLUNGE", "Plunge Feed per Tooth", float, 0.0075),
+        "feed_per_tooth_finish": ("FEED_PER_TOOTH_FINISH", tr("Finishing Feed per Tooth"), float, 0.02),
+        "feed_per_tooth_plunge": ("FEED_PER_TOOTH_PLUNGE", tr("Plunge Feed per Tooth"), float, 0.0075),
     }
     # the macro's values when a line or the machine doesn't have the parameter (before it existed)
     FINISH_DEFAULT = 0.02 # per tooth
@@ -28,27 +31,27 @@ class Tool:
 
     # shown in the hint bar of the tools page while an input has the focus
     hints = {
-        "diameter": "Diameter of the cutter in mm. The cycles offset the toolpath by the radius.",
-        "length": "Length: tool length relative to the reference (length 0), e.g. the stick-out from the "
-                  "spindle nose. A longer tool has a larger value. M6 applies it as SET_GCODE_OFFSET Z.",
-        "cutter_length": "Cutter Length: usable length of the cutting edges. A cycle that cuts deeper aborts with an error.",
-        "tooth_count": "Tooth Count: number of flutes, used for the feed (RPM * feed per tooth * tooth count).",
-        "feed_per_tooth": "Feed per Tooth in mm, from the cutting data of the tool and material.",
-        "cutting_speed": "Cutting Speed in m/min, gives the RPM. The spindle is limited to 3500 - 25000 RPM.",
-        "cutting_area": "Cutting Cross-Section in mm²: maximum engaged area (depth * width), "
-                        "the cycles use it to limit the stepover (area / depth) and the depth of full-width cuts like slots.",
-        "step_z": "Step Z: maximum depth per pass in mm.",
-        "corner_radius": "Corner Radius in mm: rounding of the cutting edge at the tip. **0 for a flat end mill, "
+        "diameter": tr("Diameter of the cutter in mm. The cycles offset the toolpath by the radius."),
+        "length": tr("Length: tool length relative to the reference (length 0), e.g. the stick-out from the "
+                  "spindle nose. A longer tool has a larger value. M6 applies it as SET_GCODE_OFFSET Z."),
+        "cutter_length": tr("Cutter Length: usable length of the cutting edges. A cycle that cuts deeper aborts with an error."),
+        "tooth_count": tr("Tooth Count: number of flutes, used for the feed (RPM * feed per tooth * tooth count)."),
+        "feed_per_tooth": tr("Feed per Tooth in mm, from the cutting data of the tool and material."),
+        "cutting_speed": tr("Cutting Speed in m/min, gives the RPM. The spindle is limited to 3500 - 25000 RPM."),
+        "cutting_area": tr("Cutting Cross-Section in mm²: maximum engaged area (depth * width), "
+                        "the cycles use it to limit the stepover (area / depth) and the depth of full-width cuts like slots."),
+        "step_z": tr("Step Z: maximum depth per pass in mm."),
+        "corner_radius": tr("Corner Radius in mm: rounding of the cutting edge at the tip. **0 for a flat end mill, "
                          "half the diameter for a ball end mill.** It leaves a fillet of that radius between wall "
-                         "and floor. Only in the CAM, the machine doesn't use it.",
-        "shank_diameter": "Shank Diameter in mm: the part of the cutter above the cutter length, clamped in the "
+                         "and floor. Only in the CAM, the machine doesn't use it."),
+        "shank_diameter": tr("Shank Diameter in mm: the part of the cutter above the cutter length, clamped in the "
                           "collet. The same as the diameter unless you change it (smaller for a necked cutter, "
                           "larger for a small cutter on a 3 or 6 mm shank). Only for the drawing, the machine "
-                          "doesn't use it.",
-        "feed_per_tooth_finish": "Finishing Feed per Tooth in mm, for the finishing passes (the last pass along a "
-                                 "finished wall or floor). Usually smaller than the feed per tooth.",
-        "feed_per_tooth_plunge": "Plunge Feed per Tooth in mm, for moves down into the material: helix entries of the "
-                                 "pockets, the ramp of a closed profile, drilling and the plunge of a slot.",
+                          "doesn't use it."),
+        "feed_per_tooth_finish": tr("Finishing Feed per Tooth in mm, for the finishing passes (the last pass along a "
+                                 "finished wall or floor). Usually smaller than the feed per tooth."),
+        "feed_per_tooth_plunge": tr("Plunge Feed per Tooth in mm, for moves down into the material: helix entries of the "
+                                 "pockets, the ramp of a closed profile, drilling and the plunge of a slot."),
     }
 
     def __init__(self, number = 1, name = ""):

@@ -3,6 +3,7 @@ from PySide6.QtGui import QFontDatabase, QRegularExpressionValidator
 from PySide6.QtWidgets import QWidget, QLineEdit, QHBoxLayout, QCheckBox, QComboBox, QPlainTextEdit, QVBoxLayout
 
 from Backend.expression import ALLOWED_CHARACTERS, evaluate, is_calculation
+from Backend.i18n import tr
 from Frontend.CustomElements.userLabels import UserSmallLabel
 from Frontend.colors import Colors
 
@@ -35,7 +36,7 @@ class UserLineEdit(QLineEdit):
         # a number or a simple calculation (Backend/expression.py), worked out when the input is left or Enter pressed
         characters = QRegularExpression.escape(ALLOWED_CHARACTERS)
         self.setValidator(QRegularExpressionValidator(QRegularExpression(f"[{characters}]*"), self))
-        self.setToolTip("A number or a calculation, e.g. 40/2, -5-2 or 3*(2+1.5)")
+        self.setToolTip(tr("A number or a calculation, e.g. 40/2, -5-2 or 3*(2+1.5)"))
         self.integer = isinstance(value, int) # a count: results are shown without decimals
         self.last_value = float(value) # the value of the last complete input, it stays while one is unfinished
         self.textChanged.connect(self.remember_value)
@@ -120,7 +121,7 @@ class ParameterToolWidget(ParameterErrorMixin, QWidget):
             self.input.addItem(library.label(tool), tool.number)
         if library.get(number) is None:
             # e.g. a loaded program with a deleted tool, show it instead of silently changing the program
-            self.input.addItem(f"T{number}: not in the tool library", number)
+            self.input.addItem(tr("T{number}: not in the tool library").format(number=number), number)
         self.input.setCurrentIndex(self.input.findData(number))
         layout = QHBoxLayout(self)
         layout.addWidget(self.label)
@@ -135,12 +136,12 @@ class ParameterMaterialWidget(ParameterErrorMixin, QWidget):
         self.label = UserSmallLabel(label_text)
         self.input = UserComboBox()
         self.input.setFixedHeight(20)
-        self.input.addItem("(none)", "")
+        self.input.addItem(tr("(none)"), "")
         for material in library.materials:
             self.input.addItem(material.name, material.name)
         if name and library.material(name) is None:
             # e.g. a program of a material that was renamed, show it instead of silently changing the program
-            self.input.addItem(f"{name}: not in the tool database", name)
+            self.input.addItem(tr("{name}: not in the tool database").format(name=name), name)
         self.input.setCurrentIndex(self.input.findData(name))
         layout = QHBoxLayout(self)
         layout.addWidget(self.label)

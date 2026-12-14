@@ -7,6 +7,8 @@ from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPath
     QGraphicsRectItem, QGraphicsView
 
 from Backend.rotaryFrame import IDENTITY
+from Backend.i18n import tr
+from Frontend.colors import Colors
 from Backend.solid import silhouette
 
 
@@ -76,6 +78,7 @@ class VisualizationView(QGraphicsView):
         self._press_pos = QPoint()
         self._syncing = False
         self.setRenderHint(QPainter.Antialiasing)
+        self.setStyleSheet(f"background-color: {Colors.canvas};")
 
         # Enable panning
         self.setDragMode(QGraphicsView.ScrollHandDrag)
@@ -398,7 +401,7 @@ class VisualizationView(QGraphicsView):
         item.setPen(pen)
         item.setBrush(brush)
         item.setZValue(1000) # above the program
-        item.setToolTip("Tool of the machine")
+        item.setToolTip(tr("Tool of the machine"))
         self.scene.addItem(item)
         cross = QGraphicsPathItem()
         path = QPainterPath()
@@ -505,7 +508,7 @@ class VisualizationView(QGraphicsView):
         frame = cycle.handle_frame(frames[active_index])
         height = cycle.handle_height()
         points = point_directions(frame, view)
-        partial = "" if len(points) == 2 else f" (only {' and '.join(AXIS_NAMES[a] for a in points)} here)"
+        partial = "" if len(points) == 2 else tr(" (only {axes} here)").format(axes=tr(" and ").join(AXIS_NAMES[a] for a in points))
         handles = []
         if points:
             directions = [PROGRAM_AXES[a] for a in points]
@@ -513,7 +516,7 @@ class VisualizationView(QGraphicsView):
                 if point is not None:
                     handles.append({"kind": "point", "index": p, "program": np.array([*point, height]),
                                     "directions": directions,
-                                    "tooltip": "Drag: move this point" + partial + "    Shift: move the whole cycle"})
+                                    "tooltip": tr("Drag: move this point") + partial + tr("    Shift: move the whole cycle")})
             try:
                 sizes = cycle.size_handles()
                 first = len(cycle.handle_points())
@@ -522,14 +525,14 @@ class VisualizationView(QGraphicsView):
                     if in_view(frame, direction, view):
                         handles.append({"kind": "size", "index": first + k, "size": size, "directions": [direction],
                                         "program": np.array([*size.point(cycle.value(size.key)), height]),
-                                        "tooltip": f"Drag: change {cycle.params[size.key][0]}"})
+                                        "tooltip": tr("Drag: change {parameter}").format(parameter=cycle.params[size.key][0])})
             except (KeyError, TypeError, ValueError, ZeroDivisionError):
                 pass # no sizes without readable values
         if in_view(frame, PROGRAM_AXES[2], view):
             for p, point in enumerate(cycle.z_handle_points()):
                 handles.append({"kind": "z", "index": p, "program": np.array(point), "directions": [PROGRAM_AXES[2]],
-                                "tooltip": "Drag: move the floor (Z) or the top of the material    "
-                                           "Shift: move the whole cut up or down"})
+                                "tooltip": tr("Drag: move the floor (Z) or the top of the material    "
+                                              "Shift: move the whole cut up or down")})
         pen = QPen(QColor(30, 45, 60))
         pen.setCosmetic(True)
         for handle in handles:
@@ -545,7 +548,7 @@ class VisualizationView(QGraphicsView):
             item.setPen(pen)
             item.setBrush(QColor(255, 255, 255))
             item.setZValue(1000) # above the cycles
-            item.setToolTip(handle["tooltip"] + "    Alt: no snapping    Esc: cancel")
+            item.setToolTip(handle["tooltip"] + tr("    Alt: no snapping    Esc: cancel"))
             self.scene.addItem(item)
 
     def paint_turned(self, cut, transparency):

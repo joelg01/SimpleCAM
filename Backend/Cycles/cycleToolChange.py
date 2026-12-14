@@ -3,6 +3,7 @@ from PySide6.QtGui import QColor
 
 from Backend import cycleIcon
 from Backend.cycle import Cycle
+from Backend.i18n import tr
 
 
 class CycleToolChange(Cycle):
@@ -10,20 +11,20 @@ class CycleToolChange(Cycle):
     Tool change with the Klipper macro M6 (Macros/CNC_Mill/Tool.cfg). It selects a tool of the
     tool table on the machine and applies its length offset. Not visualized, shifted or rotated.
     """
-    name = "Tool Change"
+    name = tr("Tool Change")
     code = "M6"
     color = (140, 143, 148) # gray like the shank on the tools page
     _default_params = {
-        "T": ["Tool", 1]
+        "T": [tr("Tool"), 1]
     }
     tool_params = ["T"]
     other = True
-    description = ('Selects a tool with M6 T<n>: the following cycles use its diameter and cutting data, and its length '
+    description = (tr('Selects a tool with M6 T<n>: the following cycles use its diameter and cutting data, and its length '
                    'is applied as Z offset. **The saved program first defines the tool with its cutting data for the '
-                   'material of the Stock entry** (a Tool line), so the machine doesn\'t need it stored.')
+                   'material of the Stock entry** (a Tool line), so the machine doesn\'t need it stored.'))
     _hints = {
-        'T': 'Tool: one of the tools on the tools page ("Prepare"). M6 only switches the tool data and length '
-             'offset, **the machine doesn\'t stop for changing the tool in the spindle.**',
+        'T': tr('Tool: one of the tools on the tools page ("Prepare"). M6 only switches the tool data and length '
+             'offset, **the machine doesn\'t stop for changing the tool in the spindle.**'),
     }
 
     def __init__(self, gcode = ""):
@@ -64,7 +65,8 @@ class CycleToolChange(Cycle):
 
     def save_warning(self, tool):
         if tool is None:
-            return f"no tool data written, the machine uses the T{self.tool_number()} it has stored."
+            return tr("no tool data written, the machine uses the T{number} it has stored.").format(
+                number=self.tool_number())
         return None
 
     def tool_number(self):

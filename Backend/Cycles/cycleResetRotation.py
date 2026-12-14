@@ -4,15 +4,16 @@ from PySide6.QtGui import QColor, Qt
 from Backend import cycleIcon
 from Backend.cycle import Cycle
 from Backend.rotaryFrame import IDENTITY
+from Backend.i18n import tr
 
 
 class CycleResetRotation(Cycle):
     """Turns all rotary axes back to 0 with the Klipper macro Reset_Rotation (Macros/CNC_Mill/Rotary.cfg)."""
-    name = "Reset Rotation"
+    name = tr("Reset Rotation")
     code = "Reset_Rotation"
     color = (90, 100, 115) # dark gray, back to the unturned position
     other = True
-    description = 'Turns all rotary axes back to 0. The following cycles use the original coordinates of the part again.'
+    description = tr('Turns all rotary axes back to 0. The following cycles use the original coordinates of the part again.')
 
     def frame_after(self, frame):
         return IDENTITY

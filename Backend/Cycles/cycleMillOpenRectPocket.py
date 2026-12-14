@@ -7,34 +7,35 @@ from Backend.cutShapes import RoundedRect
 from Backend import cycleIcon, sketch
 from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError
+from Backend.i18n import tr
 
 
 class CycleMillOpenRectPocket(Cycle):
-    name = "Open Rect Pocket"
+    name = tr("Open Rect Pocket")
     moves = staticmethod(cycleMoves.mill_open_rect_pocket)
     code = "Mill_Open_Rect_Pocket"
     color = (255, 241, 38) # yellow
     _default_params = {
-        "X_START": ["X Start Position", 0],
-        "Y_START": ["Y Start Position", 0],
-        "X_END": ["X End Position", 0],
-        "Y_END": ["Y End Position", 0],
-        "Z": ["Z Position", 5],
-        "CORNER_RADIUS": ["Corner Radius", 5],
-        "STOCK_XY": ["Stock in XY", 10],
-        "STOCK_Z": ["Stock in Z", 10],
-        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
-        "FINISH_PASSES": ["Finishing Passes", 1],
+        "X_START": [tr("X Start Position"), 0],
+        "Y_START": [tr("Y Start Position"), 0],
+        "X_END": [tr("X End Position"), 0],
+        "Y_END": [tr("Y End Position"), 0],
+        "Z": [tr("Z Position"), 5],
+        "CORNER_RADIUS": [tr("Corner Radius"), 5],
+        "STOCK_XY": [tr("Stock in XY"), 10],
+        "STOCK_Z": [tr("Stock in Z"), 10],
+        "FINISH_ALLOWANCE": [tr("Finishing Allowance"), 0.1],
+        "FINISH_PASSES": [tr("Finishing Passes"), 1],
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
-    description = 'Mills a pocket that is open on one side. The line Start → End is the closed side wall, the pocket **extends Stock in XY to its left** (seen in the direction Start → End) and is limited by the perpendicular lines through Start and End.'
+    description = tr('Mills a pocket that is open on one side. The line Start → End is the closed side wall, the pocket **extends Stock in XY to its left** (seen in the direction Start → End) and is limited by the perpendicular lines through Start and End.')
     _hints = {
-        'X_START': 'First corner of the pocket, on the closed side wall.',
-        'Y_START': 'First corner of the pocket, on the closed side wall.',
-        'X_END': 'Second corner of the pocket, on the closed side wall.',
-        'Y_END': 'Second corner of the pocket, on the closed side wall.',
-        'CORNER_RADIUS': 'Corner Radius: radius of the two inner corners at Start and End. **Must be at least 1 mm larger than the tool radius, and Start → End must be at least 2 × Corner Radius long.**',
-        'STOCK_XY': 'Stock in XY: depth of the pocket away from the wall, measured perpendicular to Start → End.',
+        'X_START': tr('First corner of the pocket, on the closed side wall.'),
+        'Y_START': tr('First corner of the pocket, on the closed side wall.'),
+        'X_END': tr('Second corner of the pocket, on the closed side wall.'),
+        'Y_END': tr('Second corner of the pocket, on the closed side wall.'),
+        'CORNER_RADIUS': tr('Corner Radius: radius of the two inner corners at Start and End. **Must be at least 1 mm larger than the tool radius, and Start → End must be at least 2 × Corner Radius long.**'),
+        'STOCK_XY': tr('Stock in XY: depth of the pocket away from the wall, measured perpendicular to Start → End.'),
     }
 
     def sketch_xy(self):
@@ -55,18 +56,22 @@ class CycleMillOpenRectPocket(Cycle):
         if tool is not None:
             r_tool = tool.values["diameter"] / 2
             if r_corner - r_tool < 1:
-                errors.append(CycleError(f"Corner Radius ({r_corner:g}) must be at least 1 larger than the tool radius "
-                                         f"({r_tool:g}).", "CORNER_RADIUS"))
+                errors.append(CycleError(tr("Corner Radius ({radius}) must be at least 1 larger than the tool radius "
+                                            "({tool}).").format(radius=f"{r_corner:g}", tool=f"{r_tool:g}"),
+                                         "CORNER_RADIUS"))
             elif r_corner - r_tool - self.finish_allowance(tool) <= 0:
-                errors.append(CycleError(f"Corner Radius ({r_corner:g}) must be larger than the tool radius + Finishing "
-                                         f"Allowance ({r_tool + self.finish_allowance(tool):g}).", "FINISH_ALLOWANCE"))
+                errors.append(CycleError(tr("Corner Radius ({radius}) must be larger than the tool radius + Finishing "
+                                            "Allowance ({sum}).").format(radius=f"{r_corner:g}",
+                                                                         sum=f"{r_tool + self.finish_allowance(tool):g}"),
+                                         "FINISH_ALLOWANCE"))
         errors += self.stock_z_errors(tool)
         if self.value("STOCK_XY") < 0.1:
-            errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
+            errors.append(CycleError(tr("Stock in XY ({value}) must be at least 0.1.").format(value=f"{self.value('STOCK_XY'):g}"), "STOCK_XY"))
         errors += self.finish_errors(tool)
         length = np.hypot(self.value("X_END") - self.value("X_START"), self.value("Y_END") - self.value("Y_START"))
         if length < 2 * r_corner:
-            errors.append(CycleError(f"Start → End ({length:g}) must be at least 2 × Corner Radius ({2 * r_corner:g}) long."))
+            errors.append(CycleError(tr("Start → End ({length}) must be at least 2 × Corner Radius ({minimum}) long.").format(
+                length=f"{length:g}", minimum=f"{2 * r_corner:g}")))
         return errors
 
     def cut_shape(self, tool_radius):

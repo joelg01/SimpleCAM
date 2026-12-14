@@ -5,6 +5,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QPlainTextEdit, QPushButton, QVBoxLayout
 
+from Backend.i18n import tr
 from Frontend.colors import Colors
 from Frontend.CustomElements.userLabels import UserBigLabel
 from Frontend.CustomElements.userWidgets import UserNoInteractWidget
@@ -45,7 +46,7 @@ class MessagesPanel(UserNoInteractWidget):
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(0)
-        box.addWidget(UserBigLabel("Messages"))
+        box.addWidget(UserBigLabel(tr("Messages")))
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(LINES)
@@ -56,8 +57,8 @@ class MessagesPanel(UserNoInteractWidget):
         row.setContentsMargins(0, 2, 0, 0)
         row.setSpacing(2)
         self.command = CommandLine()
-        self.command.setPlaceholderText("G-code command, e.g. M114 (Enter sends it)")
-        self.send_button = QPushButton("Send")
+        self.command.setPlaceholderText(tr("G-code command, e.g. M114 (Enter sends it)"))
+        self.send_button = QPushButton(tr("Send"))
         self.send_button.setStyleSheet(f"background-color: {Colors.background_button};")
         row.addWidget(self.command, 1)
         row.addWidget(self.send_button)
@@ -74,7 +75,7 @@ class MessagesPanel(UserNoInteractWidget):
             text = f"<b>{text}</b>"
         if color:
             text = f"<span style='color: {color};'>{text}</span>"
-        self.log.appendHtml(f"<span style='color: #555;'>{stamp}</span> {text}")
+        self.log.appendHtml(f"<span style='color: {Colors.text_disabled};'>{stamp}</span> {text}")
 
     def add_response(self, text):
         # Klipper marks errors with "!!", answers of commands with "//"
@@ -82,7 +83,7 @@ class MessagesPanel(UserNoInteractWidget):
 
     def add_message(self, text, error):
         # what the app sent (bold) and errors of its requests (red)
-        self.add_line(text, Colors.error if error else Colors.background_page, bold=not error)
+        self.add_line(text, Colors.error if error else Colors.accent, bold=not error)
 
     def send(self):
         text = self.command.text().strip()

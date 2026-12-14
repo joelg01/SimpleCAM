@@ -1,0 +1,41 @@
+from Backend import i18n
+from Frontend import colors
+from Frontend.recentPrograms import settings
+
+# the choices of the settings page, in the settings of the user (on Windows the registry) like the recent programs
+LANGUAGE_KEY = "language"
+THEME_KEY = "theme"
+# how the views start: 2D or 3D, the 3D view with or without its grid
+VIEW_KEY = "view"
+GRID_KEY = "grid"
+VIEWS = ("2d", "3d")
+
+
+def saved_language():
+    return settings().value(LANGUAGE_KEY, i18n.DEFAULT)
+
+
+def saved_theme():
+    return settings().value(THEME_KEY, colors.DEFAULT_THEME)
+
+
+def saved_view():
+    view = settings().value(VIEW_KEY, VIEWS[0])
+    return view if view in VIEWS else VIEWS[0]
+
+
+def saved_grid():
+    return settings().value(GRID_KEY, True, type=bool)
+
+
+def save(language, theme, view, grid):
+    settings().setValue(LANGUAGE_KEY, language)
+    settings().setValue(THEME_KEY, theme)
+    settings().setValue(VIEW_KEY, view)
+    settings().setValue(GRID_KEY, grid)
+
+
+def apply_saved():
+    # once at the start, before the pages are imported: they translate and color while they are built
+    i18n.set_language(saved_language())
+    colors.set_theme(saved_theme())

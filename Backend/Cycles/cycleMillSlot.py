@@ -6,29 +6,30 @@ from Backend.cutShapes import Capsule
 from Backend import cycleIcon, sketch
 from Backend import cycleMoves
 from Backend.cycle import Cycle
+from Backend.i18n import tr
 
 
 class CycleMillSlot(Cycle):
-    name = "Mill Slot"
+    name = tr("Mill Slot")
     moves = staticmethod(cycleMoves.mill_slot)
     code = "Mill_Slot"
     color = (236, 66, 245) # pink
     _default_params = {
-        "X_START": ["X Start Position", 0],
-        "Y_START": ["Y Start Position", 0],
-        "X_END": ["X End Position", 10],
-        "Y_END": ["Y End Position", 0],
-        "Z": ["Z Position", 5],
-        "STOCK_Z": ["Stock in Z", 5]
+        "X_START": [tr("X Start Position"), 0],
+        "Y_START": [tr("Y Start Position"), 0],
+        "X_END": [tr("X End Position"), 10],
+        "Y_END": [tr("Y End Position"), 0],
+        "Z": [tr("Z Position"), 5],
+        "STOCK_Z": [tr("Stock in Z"), 5]
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
     mirror_keeps_direction = True # the same on both sides, and a mirrored copy has to plunge at its mirrored Start
-    description = 'Mills a slot **as wide as the tool**, with the tool center moving from Start to End. Each pass plunges at Start. The step down is limited further because the full tool width cuts.'
+    description = tr('Mills a slot **as wide as the tool**, with the tool center moving from Start to End. Each pass plunges at Start. The step down is limited further because the full tool width cuts.')
     _hints = {
-        'X_START': 'Start of the slot (tool center). **The tool plunges here on every pass.**',
-        'Y_START': 'Start of the slot (tool center). **The tool plunges here on every pass.**',
-        'X_END': 'End of the slot (tool center).',
-        'Y_END': 'End of the slot (tool center).',
+        'X_START': tr('Start of the slot (tool center). **The tool plunges here on every pass.**'),
+        'Y_START': tr('Start of the slot (tool center). **The tool plunges here on every pass.**'),
+        'X_END': tr('End of the slot (tool center).'),
+        'Y_END': tr('End of the slot (tool center).'),
     }
 
     def sketch_xy(self):

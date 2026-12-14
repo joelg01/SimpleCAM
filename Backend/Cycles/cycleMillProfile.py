@@ -10,6 +10,7 @@ from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
 from Backend.profilePath import Path, PathError, closed_polygons, cross, left_normal, number
 from Backend.toolpath import TRAVEL_FEED
+from Backend.i18n import tr
 
 
 PATH_PREFIX = "; Path:" # comment lines with the entered path in the job, to read it on the machine (; is a comment for Klipper)
@@ -25,49 +26,50 @@ class CycleMillProfile(Cycle):
     profile_lines() writes the passes as G1/G2/G3 lines with Mill_Profile_Feed TYPE=... lines
     for the feeds, write_toolpath() turns them into the moves of the job.
     """
-    name = "Mill Profile"
+    name = tr("Mill Profile")
     code = "Mill_Profile"
     color = (39, 191, 36) # light green
     moves = True # the moves come from write_toolpath
     text_params = ["PATH"]
     bool_params = ["RIGHT", "RETURN_PATH", "FREE"]
     _default_params = {
-        "PATH": ["Path", "G1 X0 Y0\nG1 X40 Y0\nG3 X50 Y10 I0 J10\nG1 X50 Y30"],
-        "RIGHT": ["Material on the Right", 0],
-        "OFFSET": ["Offset", 0],
-        "Z": ["Z Position", 5],
-        "STOCK_Z": ["Stock in Z", 5],
-        "STOCK_XY": ["Stock in XY", 5],
-        "RETURN_PATH": ["Return along Path", 0],
-        "FREE": ["Free beyond Stock", 0],
-        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
-        "FINISH_PASSES": ["Finishing Passes", 1],
+        "PATH": [tr("Path"), "G1 X0 Y0\nG1 X40 Y0\nG3 X50 Y10 I0 J10\nG1 X50 Y30"],
+        "RIGHT": [tr("Material on the Right"), 0],
+        "OFFSET": [tr("Offset"), 0],
+        "Z": [tr("Z Position"), 5],
+        "STOCK_Z": [tr("Stock in Z"), 5],
+        "STOCK_XY": [tr("Stock in XY"), 5],
+        "RETURN_PATH": [tr("Return along Path"), 0],
+        "FREE": [tr("Free beyond Stock"), 0],
+        "FINISH_ALLOWANCE": [tr("Finishing Allowance"), 0.1],
+        "FINISH_PASSES": [tr("Finishing Passes"), 1],
     }
-    description = ('Mills along a path of G1, G2 and G3 lines, the finished wall follows the path at the Offset. The material '
+    description = (tr('Mills along a path of G1, G2 and G3 lines, the finished wall follows the path at the Offset. The material '
                    '(Stock in XY wide) lies **on the left of the path**, or on the right with "Material on the Right". '
                    'A closed path is entered on a ramp and cut in rings. **Where the tool does not fit (a notch or gap '
-                   'narrower than the tool), it passes by and leaves that material.** **The CAM calculates the toolpath for '
-                   'the tool of the last Tool Change when saving.**')
+                   'narrower than the tool), it passes by and leaves that material.** **The CAM calculates the toolpath with '
+                   'the tool of the last Tool Change before it.**'))
     _hints = {
-        'PATH': 'Path: one move per line. The first line is the start point (G1 X0 Y0), then G1 X Y for a line, '
+        'PATH': tr('Path: one move per line. The first line is the start point (G1 X0 Y0), then G1 X Y for a line, '
                 'G2 (clockwise) or G3 (counterclockwise) X Y I J for an arc with its center at I J relative to the start '
                 'of the arc. A missing X or Y keeps the last value. Text after ; is ignored. **If the path ends at its start '
-                'it is closed and milled all around.** "Prepare", "DXF Import" makes such a path from a drawing.',
-        'RIGHT': 'Material on the Right: the material to remove lies **on the right of the path**, seen in its direction. '
-                 'Off: on the left.',
-        'OFFSET': 'Offset: distance from the path to the finished wall, **towards the material**. 0 mills the wall exactly '
+                'it is closed and milled all around.** "Prepare", "DXF Import" makes such a path from a drawing.'),
+        'RIGHT': tr('Material on the Right: the material to remove lies **on the right of the path**, seen in its direction. '
+                 'Off: on the left.'),
+        'OFFSET': tr('Offset: distance from the path to the finished wall, **towards the material**. 0 mills the wall exactly '
                   'on the path, a positive value leaves material for a later pass, a negative value (down to minus the '
-                  'tool radius) cuts beyond the path.',
-        'STOCK_XY': 'Stock in XY: width of the material beside the path that gets removed, measured from the finished wall. '
+                  'tool radius) cuts beyond the path.'),
+        'STOCK_XY': tr('Stock in XY: width of the material beside the path that gets removed, measured from the finished wall. '
                     'It is removed in equal side steps, the last one at the wall. **On a closed path at least the tool '
-                    'diameter, unless "Free beyond Stock" is on.** On the inside a large value clears the whole pocket.',
-        'RETURN_PATH': f'Return along Path: after each pass the tool lifts {RETURN_LIFT_Z:g} mm, moves {RETURN_OFFSET_XY:g} mm '
-                       'away from the wall and goes back along the path to its start, over the material it has just cut. '
-                       'Shorter than going around above the part. **A closed path needs no return, there it has no effect.** '
-                       'Off: it goes up to the approach height after each pass and back from there.',
-        'FREE': 'Free beyond Stock: **only for a closed path**. On: there is no material beyond Stock in XY (e.g. a pocket that '
+                    'diameter, unless "Free beyond Stock" is on.** On the inside a large value clears the whole pocket.'),
+        'RETURN_PATH': tr('Return along Path: after each pass the tool lifts {lift} mm, moves {away} mm away from the '
+                          'wall and goes back along the path to its start, over the material it has just cut. Shorter '
+                          'than going around above the part. **A closed path needs no return, there it has no effect.** '
+                          'Off: it goes up to the approach height after each pass and back from there.').format(
+            lift=f"{RETURN_LIFT_Z:g}", away=f"{RETURN_OFFSET_XY:g}"),
+        'FREE': tr('Free beyond Stock: **only for a closed path**. On: there is no material beyond Stock in XY (e.g. a pocket that '
                 'is already roughed), so the tool takes the full depth steps. Off: the material is solid, the tool cuts with '
-                'its full width and takes smaller depth steps, like Mill Slot.',
+                'its full width and takes smaller depth steps, like Mill Slot.'),
     }
 
     def sketch_xy(self):
@@ -109,7 +111,7 @@ class CycleMillProfile(Cycle):
                 sketch.Line([(0, 0), (50, 0)], "wall"),
                 sketch.Line([(0, 0), (50, 0)], "path", (), True),
                 sketch.Point((0, 0)),
-                sketch.Text((25, 18), "On: material right" if on else "Off: material left")]
+                sketch.Text((25, 18), tr("On: material right") if on else tr("Off: material left"))]
 
     @staticmethod
     def sketch_return(on):
@@ -118,10 +120,10 @@ class CycleMillProfile(Cycle):
         return [sketch.Area([(0, -16), (60, -16), (60, -8), (0, -8)], "stock"),
                 sketch.Area([(0, -8), (60, -8), (60, 0), (0, 0)], "cut"),
                 sketch.Line([(0, -8), (60, -8)], "wall", (), True),
-                sketch.Text((30, -12), "pass"),
+                sketch.Text((30, -12), tr("pass")),
                 sketch.Line(back, "path", ("RETURN_PATH",), True),
                 sketch.Line([(-4, 8), (64, 8)], "axis"),
-                sketch.Text((30, 14), "On: back along the path" if on else "Off: back over the top")]
+                sketch.Text((30, 14), tr("On: back along the path") if on else tr("Off: back over the top"))]
 
     @staticmethod
     def sketch_free(on):
@@ -134,8 +136,8 @@ class CycleMillProfile(Cycle):
             elements.append(sketch.Area([(14, -16), (34, -16), (34, 0), (14, 0)], "stock"))
         elements += [sketch.Line([(0, z), (14, z)], "path") for z in steps]
         elements += [sketch.Line([(0, 0), (0, -16), (14, -16)], "wall"),
-                     sketch.Text((24, -8), "solid" if not on else "free"),
-                     sketch.Text((7, 6), "On: full depth steps" if on else "Off: smaller steps")]
+                     sketch.Text((24, -8), tr("solid") if not on else tr("free")),
+                     sketch.Text((7, 6), tr("On: full depth steps") if on else tr("Off: smaller steps"))]
         return elements
 
     @staticmethod
@@ -149,7 +151,7 @@ class CycleMillProfile(Cycle):
                 sketch.Point((50, 10), ("PATH",)), sketch.Text((62, 10), "X50 Y10"),
                 sketch.Point((50, 30), ("PATH",)), sketch.Text((62, 30), "X50 Y30"),
                 sketch.Text((20, 4), "G1"), sketch.Text((43, 7), "G3"), sketch.Text((46, 20), "G1"),
-                sketch.Text((0, 6), "Start")]
+                sketch.Text((0, 6), tr("Start"))]
 
     @staticmethod
     def sketch_path_arc():
@@ -167,8 +169,8 @@ class CycleMillProfile(Cycle):
                 sketch.Text(at(start_deg + 50, r + 6), "G3"), sketch.Text(at(start_deg - 50, r + 6), "G2"),
                 sketch.Dim((0, 0), (center_x, 0), ("PATH",)), sketch.Text((center_x / 2, 3), "I"),
                 sketch.Dim((center_x, 0), (center_x, center_y), ("PATH",)), sketch.Text((center_x + 3, center_y / 2), "J"),
-                sketch.Point((0, 0), ("PATH",)), sketch.Text((-6, -4), "Start"),
-                sketch.Point((center_x, center_y)), sketch.Text((center_x, center_y + 5), "Center")]
+                sketch.Point((0, 0), ("PATH",)), sketch.Text((-6, -4), tr("Start")),
+                sketch.Point((center_x, center_y)), sketch.Text((center_x, center_y + 5), tr("Center"))]
 
     def movable(self):
         return True
@@ -226,7 +228,7 @@ class CycleMillProfile(Cycle):
         allowance = finish_allowance(values, tool.values["cutting_area"])
         finishing = finish_offsets(values) # side steps of the finishing passes
         if r_tool <= 0 or tool.values["step_z"] <= 0 or tool.values["cutting_area"] <= 0:
-            raise PathError(f"T{tool.number} needs a diameter, Step Z and cutting cross-section above 0.")
+            raise PathError(tr("T{number} needs a diameter, Step Z and cutting cross-section above 0.").format(number=tool.number))
 
         z_save = max(self.SAFE_DISTANCE_Z, z0 + stock_z + self.SAFE_DISTANCE_Z)
         if path.closed():
@@ -250,12 +252,12 @@ class CycleMillProfile(Cycle):
                     offsets[step] = path.offset(side * (distance + step))
                 except PathError as error:
                     if purpose == "return":
-                        raise PathError(f"Return along Path: {error.text} Switch it off to return at the approach "
-                                        f"height.", error.line, "RETURN_PATH")
+                        raise PathError(tr("Return along Path: {error} Switch it off to return at the approach "
+                                           "height.").format(error=error.text), error.line, "RETURN_PATH")
                     if purpose == "lead":
-                        raise PathError(f"There is no room for the tool to go down beside the material: the path "
-                                        f"{distance + step:g} away from it doesn't fit ({error.text}) Reduce Stock in XY.",
-                                        error.line, "STOCK_XY")
+                        raise PathError(tr("There is no room for the tool to go down beside the material: the path "
+                                           "{distance} away from it doesn't fit ({error}) Reduce Stock in XY.").format(
+                            distance=f"{distance + step:g}", error=error.text), error.line, "STOCK_XY")
                     raise
             return offsets[step]
 
@@ -304,7 +306,7 @@ class CycleMillProfile(Cycle):
     def errors(self, tool):
         errors = self.stock_z_errors(tool)
         if self.value("STOCK_XY") < 0.1:
-            errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
+            errors.append(CycleError(tr("Stock in XY ({value}) must be at least 0.1.").format(value=f"{self.value('STOCK_XY'):g}"), "STOCK_XY"))
         errors += self.finish_errors(tool)
         try:
             self.path()
@@ -315,8 +317,8 @@ class CycleMillProfile(Cycle):
             return errors # all_errors() says that the tool is missing
         r_tool = tool.values["diameter"] / 2
         if r_tool + self.value("OFFSET") < 0:
-            errors.append(CycleError(f"Offset ({self.value('OFFSET'):g}) must be at least minus the tool radius "
-                                     f"(-{r_tool:g}).", "OFFSET"))
+            errors.append(CycleError(tr("Offset ({offset}) must be at least minus the tool radius (-{radius}).").format(
+                offset=f"{self.value('OFFSET'):g}", radius=f"{r_tool:g}"), "OFFSET"))
         elif not errors:
             try:
                 self.profile_lines(tool)

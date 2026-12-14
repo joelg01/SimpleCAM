@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 
+from Backend.i18n import tr
 from Backend.tool import Tool, speed_and_feed
 
 DEFAULT_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "../Tools/tools.json"))
@@ -27,14 +28,15 @@ class Cutter:
     def label(self):
         if self.name:
             return self.name
-        return f"D{self.values['diameter']:g} {self.values['tooth_count']}-flute"
+        return tr("D{diameter} {count}-flute").format(diameter=f"{self.values['diameter']:g}",
+                                                      count=self.values['tooth_count'])
 
     def shank(self):
         return self.values["diameter"] if self.shank_diameter is None else self.shank_diameter
 
     # the geometry as the pages show it: key, label (the machine's values, then the ones only the CAM uses)
-    ROWS = [(key, field[1]) for key, field in fields.items()] + [("corner_radius", "Corner Radius"),
-                                                                  ("shank_diameter", "Shank Diameter")]
+    ROWS = [(key, field[1]) for key, field in fields.items()] + [("corner_radius", tr("Corner Radius")),
+                                                                  ("shank_diameter", tr("Shank Diameter"))]
 
     def value(self, key):
         # a value of ROWS
@@ -185,8 +187,8 @@ class ToolLibrary:
             shutil.copyfile(self.file_path, backup)
         old_tools = [Tool.from_dict(entry) for entry in data.get("tools", [])]
         if old_tools:
-            self.materials.append(Material(MIGRATED_MATERIAL, "Cutting data of the tools before the material "
-                                                              "database, rename it to the material they were for."))
+            self.materials.append(Material(MIGRATED_MATERIAL, tr("Cutting data of the tools before the material "
+                                                                 "database, rename it to the material they were for.")))
         for old in old_tools:
             cutter = self.add_cutter(old.name)
             for key in Cutter.fields:
@@ -270,7 +272,7 @@ class ToolLibrary:
 
     def duplicate_cutter(self, cutter):
         # with its cutting data
-        new_cutter = self.add_cutter(cutter.name + " (copy)" if cutter.name else "")
+        new_cutter = self.add_cutter(cutter.name + tr(" (copy)") if cutter.name else "")
         new_cutter.comment = cutter.comment
         new_cutter.values = dict(cutter.values)
         new_cutter.shank_diameter = cutter.shank_diameter
@@ -306,7 +308,7 @@ class ToolLibrary:
 
     def unique_name(self, name, own = None):
         # name, or with a number after it if another material has it
-        name = " ".join(name.split()) or "Material"
+        name = " ".join(name.split()) or tr("Material")
         candidate, index = name, 2
         while any(m.name == candidate and m is not own for m in self.materials):
             candidate, index = f"{name} {index}", index + 1
@@ -321,7 +323,7 @@ class ToolLibrary:
         material.name = new_name
 
     def duplicate_material(self, material):
-        new_material = self.add_material(material.name + " (copy)")
+        new_material = self.add_material(material.name + tr(" (copy)"))
         new_material.comment = material.comment
         for entry in self.data_of_material(material.name):
             copy = self.set_cutting_data(entry.cutter, new_material.name)
@@ -400,18 +402,19 @@ class ToolLibrary:
         # why resolve() has no Tool, None if it has one
         tool = self.get(number)
         if tool is None:
-            return f"T{number} is not in the tool library, M6 stops if the machine doesn't have it."
+            return tr("T{number} is not in the tool library, M6 stops if the machine doesn't have it.").format(
+                number=number)
         cutter = self.cutter(tool.cutter)
         if cutter is None:
-            return f"T{number} has no cutter, choose one on the tools page (Prepare)."
+            return tr("T{number} has no cutter, choose one on the tools page (Prepare).").format(number=number)
         if not material:
-            return ("The program has no material, choose it on the Stock entry. The cutting data of the tools depend "
-                    "on it, without it the machine uses the tool data it has stored.")
+            return tr("The program has no material, choose it on the Stock entry. The cutting data of the tools depend "
+                      "on it, without it the machine uses the tool data it has stored.")
         if self.material(material) is None:
-            return f"The material \"{material}\" of the program is not in the tool database."
+            return tr("The material \"{material}\" of the program is not in the tool database.").format(material=material)
         if self.cutting(cutter.id, material) is None:
-            return (f"{cutter.label()} (T{number}) has no cutting data for {material}. "
-                    f"Add them on the Cutters or Materials page (Prepare).")
+            return tr("{cutter} (T{number}) has no cutting data for {material}. Add them on the Cutters or Materials "
+                      "page (Prepare).").format(cutter=cutter.label(), number=number, material=material)
         return None
 
     ############################### Exchange with the machine
@@ -443,7 +446,7 @@ class ToolLibrary:
             parser = configparser.ConfigParser(interpolation=None)
             parser.read_string(text)
             if not parser.has_option("Variables", "tool_table"):
-                raise ValueError("the file has no tool_table, define a tool on the machine first")
+                raise ValueError(tr("the file has no tool_table, define a tool on the machine first"))
             # Klipper writes the values as Python literals
             table = ast.literal_eval(parser.get("Variables", "tool_table"))
             return [Tool.from_machine(number, data) for number, data in table.items()]
@@ -459,7 +462,7 @@ class ToolLibrary:
                 tool.name = names.get(tool.number, "")
                 tools.append(tool)
         if not tools:
-            raise ValueError("the file has no tool definitions (Tool TOOL_NUMBER=... lines)")
+            raise ValueError(tr("the file has no tool definitions (Tool TOOL_NUMBER=... lines)"))
         return tools
 
     def import_tool(self, tool, material):

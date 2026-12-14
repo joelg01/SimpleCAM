@@ -7,53 +7,56 @@ from Backend.cutShapes import Polygons, arc
 from Backend import cycleIcon, sketch
 from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError, SizeHandle
+from Backend.i18n import tr
 
 
 class CycleMillArc(Cycle):
-    name = "Mill Arc"
+    name = tr("Mill Arc")
     moves = staticmethod(cycleMoves.mill_arc)
     code = "Mill_Arc"
     color = (120, 200, 60) # yellow green, a relative of Mill Line
     _default_params = {
-        "X_START": ["X Start Position", -5],
-        "Y_START": ["Y Start Position", 0],
-        "X_END": ["X End Position", 0],
-        "Y_END": ["Y End Position", -5],
-        "RADIUS": ["Radius", 5],
-        "Z": ["Z Position", 5],
-        "STOCK_XY": ["Stock in XY", 2.1],
-        "STOCK_Z": ["Stock in Z", 5],
-        "OVERTRAVEL_START": ["Overtravel at Start", 0],
-        "OVERTRAVEL_END": ["Overtravel at End", 0],
-        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
-        "FINISH_PASSES": ["Finishing Passes", 1],
+        "X_START": [tr("X Start Position"), -5],
+        "Y_START": [tr("Y Start Position"), 0],
+        "X_END": [tr("X End Position"), 0],
+        "Y_END": [tr("Y End Position"), -5],
+        "RADIUS": [tr("Radius"), 5],
+        "Z": [tr("Z Position"), 5],
+        "STOCK_XY": [tr("Stock in XY"), 2.1],
+        "STOCK_Z": [tr("Stock in Z"), 5],
+        "OVERTRAVEL_START": [tr("Overtravel at Start"), 0],
+        "OVERTRAVEL_END": [tr("Overtravel at End"), 0],
+        "FINISH_ALLOWANCE": [tr("Finishing Allowance"), 0.1],
+        "FINISH_PASSES": [tr("Finishing Passes"), 1],
     }
     mirror_swapped_params = [("OVERTRAVEL_START", "OVERTRAVEL_END")]
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
-    description = ('Mills along an arc, e.g. a **corner radius on the outside** of a rectangle. The arc Start → End is the '
+    description = (tr('Mills along an arc, e.g. a **corner radius on the outside** of a rectangle. The arc Start → End is the '
                    'finished wall, it turns clockwise around the part with its center on the right, the material '
                    '(Stock in XY wide) **lies on its left side** like in Mill Line. The overtravel continues the wall straight along '
                    'the tangent before Start and after End. The tool comes in and leaves along the '
-                   'tangents of the arc, **the material beyond the arc ends and the overtravel must be removed already** (the sides of the rectangle).')
+                   'tangents of the arc, **the material beyond the arc ends and the overtravel must be removed already** (the sides of the rectangle).'))
     _hints = {
-        'X_START': 'Start of the arc on the finished wall, for a corner where it touches the first side. **The material to remove lies to the left of the direction Start → End.**',
-        'Y_START': 'Start of the arc on the finished wall, for a corner where it touches the first side. **The material to remove lies to the left of the direction Start → End.**',
-        'X_END': 'End of the arc on the finished wall, for a corner where it touches the second side.',
-        'Y_END': 'End of the arc on the finished wall, for a corner where it touches the second side.',
-        'OVERTRAVEL_START': 'Overtravel at Start: length of a straight wall along the tangent **before Start**, milled with the arc in every pass. 0: the wall starts at Start.',
-        'OVERTRAVEL_END': 'Overtravel at End: length of a straight wall along the tangent **after End**, milled with the arc in every pass. 0: the wall ends at End.',
-        'RADIUS': 'Radius: radius of the finished arc. Its center lies on the right of Start → End, the arc is at most a half circle. **Must be at least half the distance between Start and End.**',
+        'X_START': tr('Start of the arc on the finished wall, for a corner where it touches the first side. **The material to remove lies to the left of the direction Start → End.**'),
+        'Y_START': tr('Start of the arc on the finished wall, for a corner where it touches the first side. **The material to remove lies to the left of the direction Start → End.**'),
+        'X_END': tr('End of the arc on the finished wall, for a corner where it touches the second side.'),
+        'Y_END': tr('End of the arc on the finished wall, for a corner where it touches the second side.'),
+        'OVERTRAVEL_START': tr('Overtravel at Start: length of a straight wall along the tangent **before Start**, milled with the arc in every pass. 0: the wall starts at Start.'),
+        'OVERTRAVEL_END': tr('Overtravel at End: length of a straight wall along the tangent **after End**, milled with the arc in every pass. 0: the wall ends at End.'),
+        'RADIUS': tr('Radius: radius of the finished arc. Its center lies on the right of Start → End, the arc is at most a half circle. **Must be at least half the distance between Start and End.**'),
     }
 
     def hint(self, key):
         if key != "STOCK_XY":
             return super().hint(key)
-        text = ('Stock in XY: width of the material **left of the arc** that gets removed, measured from the arc outwards. '
-                'It is removed in equal side steps. For a corner the material is thickest in the middle of the arc.')
+        text = tr('Stock in XY: width of the material **left of the arc** that gets removed, measured from the arc '
+                  'outwards. It is removed in equal side steps. For a corner the material is thickest in the middle of '
+                  'the arc.')
         geometry = self.geometry()
         if geometry is not None:
             corner = self.value("RADIUS") * (1 / np.cos(geometry[3] / 2) - 1)
-            text += f"\nCurrent values: the corner of the tangents lies {corner:.3g} from the arc."
+            text += "\n" + tr("Current values:") + " " + tr("the corner of the tangents lies {distance} from the arc.").format(
+                distance=f"{corner:.3g}")
         return text
 
     def geometry(self):
@@ -95,17 +98,19 @@ class CycleMillArc(Cycle):
     def errors(self, tool):
         errors = self.stock_z_errors(tool)
         if self.value("STOCK_XY") < 0.1:
-            errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
+            errors.append(CycleError(tr("Stock in XY ({value}) must be at least 0.1.").format(value=f"{self.value('STOCK_XY'):g}"), "STOCK_XY"))
         errors += self.finish_errors(tool)
         chord = np.hypot(self.value("X_END") - self.value("X_START"), self.value("Y_END") - self.value("Y_START"))
         for key in ("OVERTRAVEL_START", "OVERTRAVEL_END"):
             if self.value(key) < 0:
-                errors.append(CycleError(f"{self.params[key][0]} ({self.value(key):g}) must not be negative.", key))
+                errors.append(CycleError(tr("{parameter} ({value}) must not be negative.").format(
+                    parameter=self.params[key][0], value=f"{self.value(key):g}"), key))
         if chord < 0.01:
-            errors.append(CycleError("Start and End are the same point.", None))
+            errors.append(CycleError(tr("Start and End are the same point."), None))
         elif 2 * self.value("RADIUS") < chord - 0.0001:
-            errors.append(CycleError(f"Radius ({self.value('RADIUS'):g}) is smaller than half the distance between "
-                                     f"Start and End ({chord / 2:g}).", "RADIUS"))
+            errors.append(CycleError(tr("Radius ({radius}) is smaller than half the distance between Start and End "
+                                        "({half}).").format(radius=f"{self.value('RADIUS'):g}", half=f"{chord / 2:g}"),
+                                     "RADIUS"))
         return errors
 
     def overtravel(self):

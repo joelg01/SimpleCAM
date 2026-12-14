@@ -6,30 +6,31 @@ from Backend.cutShapes import Disk
 from Backend import cycleIcon, sketch
 from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError, SizeHandle
+from Backend.i18n import tr
 
 
 class CycleMillCircularStem(Cycle):
-    name = "Circular Stem"
+    name = tr("Circular Stem")
     moves = staticmethod(cycleMoves.mill_circular_stem)
     code = "Mill_Circular_Stem"
     color = (38, 160, 255) # light blue
     _default_params = {
-        "X_START": ["X Middle Position", 0],
-        "Y_START": ["Y Middle Position", 0],
-        "DIAMETER": ["Stem Diameter", 10],
-        "Z": ["Z Position", 5],
-        "STOCK_XY": ["Stock in XY", 5],
-        "STOCK_Z": ["Stock in Z", 5],
-        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
-        "FINISH_PASSES": ["Finishing Passes", 1],
+        "X_START": [tr("X Middle Position"), 0],
+        "Y_START": [tr("Y Middle Position"), 0],
+        "DIAMETER": [tr("Stem Diameter"), 10],
+        "Z": [tr("Z Position"), 5],
+        "STOCK_XY": [tr("Stock in XY"), 5],
+        "STOCK_Z": [tr("Stock in Z"), 5],
+        "FINISH_ALLOWANCE": [tr("Finishing Allowance"), 0.1],
+        "FINISH_PASSES": [tr("Finishing Passes"), 1],
     }
     _points = [("X_START", "Y_START")]
-    description = 'Mills around a round stem so that it remains standing. The material is removed in a ring Stock in XY wide around the stem.'
+    description = tr('Mills around a round stem so that it remains standing. The material is removed in a ring Stock in XY wide around the stem.')
     _hints = {
-        'X_START': 'Center of the stem.',
-        'Y_START': 'Center of the stem.',
-        'DIAMETER': 'Stem Diameter: diameter of the finished stem.',
-        'STOCK_XY': 'Stock in XY: width of the ring around the stem that gets removed, **measured from the stem outwards**.',
+        'X_START': tr('Center of the stem.'),
+        'Y_START': tr('Center of the stem.'),
+        'DIAMETER': tr('Stem Diameter: diameter of the finished stem.'),
+        'STOCK_XY': tr('Stock in XY: width of the ring around the stem that gets removed, **measured from the stem outwards**.'),
     }
 
     def sketch_xy(self):
@@ -48,7 +49,7 @@ class CycleMillCircularStem(Cycle):
     def errors(self, tool):
         errors = self.stock_z_errors(tool, minimum=False)
         if self.value("STOCK_XY") < 0.1:
-            errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
+            errors.append(CycleError(tr("Stock in XY ({value}) must be at least 0.1.").format(value=f"{self.value('STOCK_XY'):g}"), "STOCK_XY"))
         errors += self.finish_errors(tool)
         return errors
 

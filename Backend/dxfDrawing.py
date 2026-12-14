@@ -2,6 +2,7 @@ import numpy as np
 
 from Backend.arcFit import fit
 from Backend.profilePath import EPS, Path, PathError, Segment, left_normal, unit
+from Backend.i18n import tr
 
 
 # Reads the lines, arcs and curves of a DXF file (ASCII) as segments of lines and arcs in mm, and joins chosen ones to
@@ -10,8 +11,8 @@ from Backend.profilePath import EPS, Path, PathError, Segment, left_normal, unit
 JOIN_TOLERANCE = 0.01 # ends closer than this are connected
 MIN_LENGTH = 1e-3 # shorter segments are dropped
 MAX_BLOCK_DEPTH = 16 # blocks can contain blocks
-UNITS = {1: ("inch", 25.4), 2: ("feet", 304.8), 4: ("mm", 1.0), 5: ("cm", 10.0), 6: ("m", 1000.0),
-         13: ("micron", 0.001), 14: ("dm", 100.0)} # $INSUNITS
+UNITS = {1: (tr("inch"), 25.4), 2: (tr("feet"), 304.8), 4: ("mm", 1.0), 5: ("cm", 10.0), 6: ("m", 1000.0),
+         13: (tr("micron"), 0.001), 14: ("dm", 100.0)} # $INSUNITS
 
 
 class DxfError(ValueError):
@@ -75,7 +76,7 @@ def read_tags(file_path):
     with open(file_path, "rb") as file:
         data = file.read()
     if data.startswith(b"AutoCAD Binary DXF"):
-        raise DxfError("This is a binary DXF, save it as ASCII DXF.")
+        raise DxfError(tr("This is a binary DXF, save it as ASCII DXF."))
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -86,9 +87,9 @@ def read_tags(file_path):
         for code, value in zip(lines[0::2], lines[1::2]):
             tags.append((int(code), value.strip()))
     except ValueError:
-        raise DxfError("This is not an ASCII DXF file.")
+        raise DxfError(tr("This is not an ASCII DXF file."))
     if (0, "SECTION") not in tags:
-        raise DxfError("This is not a DXF file.")
+        raise DxfError(tr("This is not a DXF file."))
     return tags
 
 
@@ -135,7 +136,7 @@ class DxfDrawing:
         self._entity_marks = [] # (point, center) of the entity that is read
         self.layers = {} # name: shown by default (not off or frozen), only layers with segments
         self.ignored = {} # kind of entity that can't be milled: count
-        self.unit = "no unit, read as mm"
+        self.unit = tr("no unit, read as mm")
         self._blocks = {} # name: BLOCK entity
         self._layer_states = {} # name: shown
         try:
@@ -143,9 +144,9 @@ class DxfDrawing:
         except DxfError:
             raise
         except (ValueError, IndexError) as error:
-            raise DxfError(f"The file is damaged ({error}).")
+            raise DxfError(tr("The file is damaged ({error}).").format(error=error))
         if not self.segments:
-            raise DxfError("The file has no lines, arcs, polylines, ellipses or splines in the XY plane.")
+            raise DxfError(tr("The file has no lines, arcs, polylines, ellipses or splines in the XY plane."))
         self._node_points = []
         self._nodes = self._connect() # (node of the start, node of the end) of each segment
         self.shown = [] # indices of the segments that can be selected
@@ -210,7 +211,7 @@ class DxfDrawing:
             # these are stored in the coordinates of their own plane, seen from below X is mirrored
             normal = entity.normal_z()
             if normal is None:
-                return self._ignore(f"{kind} in a tilted plane")
+                return self._ignore(tr("{kind} in a tilted plane").format(kind=kind))
             if normal < 0:
                 transform = Transform(np.diag([-1.0, 1.0])).then(transform)
         if kind == "INSERT":
@@ -226,12 +227,12 @@ class DxfDrawing:
             segments = self._polyline(vertices, entity.flags() & 1, transform)
         elif kind == "ELLIPSE":
             if entity.normal_z() is None:
-                return self._ignore("ELLIPSE in a tilted plane")
+                return self._ignore(tr("{kind} in a tilted plane").format(kind="ELLIPSE"))
             segments = self._ellipse(entity, transform)
         elif kind == "SPLINE":
             spans = spline_spans(entity)
             if not spans:
-                return self._ignore("SPLINE without control points")
+                return self._ignore(tr("SPLINE without control points"))
             segments = [s for curve, u0, u1 in spans for s in self._fit(curve, u0, u1, transform)]
             if segments and np.linalg.norm(segments[-1].end - segments[0].start) > JOIN_TOLERANCE:
                 self._mark_ends(segments[0].start, segments[-1].end)
@@ -247,7 +248,7 @@ class DxfDrawing:
     def _add_insert(self, entity, transform, layer, depth):
         block = self._blocks.get(entity.text(2).lower())
         if block is None or depth >= MAX_BLOCK_DEPTH:
-            return self._ignore("INSERT without its block")
+            return self._ignore(tr("INSERT without its block"))
         angle = np.deg2rad(entity.number(50))
         turn = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
         matrix = turn.dot(np.diag([entity.number(41, 1.0), entity.number(42, 1.0)]))
@@ -410,8 +411,8 @@ class DxfDrawing:
             for node in self._nodes[index]:
                 ends.setdefault(node, []).append(index)
         if any(len(indices) > 2 for indices in ends.values()):
-            raise PathError("The selected elements branch, a path has to be a single line. "
-                            "Ctrl + click removes an element.")
+            raise PathError(tr("The selected elements branch, a path has to be a single line. "
+                               "Ctrl + click removes an element."))
 
         def walk(index, node):
             # [(segment, forward)] from the segment that starts at node to the end of the line
@@ -433,8 +434,8 @@ class DxfDrawing:
             back, _ = walk(first, end)
             chain = [(i, not forward) for i, forward in reversed(back)] + chain[1:]
         if len(chain) != len(selected):
-            raise PathError("The selected elements aren't connected to each other. Ctrl + click adds the missing ones "
-                            "or removes an element.")
+            raise PathError(tr("The selected elements aren't connected to each other. Ctrl + click adds the missing "
+                               "ones or removes an element."))
         path = Path([self._joined(index, forward) for index, forward in chain])
         if closed:
             path = turned(path, turn)

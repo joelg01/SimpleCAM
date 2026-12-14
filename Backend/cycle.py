@@ -5,6 +5,7 @@ import numpy as np
 
 from Backend import sketch
 from Backend.cyclehelper import CycleHelper
+from Backend.i18n import tr
 from Backend.rotaryFrame import IDENTITY
 from Backend.toolpath import Toolpath
 
@@ -82,22 +83,23 @@ class Cycle:
         if key in self._hints:
             return self._hints[key]
         if key == "Z":
-            return ("Z Position: height of the finished floor, the bottom of the last pass. "
-                    "**With the zero on top of the stock it is negative**, e.g. -5 for a 5 mm deep cut.\n"
-                    + self.z_summary())
+            return tr("Z Position: height of the finished floor, the bottom of the last pass. "
+                      "**With the zero on top of the stock it is negative**, e.g. -5 for a 5 mm deep cut.") \
+                + "\n" + self.z_summary()
         if key == "STOCK_Z":
-            return ("Stock in Z: **material above Z that gets removed**. The cut starts at Z + Stock in Z (the top of the material) "
-                    "and goes down to Z in equal passes, each at most the Step Z of the tool. "
-                    "The tool approaches at Z + Stock in Z + " + str(self.SAFE_DISTANCE_Z) + " mm, but not lower than Z = "
-                    + str(self.SAFE_DISTANCE_Z) + ".\n" + self.z_summary())
+            return tr("Stock in Z: **material above Z that gets removed**. The cut starts at Z + Stock in Z (the top of "
+                      "the material) and goes down to Z in equal passes, each at most the Step Z of the tool. The tool "
+                      "approaches at Z + Stock in Z + {safe} mm, but not lower than Z = {safe}.").format(
+                safe=self.SAFE_DISTANCE_Z) + "\n" + self.z_summary()
         if key == "FINISH_ALLOWANCE":
-            return ("Finishing Allowance: material the roughing **leaves on the walls**, the first finishing pass removes "
-                    "it at the full height of the wall with the finishing feed. **The CAM leaves less if the tool's cutting "
-                    "cross-section is smaller than Finishing Allowance × Stock in Z.** 0: the roughing goes to the wall.")
+            return tr("Finishing Allowance: material the roughing **leaves on the walls**, the first finishing pass "
+                      "removes it at the full height of the wall with the finishing feed. **The CAM leaves less if the "
+                      "tool's cutting cross-section is smaller than Finishing Allowance × Stock in Z.** 0: the roughing "
+                      "goes to the wall.")
         if key == "FINISH_PASSES":
-            return ("Finishing Passes: how many times the tool goes along the finished wall with the finishing feed, "
-                    "**all at the final size**: the first removes the Finishing Allowance, the others are spring passes "
-                    "that take off what the tool bent away from. At least 1.")
+            return tr("Finishing Passes: how many times the tool goes along the finished wall with the finishing "
+                      "feed, **all at the final size**: the first removes the Finishing Allowance, the others are spring "
+                      "passes that take off what the tool bent away from. At least 1.")
         return ""
 
     def sketches(self, key):
@@ -122,7 +124,8 @@ class Cycle:
         except (KeyError, ValueError):
             return ""
         approach = max(self.SAFE_DISTANCE_Z, top + self.SAFE_DISTANCE_Z)
-        return f"Current values: cuts from Z = {top:g} down to Z = {z:g}, approach height Z = {approach:g}."
+        return tr("Current values:") + " " + tr("cuts from Z = {top} down to Z = {z}, approach height Z = {approach}.").format(
+            top=f"{top:g}", z=f"{z:g}", approach=f"{approach:g}")
 
     def __init__(self, gcode = ""):
         super().__init__()
@@ -146,8 +149,8 @@ class Cycle:
         # errors(), and for a cycle with moves that the tool isn't known: the moves are calculated for it
         errors = self.errors(tool)
         if self.makes_toolpath() and tool is None:
-            errors.append(CycleError("Needs a Tool Change before it, with cutting data for the material of the "
-                                     "program: the CAM calculates the moves for that tool."))
+            errors.append(CycleError(tr("Needs a Tool Change before it, with cutting data for the material of the "
+                                        "program: the CAM calculates the moves for that tool.")))
         return errors
 
     def program_gcode(self, tool):
@@ -172,7 +175,7 @@ class Cycle:
         try:
             self.write_toolpath(path, tool)
         except (ValueError, ZeroDivisionError, KeyError, TypeError) as error:
-            raise ToolpathError(getattr(error, "text", None) or str(error) or "The moves can't be calculated.")
+            raise ToolpathError(getattr(error, "text", None) or str(error) or tr("The moves can't be calculated."))
         return path
 
     def write_toolpath(self, path, tool):
@@ -190,9 +193,9 @@ class Cycle:
         try:
             self.toolpath(tool)
         except ToolpathError as error:
-            return "the machine stops the program here: " + error.text
+            return tr("the machine stops the program here: ") + error.text
         if "Z" in self.params and "STOCK_Z" in self.params and self.value("Z") + self.value("STOCK_Z") < 0:
-            return "milling begins below Z0."
+            return tr("milling begins below Z0.")
         return None
 
     def read_gcode(self, gcode):
@@ -266,10 +269,12 @@ class Cycle:
         errors = []
         stock_z = self.value("STOCK_Z")
         if tool is not None and stock_z > tool.values["cutter_length"]:
-            errors.append(CycleError(f"Stock in Z ({stock_z:g}) is deeper than the cutter length of T{tool.number} "
-                                     f"({tool.values['cutter_length']:g}).", "STOCK_Z"))
+            errors.append(CycleError(tr("Stock in Z ({stock}) is deeper than the cutter length of T{number} "
+                                        "({length}).").format(stock=f"{stock_z:g}", number=tool.number,
+                                                              length=f"{tool.values['cutter_length']:g}"), "STOCK_Z"))
         if minimum and stock_z < 0.1:
-            errors.append(CycleError(f"Stock in Z ({stock_z:g}) must be at least 0.1.", "STOCK_Z"))
+            errors.append(CycleError(tr("Stock in Z ({stock}) must be at least 0.1.").format(stock=f"{stock_z:g}"),
+                                     "STOCK_Z"))
         return errors
 
     def finish_allowance(self, tool):
@@ -284,13 +289,15 @@ class Cycle:
         errors = []
         allowance, passes = self.value("FINISH_ALLOWANCE"), self.value("FINISH_PASSES")
         if allowance < 0:
-            errors.append(CycleError(f"Finishing Allowance ({allowance:g}) must not be negative.", "FINISH_ALLOWANCE"))
+            errors.append(CycleError(tr("Finishing Allowance ({value}) must not be negative.").format(
+                value=f"{allowance:g}"), "FINISH_ALLOWANCE"))
         elif "STOCK_XY" in self.params and self.finish_allowance(tool) >= self.value("STOCK_XY"):
-            errors.append(CycleError(f"Finishing Allowance ({self.finish_allowance(tool):g}) must be smaller than "
-                                     f"Stock in XY ({self.value('STOCK_XY'):g}).", "FINISH_ALLOWANCE"))
+            errors.append(CycleError(tr("Finishing Allowance ({value}) must be smaller than Stock in XY ({stock}).")
+                                     .format(value=f"{self.finish_allowance(tool):g}", stock=f"{self.value('STOCK_XY'):g}"),
+                                     "FINISH_ALLOWANCE"))
         if passes < 1 or passes != int(passes):
-            errors.append(CycleError(f"Finishing Passes ({passes:g}) must be a whole number, at least 1.",
-                                     "FINISH_PASSES"))
+            errors.append(CycleError(tr("Finishing Passes ({value}) must be a whole number, at least 1.").format(
+                value=f"{passes:g}"), "FINISH_PASSES"))
         return errors
 
     def tool_after(self, tool_number):

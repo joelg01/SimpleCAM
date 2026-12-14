@@ -1,7 +1,8 @@
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QStackedWidget, QWidget
 
-from Frontend.colors import Colors
+from Backend.i18n import N_, tr
+from Frontend.colors import Colors, tab_style
 from Frontend.CustomElements.pushButton import PushButton
 
 
@@ -22,7 +23,7 @@ class BottomBar(QWidget):
     The bar at the bottom of the window, the same on every page: the actions of the shown page on the left, a button
     per page on the right, the one of the shown page marked (like a tab, not a button that names another state)
     """
-    PAGES = ("Program", "Machine", "Prepare", "Help")
+    PAGES = (N_("Program"), N_("Machine"), N_("Prepare"), N_("Settings"), N_("Help")) # names, shown translated
     HEIGHT = 46 # px, room for one row of buttons
     pageRequested = Signal(str) # name of the page button clicked
 
@@ -39,11 +40,10 @@ class BottomBar(QWidget):
         self.page_buttons = {}
         group = QButtonGroup(self)
         for name in self.PAGES:
-            button = PushButton(name)
+            button = PushButton(tr(name))
             button.setCheckable(True)
             button.setMinimumWidth(90)
-            button.setStyleSheet(f"QPushButton {{ background-color: {Colors.background_button}; }}"
-                                 f"QPushButton:checked {{ background-color: {Colors.background_page}; color: white; }}")
+            button.setStyleSheet(tab_style())
             button.clicked.connect(lambda checked, n=name: self.pageRequested.emit(n))
             group.addButton(button)
             layout.addWidget(button)

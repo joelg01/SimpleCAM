@@ -2,6 +2,7 @@ from PySide6.QtCore import Qt, QPointF, QRectF
 from PySide6.QtGui import QPainter, QPainterPath, QColor, QPen, QPolygonF, QFont
 from PySide6.QtWidgets import QWidget, QSizePolicy
 
+from Backend.i18n import tr
 from Frontend.colors import Colors
 from Frontend.CustomElements.sketchView import HIGHLIGHT
 
@@ -82,7 +83,7 @@ class ToolView(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        painter.fillRect(self.rect(), QColor(Colors.background_panel)) # same as the lists next to it
+        painter.fillRect(self.rect(), QColor(Colors.canvas)) # same as the lists next to it
         if self.tool is None:
             return
         d, cutter, tip = self.geometry()
@@ -251,18 +252,18 @@ class ToolView(QWidget):
             y = (self.holder_length + max(tip - cutter, self.holder_length)) / 2 # the visible part of the shank
             p = screen(-rs, y)
             text("shank_diameter", QRectF(p.x() - 124, p.y() - 10, 118, 20), Qt.AlignRight | Qt.AlignVCenter,
-                 f"shank Ø{shank:g}")
+                 tr("shank Ø{diameter}").format(diameter=f"{shank:g}"))
         elif self.key == "tooth_count":
             p = screen(-r, visible)
             text("tooth_count", QRectF(p.x() - 124, p.y() - 10, 118, 20), Qt.AlignRight | Qt.AlignVCenter,
-                 f"{int(values['tooth_count'])} teeth")
+                 tr("{count} teeth").format(count=int(values['tooth_count'])))
         elif self.key == "feed_per_tooth":
             # the tool moves sideways: an arrow pointing away from it
             y = screen(0, visible).y()
             start, end = QPointF(left - 6, y), QPointF(left - 46, y)
             self.arrow(painter, start, end)
             text("feed_per_tooth", QRectF(end.x() - 124, y - 10, 120, 20), Qt.AlignRight | Qt.AlignVCenter,
-                 f"{values['feed_per_tooth']:g} mm per tooth")
+                 tr("{feed} mm per tooth").format(feed=f"{values['feed_per_tooth']:g}"))
         elif self.key == "cutting_speed":
             # the cutting edge turns: an arrow around the front of the cutter
             y = screen(0, visible).y()

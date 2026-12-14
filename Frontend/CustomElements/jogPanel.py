@@ -3,7 +3,8 @@ from functools import partial
 from PySide6.QtWidgets import QButtonGroup, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, \
     QWidget
 
-from Frontend.colors import AXIS_COLORS, Colors
+from Backend.i18n import tr
+from Frontend.colors import AXIS_COLORS, Colors, tab_style
 
 STEPS_MM = (0.01, 0.1, 1, 10) # X Y Z
 STEPS_DEG = (1, 5, 15, 90) # A B C
@@ -11,15 +12,13 @@ JOG_FEED_XY = 1500 # mm/min, like the handwheel
 JOG_FEED_Z = 600
 JOG_STATE = "simplecam_jog" # the G-code state saved around a jog, so the modes of the machine stay as they were
 ROTARY = ("A", "B", "C")
-BUTTON_STYLE = (f"QPushButton {{ background-color: {Colors.background_button}; }}"
-                f"QPushButton:checked {{ background-color: {Colors.background_page}; color: white; }}"
-                f"QPushButton:disabled {{ color: #6f8f99; }}")
+BUTTON_STYLE = tab_style() + f"QPushButton:disabled {{ color: {Colors.text_disabled}; }}"
 
 
 def axis_style(axis):
     # a light button with the text in the axis color of the handwheel
     return (f"QPushButton {{ background-color: {Colors.background_light}; color: {AXIS_COLORS[axis]}; font-weight: bold; }}"
-            f"QPushButton:disabled {{ color: #6f8f99; }}")
+            f"QPushButton:disabled {{ color: {Colors.text_disabled}; }}")
 
 
 def jog_command(axis, distance):
@@ -44,7 +43,7 @@ def step_buttons(steps, unit, on_choose):
     # a row of checkable buttons for the step sizes, the chosen one marked like a tab
     row = QHBoxLayout()
     row.setSpacing(2)
-    row.addWidget(QLabel(f"Step {unit}"))
+    row.addWidget(QLabel(tr("Step {unit}").format(unit=unit)))
     group = QButtonGroup(row)
     buttons = []
     for step in steps:
@@ -75,7 +74,7 @@ class JogPanel(QWidget):
         box.setContentsMargins(6, 0, 6, 6)
         box.setSpacing(4)
 
-        box.addWidget(self.title("Jog"))
+        box.addWidget(self.title(tr("Jog")))
         row, steps = step_buttons(STEPS_MM, "mm", self.choose_mm)
         box.addLayout(row)
         grid = QGridLayout()
@@ -83,7 +82,7 @@ class JogPanel(QWidget):
         # X left and right, Y up and down like the top view, Z on the right
         for text, axis, sign, position in (("Y+", "Y", 1, (0, 1)), ("X−", "X", -1, (1, 0)), ("X+", "X", 1, (1, 2)),
                                            ("Y−", "Y", -1, (2, 1)), ("Z+", "Z", 1, (0, 3)), ("Z−", "Z", -1, (2, 3))):
-            button = self.button(text, partial(self.jog, axis, sign), f"Move {axis} by the step, {'+' if sign > 0 else '−'}",
+            button = self.button(text, partial(self.jog, axis, sign), tr("Move {axis} by the step, {sign}").format(axis=axis, sign='+' if sign > 0 else '−'),
                                  axis)
             grid.addWidget(button, *position)
         box.addLayout(grid)
@@ -100,48 +99,49 @@ class JogPanel(QWidget):
         for axis in ROTARY:
             for sign in (-1, 1):
                 button = self.button(f"{axis}{'+' if sign > 0 else '−'}", partial(self.rotate, axis, sign),
-                                     f"Turn {axis} by the step with Rotate_Axes, around the rotation point it has now",
+                                     tr("Turn {axis} by the step with Rotate_Axes, around the rotation point it has now").format(axis=axis),
                                      axis)
                 rotary_row.addWidget(button)
                 self.rotary_buttons.setdefault(axis, []).append(button)
         rotary_box.addLayout(rotary_row)
         box.addWidget(self.rotary_widget)
 
-        box.addWidget(self.title("Work Zero"))
+        box.addWidget(self.title(tr("Work Zero")))
         zero_row = QHBoxLayout()
         zero_row.setSpacing(2)
         for axes in ("X", "Y", "Z", "XYZ"):
             zero_row.addWidget(self.button(f"{axes} = 0", partial(self.send, zero_command(axes)),
-                                           f"The tool tip becomes {' '.join(a + '0' for a in axes)} of the program (G92). "
-                                           "While the axes are turned it is only valid until the next Rotate_Axes",
+                                           tr("The tool tip becomes {position} of the program (G92). While the axes "
+                                              "are turned it is only valid until the next Rotate_Axes")
+                                           .format(position=' '.join(a + '0' for a in axes)),
                                            axes if axes in AXIS_COLORS else None))
         box.addLayout(zero_row)
         datum_row = QHBoxLayout()
         datum_row.setSpacing(2)
-        datum_row.addWidget(QLabel("Datum"))
+        datum_row.addWidget(QLabel(tr("Datum")))
         self.datum = QSpinBox()
         self.datum.setRange(1, 99)
-        self.datum.setToolTip("Number of the saved work zero")
+        self.datum.setToolTip(tr("Number of the saved work zero"))
         datum_row.addWidget(self.datum)
-        datum_row.addWidget(self.button("Save", lambda: self.send(f"Save_Current_Coord_Sys DAT={self.datum.value()}"),
-                                        "Save the current work zero under this number (tool independent)"))
-        datum_row.addWidget(self.button("Load", lambda: self.send(f"Load_Saved_Coord_Sys DAT={self.datum.value()}"),
-                                        "Make the work zero saved under this number the current one"))
+        datum_row.addWidget(self.button(tr("Save"), lambda: self.send(f"Save_Current_Coord_Sys DAT={self.datum.value()}"),
+                                        tr("Save the current work zero under this number (tool independent)")))
+        datum_row.addWidget(self.button(tr("Load"), lambda: self.send(f"Load_Saved_Coord_Sys DAT={self.datum.value()}"),
+                                        tr("Make the work zero saved under this number the current one")))
         box.addLayout(datum_row)
 
-        box.addWidget(self.title("Move To"))
+        box.addWidget(self.title(tr("Move To")))
         move_row = QHBoxLayout()
         move_row.setSpacing(2)
-        move_row.addWidget(self.button("Home", lambda: self.send("G28"), "Home the axes that aren't homed"))
-        move_row.addWidget(self.button("Rest", lambda: self.send("Resting_Position"), "The resting position"))
-        move_row.addWidget(self.button("Tool Change", lambda: self.send("Tool_Changing_Position"),
-                                       "The position to change the tool"))
+        move_row.addWidget(self.button(tr("Home"), lambda: self.send("G28"), tr("Home the axes that aren't homed")))
+        move_row.addWidget(self.button(tr("Rest"), lambda: self.send("Resting_Position"), tr("The resting position")))
+        move_row.addWidget(self.button(tr("Tool Change"), lambda: self.send("Tool_Changing_Position"),
+                                       tr("The position to change the tool")))
         box.addLayout(move_row)
 
     @staticmethod
     def title(text):
         label = QLabel(text)
-        label.setStyleSheet(f"color: {Colors.background_page}; padding: 4px 0px 0px 0px;")
+        label.setStyleSheet(f"color: {Colors.accent}; padding: 4px 0px 0px 0px;")
         return label
 
     def button(self, text, action, tip, axis = None):
@@ -164,7 +164,7 @@ class JogPanel(QWidget):
 
     def jog(self, axis, sign):
         distance = sign * self.step_mm
-        self.send(jog_command(axis, distance), f"Jog {axis} {distance:+g}")
+        self.send(jog_command(axis, distance), tr("Jog {axis} {distance}").format(axis=axis, distance=f"{distance:+g}"))
 
     def rotate(self, axis, sign):
         frame = self.client.status.get("rotary_frame") or {}

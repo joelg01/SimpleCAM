@@ -17,10 +17,11 @@ from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.userLabels import UserBigLabel
 from Frontend.CustomElements.userWidgets import ParameterItemWidget, UserInteractWidget, UserNoInteractWidget
 from Frontend.colors import Colors
+from Backend.i18n import tr
 
 
-SELECT_HINT = ("Click an element to select its whole contour (a closed path starts there), "
-               "Ctrl + click adds or removes a single element.")
+SELECT_HINT = tr("Click an element to select its whole contour (a closed path starts there), "
+                  "Ctrl + click adds or removes a single element.")
 
 
 class DxfPage(QWidget):
@@ -51,28 +52,29 @@ class DxfPage(QWidget):
         layers_widget = UserInteractWidget()
         layers_box = QVBoxLayout(layers_widget)
         layers_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        layers_box.addWidget(UserBigLabel("Layers"))
+        layers_box.addWidget(UserBigLabel(tr("Layers")))
         self.layers_list = QListWidget()
         layers_box.addWidget(self.layers_list)
-        layers_box.addWidget(UserBigLabel("Position"))
-        self.zero_x = ParameterItemWidget("Zero X", 0.0)
-        self.zero_y = ParameterItemWidget("Zero Y", 0.0)
-        self.scale_input = ParameterItemWidget("Scale", 1.0)
+        layers_box.addWidget(UserBigLabel(tr("Position")))
+        self.zero_x = ParameterItemWidget(tr("Zero X"), 0.0)
+        self.zero_y = ParameterItemWidget(tr("Zero Y"), 0.0)
+        self.scale_input = ParameterItemWidget(tr("Scale"), 1.0)
         for widget in (self.zero_x, self.zero_y, self.scale_input):
             layers_box.addWidget(widget)
             widget.input.textChanged.connect(self.position_changed)
         for widget in (self.zero_x, self.zero_y):
             widget.input.focused.connect(lambda: self.hint_label.setText(
-                "Zero X / Y: the point of the drawing (in mm, before Scale) that becomes X0 Y0 of the path. "
-                "\"Set Zero\" offers some points."))
+                tr("Zero X / Y: the point of the drawing (in mm, before Scale) that becomes X0 Y0 of the path. "
+                   "\"Set Zero\" offers some points.")))
         self.scale_input.input.focused.connect(lambda: self.hint_label.setText(
-            "Scale: multiplies the size of the drawing, 1 keeps it. The unit of the file is already converted to mm."))
+            tr("Scale: multiplies the size of the drawing, 1 keeps it. The unit of the file is already converted to "
+               "mm.")))
 
         # Drawing Box
         view_widget = UserNoInteractWidget()
         view_box = QVBoxLayout(view_widget)
         view_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        self.view_label = UserBigLabel("Drawing")
+        self.view_label = UserBigLabel(tr("Drawing"))
         view_box.addWidget(self.view_label)
         self.view = DxfView()
         view_box.addWidget(self.view)
@@ -81,7 +83,7 @@ class DxfPage(QWidget):
         gcode_widget = UserNoInteractWidget()
         gcode_box = QVBoxLayout(gcode_widget)
         gcode_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        gcode_box.addWidget(UserBigLabel("Profile G-Code"))
+        gcode_box.addWidget(UserBigLabel(tr("Profile G-Code")))
         self.gcode = QPlainTextEdit()
         self.gcode.setReadOnly(True)
         self.gcode.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
@@ -92,11 +94,11 @@ class DxfPage(QWidget):
         middle_widget, _ = panel_row([(layers_widget, 180, 150), (view_widget, None, 300), (gcode_widget, 280, 200)])
 
         # actions in the bottom bar of the window
-        self.load_button = PushButton("Load DXF")
-        self.zero_button = PushButton("Set Zero")
-        self.reverse_button = PushButton("Reverse Path")
-        self.start_button = PushButton("Next Start Point")
-        self.copy_button = PushButton("Copy G-Code")
+        self.load_button = PushButton(tr("Load DXF"))
+        self.zero_button = PushButton(tr("Set Zero"))
+        self.reverse_button = PushButton(tr("Reverse Path"))
+        self.start_button = PushButton(tr("Next Start Point"))
+        self.copy_button = PushButton(tr("Copy G-Code"))
         for button, action in ((self.load_button, self.load_clicked), (self.zero_button, self.zero_clicked),
                                (self.reverse_button, self.reverse_clicked), (self.start_button, self.start_clicked),
                                (self.copy_button, self.copy_clicked)):
@@ -119,8 +121,8 @@ class DxfPage(QWidget):
     ################################################################################################################
 
     def load_clicked(self):
-        file_name, _ = QFileDialog.getOpenFileName(self, "Open DXF File", self.folder,
-                                                   "DXF Files (*.dxf);;All Files (*)")
+        file_name, _ = QFileDialog.getOpenFileName(self, tr("Open DXF File"), self.folder,
+                                                   tr("DXF Files (*.dxf);;All Files (*)"))
         if file_name:
             self.load(file_name)
 
@@ -129,7 +131,7 @@ class DxfPage(QWidget):
         try:
             drawing = DxfDrawing(file_path)
         except (DxfError, OSError) as error:
-            QMessageBox.critical(self, "Load DXF", f"Failed to read {file_name}:\n{error}")
+            QMessageBox.critical(self, tr("Load DXF"), tr("Failed to read {file}:\n{error}").format(file=file_name, error=error))
             return
         self.folder = os.path.dirname(file_path)
         self.drawing = drawing
@@ -149,11 +151,11 @@ class DxfPage(QWidget):
         self.set_position(low if far else np.zeros(2), 1.0)
         self.update_path()
         self.fit_view()
-        text = f"Loaded {file_name} ({drawing.unit}). {SELECT_HINT}"
+        text = tr("Loaded {file} ({unit}).").format(file=file_name, unit=drawing.unit) + " " + SELECT_HINT
         if far:
-            text += " The drawing is far from its zero, so the zero was set to its lower left corner."
+            text += " " + tr("The drawing is far from its zero, so the zero was set to its lower left corner.")
         if drawing.ignored:
-            text += "\nNot read: " + ", ".join(f"{count} x {kind}" for kind, count in drawing.ignored.items())
+            text += "\n" + tr("Not read: ") + ", ".join(f"{count} x {kind}" for kind, count in drawing.ignored.items())
         self.hint_label.setText(text)
 
     def fit_view(self):
@@ -204,15 +206,15 @@ class DxfPage(QWidget):
         if self.drawing is None:
             return
         low, high = self.drawing.bounds()
-        points = {"Zero of the Drawing": np.zeros(2), "Lower Left of the Drawing": low,
-                  "Center of the Drawing": (low + high) / 2}
+        points = {tr("Zero of the Drawing"): np.zeros(2), tr("Lower Left of the Drawing"): low,
+                  tr("Center of the Drawing"): (low + high) / 2}
         if self.path is not None:
             outline = self.path.points()
             low, high = outline.min(axis=0), outline.max(axis=0)
-            points.update({"Start of the Path": self.path.start, "Lower Left of the Path": low,
-                           "Center of the Path": (low + high) / 2})
+            points.update({tr("Start of the Path"): self.path.start, tr("Lower Left of the Path"): low,
+                           tr("Center of the Path"): (low + high) / 2})
         menu = QMenu()
-        action_pick = menu.addAction("Pick Corner or Center")
+        action_pick = menu.addAction(tr("Pick Corner or Center"))
         actions = {menu.addAction(name): point for name, point in points.items()}
         action = menu.exec(QCursor.pos())
         if action == action_pick:
@@ -258,14 +260,14 @@ class DxfPage(QWidget):
 
     def copy_clicked(self):
         QApplication.clipboard().setText(self.gcode.toPlainText())
-        self.hint_label.show_success("✓  Copied. Paste it into the Path of a Mill Profile cycle.")
+        self.hint_label.show_success(tr("✓  Copied. Paste it into the Path of a Mill Profile cycle."))
 
     def update_path(self):
         # the path of the selection, its G-code and the view
         self.path = None
         text, error, gcode, lines = SELECT_HINT, "", "", {}
         if self.drawing is None:
-            text = "Load a DXF file, select a path in it and copy its G-code into the Path of a Mill Profile cycle."
+            text = tr("Load a DXF file, select a path in it and copy its G-code into the Path of a Mill Profile cycle.")
         else:
             lines = {index: self.placed(self.drawing.segments[index].points()) for index in self.drawing.shown}
         if self.selected:
@@ -278,8 +280,8 @@ class DxfPage(QWidget):
             gcode = placed.text()
             text = self.describe(placed)
         if self.picking:
-            text = ("Click the corner (square) or center point (circle with a cross) that becomes X0 Y0. "
-                    "Escape cancels.")
+            text = tr("Click the corner (square) or center point (circle with a cross) that becomes X0 Y0. "
+                      "Escape cancels.")
         self.gcode.setPlainText(gcode)
         self.copy_button.setEnabled(bool(gcode))
         self.reverse_button.setEnabled(bool(gcode))
@@ -292,10 +294,11 @@ class DxfPage(QWidget):
     def describe(self, path):
         length = sum(segment.length() for segment in path.segments)
         if path.closed():
-            kind = "Closed path"
-            left = f"the {'inside' if path.signed_area() > 0 else 'outside'} of the path"
+            kind = tr("Closed path")
+            left = tr("the inside of the path") if path.signed_area() > 0 else tr("the outside of the path")
         else:
-            kind = "Open path"
-            left = "the left side along the arrows"
-        return (f"{kind}, {len(path.segments)} moves, {length:.1f} mm, starts at the dot. Mill Profile removes the "
-                f"material on {left}, with \"Material on the Right\" on the other side.\n{SELECT_HINT}")
+            kind = tr("Open path")
+            left = tr("the left side along the arrows")
+        return tr("{kind}, {moves} moves, {length} mm, starts at the dot. Mill Profile removes the material on "
+                  "{side}, with \"Material on the Right\" on the other side.").format(
+            kind=kind, moves=len(path.segments), length=f"{length:.1f}", side=left) + "\n" + SELECT_HINT

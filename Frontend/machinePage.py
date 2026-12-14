@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QAbstractItemView, QButtonGroup, QFrame, QStackedW
 
 from Backend.cyclehelper import TOOL_RADIUS
 from Backend.machinePosition import active_tool, tool_position, tool_radius as machine_tool_radius
-from Frontend.colors import AXIS_COLORS, Colors
+from Frontend.colors import AXIS_COLORS, Colors, selected_item_style, tab_style
 from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
 from Frontend.CustomElements.jogPanel import JogPanel
@@ -22,15 +22,14 @@ from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoIntera
 from Frontend.CustomElements.visualizationPanel import VisualizationPanel
 from Frontend.moonraker import MoonrakerClient, UPLOAD_FOLDER
 from Frontend.recentPrograms import settings
+from Backend.i18n import N_, tr
 
 ADDRESS_KEY = "machine_address" # in the settings of the user, like the recent programs
 UPDATE_MS = 100 # the page shows the status at most this often, the machine sends it more often while moving
 SELECTED_FILE = "_selected_cycles.gcode" # the jobs of single cycles, overwritten by the next one
 FROM_FILE = "_from_cycle.gcode"
-JOB_STATES = {"standby": "No job", "printing": "Running", "paused": "Paused", "complete": "Finished",
-              "cancelled": "Cancelled", "error": "Stopped by an error"}
-OFF_COLOR = "#5f7f8c" # a turned off cycle, like in the cycle list of the program page
-RUNNING_COLOR = "#8fe0a6" # the cycle the machine runs, green like the tool in the views
+JOB_STATES = {"standby": tr("No job"), "printing": tr("Running"), "paused": tr("Paused"), "complete": tr("Finished"),
+              "cancelled": tr("Cancelled"), "error": tr("Stopped by an error")}
 RUNNING_MARK = "\u25b6 " # in front of its name
 
 
@@ -50,7 +49,7 @@ class MachineCycleList(QListWidget):
             QListWidget {{ outline: 0; }}
             QListWidget::item {{ padding: 4px; }}
             QListWidget::item:hover {{ background-color: {Colors.background_light}; }}
-            QListWidget::item:selected {{ background-color: {Colors.background_label}; color: white; }}
+            QListWidget::item:selected {{ {selected_item_style()} }}
         """)
 
     def fill(self, program, active, selected):
@@ -65,8 +64,8 @@ class MachineCycleList(QListWidget):
                 font = item.font()
                 font.setItalic(True)
                 item.setFont(font)
-                item.setForeground(QColor(OFF_COLOR))
-                item.setToolTip("Turned off, the machine skips it")
+                item.setForeground(QColor(Colors.text_off))
+                item.setToolTip(tr("Turned off, the machine skips it"))
         if 0 <= active < self.count():
             self.setCurrentRow(active)
         for row in selected:
@@ -87,7 +86,7 @@ class MachineCycleList(QListWidget):
                 continue
             text = item.text().removeprefix(RUNNING_MARK)
             item.setText(RUNNING_MARK + text if new else text)
-            item.setBackground(QColor(RUNNING_COLOR) if new else QBrush())
+            item.setBackground(QColor(Colors.running) if new else QBrush())
         self.running = row
         if 0 <= row < self.count():
             self.scrollToItem(self.item(row))
@@ -118,7 +117,7 @@ class MachinePage(QWidget):
         self.progress.setFixedWidth(160)
         status_bar = QWidget()
         status_bar.setAttribute(Qt.WA_StyledBackground)
-        status_bar.setStyleSheet(f"background-color: {Colors.background_label}; color: black;")
+        status_bar.setStyleSheet(f"background-color: {Colors.background_label}; color: {Colors.text};")
         status_row = QHBoxLayout(status_bar)
         status_row.setContentsMargins(8, 4, 8, 4)
         status_row.addWidget(self.status_label, 1)
@@ -131,25 +130,24 @@ class MachinePage(QWidget):
         cycles_box.setSpacing(0)
         tabs_row = QHBoxLayout()
         tabs_row.setSpacing(0)
-        self.program_tab = QPushButton("Program")
-        self.single_tab = QPushButton("Single Cycle")
+        self.program_tab = QPushButton(tr("Program"))
+        self.single_tab = QPushButton(tr("Single Cycle"))
         tabs = QButtonGroup(self)
         for tab in (self.program_tab, self.single_tab):
             tab.setCheckable(True)
-            tab.setStyleSheet(f"QPushButton {{ background-color: {Colors.background_button}; }}"
-                              f"QPushButton:checked {{ background-color: {Colors.background_page}; color: white; }}")
+            tab.setStyleSheet(tab_style())
             tabs.addButton(tab)
             tabs_row.addWidget(tab)
         self.program_tab.setChecked(True)
-        self.program_tab.setToolTip("The cycles of the program, select the ones to send")
-        self.single_tab.setToolTip("Program one cycle here and run it, without changing the program")
+        self.program_tab.setToolTip(tr("The cycles of the program, select the ones to send"))
+        self.single_tab.setToolTip(tr("Program one cycle here and run it, without changing the program"))
         cycles_box.addLayout(tabs_row)
         self.left_stack = QStackedWidget()
         program_widget = QWidget()
         program_box = QVBoxLayout(program_widget)
         program_box.setContentsMargins(0, 0, 0, 0)
         program_box.setSpacing(0)
-        self.program_label = UserBigLabel("Program")
+        self.program_label = UserBigLabel(tr("Program"))
         program_box.addWidget(self.program_label)
         self.cycles_list = MachineCycleList()
         program_box.addWidget(self.cycles_list)
@@ -176,7 +174,7 @@ class MachinePage(QWidget):
         outer_box = QVBoxLayout(machine_widget)
         outer_box.setContentsMargins(0, 0, 0, 0)
         outer_box.setSpacing(0)
-        outer_box.addWidget(UserBigLabel("Machine"))
+        outer_box.addWidget(UserBigLabel(tr("Machine")))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
@@ -190,20 +188,20 @@ class MachinePage(QWidget):
         address_row = QHBoxLayout()
         address_row.setContentsMargins(6, 4, 6, 0)
         self.address_input = QLineEdit(settings().value(ADDRESS_KEY, "") or "")
-        self.address_input.setPlaceholderText("IP address, e.g. 192.168.1.50")
-        self.address_input.setToolTip("Address of the machine (Moonraker). Port 7125 unless given as address:port")
-        self.connect_button = QPushButton("Connect")
+        self.address_input.setPlaceholderText(tr("IP address, e.g. 192.168.1.50"))
+        self.address_input.setToolTip(tr("Address of the machine (Moonraker). Port 7125 unless given as address:port"))
+        self.connect_button = QPushButton(tr("Connect"))
         self.connect_button.setStyleSheet(f"background-color: {Colors.background_button};")
         address_row.addWidget(self.address_input, 1)
         address_row.addWidget(self.connect_button)
         machine_box.addLayout(address_row)
         mainsail_row = QHBoxLayout()
         mainsail_row.setContentsMargins(6, 2, 6, 0)
-        self.mainsail_button = QPushButton("Open Mainsail")
+        self.mainsail_button = QPushButton(tr("Open Mainsail"))
         self.mainsail_button.setStyleSheet(f"QPushButton {{ background-color: {Colors.background_button}; }}"
-                                           f"QPushButton:disabled {{ color: #6f8f99; }}")
-        self.mainsail_button.setToolTip("The web interface of the machine in the browser, e.g. for its console, "
-                                        "config and webcam")
+                                           f"QPushButton:disabled {{ color: {Colors.text_disabled}; }}")
+        self.mainsail_button.setToolTip(tr("The web interface of the machine in the browser, e.g. for its console, "
+                                           "config and webcam"))
         mainsail_row.addWidget(self.mainsail_button)
         machine_box.addLayout(mainsail_row)
         self.position_label = QLabel()
@@ -227,23 +225,23 @@ class MachinePage(QWidget):
         layout.addWidget(middle_widget)
 
         # actions in the bottom bar of the window
-        self.send_program_button = PushButton("Send Program")
-        self.send_selected_button = PushButton("Send Selected")
-        self.start_from_button = PushButton("Start from Selected")
-        self.pause_button = PushButton("Pause")
-        self.resume_button = PushButton("Resume")
-        self.cancel_button = PushButton("Cancel")
+        self.send_program_button = PushButton(tr("Send Program"))
+        self.send_selected_button = PushButton(tr("Send Selected"))
+        self.start_from_button = PushButton(tr("Start from Selected"))
+        self.pause_button = PushButton(tr("Pause"))
+        self.resume_button = PushButton(tr("Resume"))
+        self.cancel_button = PushButton(tr("Cancel"))
         self.actions = ActionBar([self.send_program_button, self.send_selected_button, self.start_from_button,
                                   self.pause_button, self.resume_button, self.cancel_button])
-        for button, tip in ((self.send_program_button, "Save the program, upload it to the machine and start it"),
-                            (self.send_selected_button, "Run only the selected cycles, with the tool and rotary "
-                                                        "position they have in the program"),
-                            (self.start_from_button, "Run the program from the first selected cycle to the end, "
-                                                     "with the tool and rotary position it has there"),
-                            (self.pause_button, "Pause the job, the machine stops after the current move"),
-                            (self.resume_button, "Continue the paused job"),
-                            (self.cancel_button, "Stop the job")):
-            button.setToolTip(tip)
+        for button, tip in ((self.send_program_button, N_("Upload the program to the machine and start it")),
+                            (self.send_selected_button, N_("Run only the selected cycles, with the tool and rotary "
+                                                           "position they have in the program")),
+                            (self.start_from_button, N_("Run the program from the first selected cycle to the end, "
+                                                        "with the tool and rotary position it has there")),
+                            (self.pause_button, N_("Pause the job, the machine stops after the current move")),
+                            (self.resume_button, N_("Continue the paused job")),
+                            (self.cancel_button, N_("Stop the job"))):
+            button.setToolTip(tr(tip))
 
         self.send_program_button.clicked.connect(self.send_program)
         self.send_selected_button.clicked.connect(self.send_selected)
@@ -300,10 +298,11 @@ class MachinePage(QWidget):
             return
         cycle = self.single.cycle
         number = self.single.tool_number()
-        change = (f"The machine changes to T{number} first." if number != self.single.machine_tool else
-                  f"It runs with T{number}, the tool the machine has.")
-        answer = QMessageBox.question(self, "Run Cycle", f"Run {cycle.name} on the machine?\n\n{change}\n"
-                                      "The machine uses the work zero and the rotary position it has now.",
+        change = (tr("The machine changes to T{number} first.") if number != self.single.machine_tool else
+                  tr("It runs with T{number}, the tool the machine has.")).format(number=number)
+        answer = QMessageBox.question(self, tr("Run Cycle"),
+                                      tr("Run {cycle} on the machine?").format(cycle=cycle.name) + f"\n\n{change}\n"
+                                      + tr("The machine uses the work zero and the rotary position it has now."),
                                       QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel)
         if answer != QMessageBox.Yes:
             return
@@ -316,7 +315,7 @@ class MachinePage(QWidget):
         row = self.handler.insert_cycles([copy])
         self.main_page.load_all(row)
         self.load_program()
-        self.messages.add_message(f"Added {self.handler.active_program.label(row)} to the program.", False)
+        self.messages.add_message(tr("Added {cycle} to the program.").format(cycle=self.handler.active_program.label(row)), False)
 
     def load_program(self):
         program = self.handler.active_program
@@ -374,19 +373,19 @@ class MachinePage(QWidget):
     def send_program(self):
         # the job is written from the program as it is, saved or not
         program = self.handler.active_program
-        self.send(program.job_name, range(1, len(program.program_array)), None, "the program")
+        self.send(program.job_name, range(1, len(program.program_array)), None, tr("the program"))
 
     def send_selected(self):
         rows = self.selected_cycle_rows()
         if rows:
-            self.send(SELECTED_FILE, rows, rows, "the selected cycles")
+            self.send(SELECTED_FILE, rows, rows, tr("the selected cycles"))
 
     def start_from_selected(self):
         rows = self.selected_cycle_rows()
         if rows:
             program = self.handler.active_program
             later = list(range(rows[0], len(program.program_array)))
-            self.send(FROM_FILE, later, later, f"the program from cycle {rows[0]} on")
+            self.send(FROM_FILE, later, later, tr("the program from cycle {number} on").format(number=rows[0]))
 
     def send(self, file_name, rows, job_rows, what):
         # checks the cycles, asks and uploads the job. job_rows: the cycles of a partial job, None for the program
@@ -396,21 +395,22 @@ class MachinePage(QWidget):
         problems = [f"{program.label(row)}: " + " ".join(error.text for error in program.errors(row, self.library))
                     for row in rows if program.errors(row, self.library)]
         if problems:
-            QMessageBox.warning(self, "Send to Machine", "The machine would stop the job at these cycles, correct "
-                                "them on the program page first:\n\n" + "\n\n".join(problems))
+            QMessageBox.warning(self, tr("Send to Machine"), tr("The machine would stop the job at these cycles, "
+                                "correct them on the program page first:") + "\n\n" + "\n\n".join(problems))
             return
         warnings = [warning for warning in program.save_warnings(self.library)
                     if any(warning.startswith(program.label(row) + ":") for row in rows)]
         text, starts = program.gcode_text(self.library, job_rows)
         tool = program.active_tool(rows[0] - 1 if job_rows else 0)
-        details = [f"Starts with tool T{tool}." if tool is not None else
-                   "The program changes the tool itself." if job_rows is None else
-                   "No tool change before these cycles, the machine keeps its current tool."]
-        details.append("The machine uses the work zero it has now.")
+        details = [tr("Starts with tool T{number}.").format(number=tool) if tool is not None else
+                   tr("The program changes the tool itself.") if job_rows is None else
+                   tr("No tool change before these cycles, the machine keeps its current tool.")]
+        details.append(tr("The machine uses the work zero it has now."))
         if warnings:
-            details.append("Warnings:\n" + "\n".join(warnings))
-        answer = QMessageBox.question(self, "Send to Machine",
-                                      f"Run {what} ({os.path.basename(file_name)}) on the machine?\n\n"
+            details.append(tr("Warnings:") + "\n" + "\n".join(warnings))
+        answer = QMessageBox.question(self, tr("Send to Machine"),
+                                      tr("Run {what} ({file}) on the machine?").format(
+                                          what=what, file=os.path.basename(file_name)) + "\n\n"
                                       + "\n".join(details), QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel)
         if answer != QMessageBox.Yes:
             return
@@ -418,7 +418,7 @@ class MachinePage(QWidget):
         self.client.upload(file_name, text, start=True)
 
     def cancel_clicked(self):
-        answer = QMessageBox.question(self, "Cancel Job", "Stop the job on the machine?",
+        answer = QMessageBox.question(self, tr("Cancel Job"), tr("Stop the job on the machine?"),
                                       QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer == QMessageBox.Yes:
             self.client.cancel()
@@ -442,14 +442,17 @@ class MachinePage(QWidget):
     def update_status(self):
         client = self.client
         if not client.host:
-            connection = "<span style='color: #555;'>○</span> Not connected: enter the address of the machine"
+            connection = (f"<span style='color: {Colors.text_disabled};'>○</span> "
+                          + tr("Not connected: enter the address of the machine"))
         elif not client.connected:
-            connection = f"<span style='color: {Colors.error};'>●</span> Connecting to {client.host} …"
+            connection = (f"<span style='color: {Colors.error};'>●</span> "
+                          + tr("Connecting to {host} …").format(host=client.host))
         elif client.klippy_state != "ready":
-            connection = (f"<span style='color: {Colors.error};'>●</span> {client.host}: Klipper is "
-                          f"{client.klippy_state}")
+            connection = (f"<span style='color: {Colors.error};'>●</span> "
+                          + tr("{host}: Klipper is {state}").format(host=client.host, state=client.klippy_state))
         else:
-            connection = f"<span style='color: {Colors.success};'>●</span> {client.host}: ready"
+            connection = (f"<span style='color: {Colors.success};'>●</span> "
+                          + tr("{host}: ready").format(host=client.host))
         parts = [connection]
         if client.ready():
             state = client.job_state()
@@ -463,16 +466,16 @@ class MachinePage(QWidget):
             parts.append(job)
             running = self.running_row()
             if running >= 0:
-                parts.append("Cycle " + html.escape(self.handler.active_program.label(running)))
+                parts.append(tr("Cycle {cycle}").format(cycle=html.escape(self.handler.active_program.label(running))))
             self.cycles_list.set_running(running)
             speed = client.value("gcode_move", "speed_factor")
             if speed is not None:
-                parts.append(f"Feed {speed * 100:.0f} %")
+                parts.append(tr("Feed {percent} %").format(percent=f"{speed * 100:.0f}"))
         else:
             self.cycles_list.set_running(-1)
         self.progress.setVisible(client.ready() and client.busy())
         self.status_label.setText(" &nbsp;·&nbsp; ".join(parts))
-        self.connect_button.setText("Reconnect" if client.host else "Connect")
+        self.connect_button.setText(tr("Reconnect") if client.host else tr("Connect"))
         self.mainsail_button.setEnabled(bool(self.mainsail_url()))
         self.update_machine_info()
         self.update_position()
@@ -515,14 +518,14 @@ class MachinePage(QWidget):
             radius = self.library.geometry(number).values["diameter"] / 2
         self.visualization.set_tool((position.part, position.axis, radius or TOOL_RADIUS))
         frame = position.frame
-        rows = [("Program", position.program), ("Machine", position.machine)]
+        rows = [(tr("Program"), position.program), (tr("Machine"), position.machine)]
         text = "<table cellspacing='4'><tr><td></td>" + "".join(f"<td align='right'>{axis_letter(a)}</td>" for a in "XYZ")
         text += "</tr>"
         for name, values in rows:
             text += f"<tr><td><b>{name}</b></td>" + "".join(f"<td align='right'>{v:.3f}</td>" for v in values) + "</tr>"
         text += "</table>"
         if frame.turned():
-            text += (f"<b>Turned:</b> {axis_letter('A')} {frame.a:g}°  {axis_letter('B')} {frame.b:g}°  "
+            text += (f"<b>{tr('Turned:')}</b> {axis_letter('A')} {frame.a:g}°  {axis_letter('B')} {frame.b:g}°  "
                      f"{axis_letter('C')} {frame.c:g}°")
         self.position_label.setText(text)
 
@@ -532,14 +535,14 @@ class MachinePage(QWidget):
         if client.ready():
             message = client.value("webhooks", "state_message", "")
             tool = active_tool(client.status)
-            lines.append(f"<b>Active tool:</b> {'none' if tool is None else f'T{tool}'}")
+            lines.append(f"<b>{tr('Active tool:')}</b> {tr('none') if tool is None else f'T{tool}'}")
             homed = (client.value("toolhead", "homed_axes", "") or "").upper()
-            lines.append(f"<b>Homed axes:</b> {homed or 'none'}")
+            lines.append(f"<b>{tr('Homed axes:')}</b> {homed or tr('none')}")
             job_message = client.value("print_stats", "message", "")
             if job_message:
-                lines.append(f"<b>Job:</b> {job_message}")
+                lines.append(f"<b>{tr('Job:')}</b> {job_message}")
             if message and client.klippy_state != "ready":
                 lines.append(message)
         elif client.connected:
-            lines.append(client.value("webhooks", "state_message", "") or f"Klipper is {client.klippy_state}.")
+            lines.append(client.value("webhooks", "state_message", "") or tr("Klipper is {state}.").format(state=client.klippy_state))
         self.machine_label.setText("<br>".join(lines))

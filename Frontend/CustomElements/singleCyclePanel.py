@@ -10,6 +10,7 @@ from Backend.cyclehelper import TOOL_RADIUS
 from Backend.Cycles.cycleToolChange import CycleToolChange
 from Backend.expression import evaluate
 import Backend.Cycles # registers all cycle classes
+from Backend.i18n import tr
 from Frontend.colors import Colors
 from Frontend.CustomElements.cycleIcon import cycle_icon
 from Frontend.CustomElements.userWidgets import ParameterCheckboxWidget, ParameterItemWidget, ParameterTextWidget, \
@@ -49,7 +50,7 @@ class SingleCyclePanel(QWidget):
         ratio = self.devicePixelRatioF()
         for cls in single_cycle_classes():
             self.type_input.addItem(cycle_icon(cls(), pixel_ratio=ratio), cls.name, cls)
-        self.type_input.setToolTip("The kind of cycle")
+        self.type_input.setToolTip(tr("The kind of cycle"))
         box.addWidget(self.type_input)
         self.tool_widget = None # ParameterToolWidget, rebuilt when the library changes
         self.tool_row = QVBoxLayout()
@@ -64,13 +65,13 @@ class SingleCyclePanel(QWidget):
         box.addWidget(self.error_label)
         buttons = QHBoxLayout()
         buttons.setSpacing(2)
-        self.run_button = QPushButton("Run Cycle")
-        self.run_button.setToolTip("Send this cycle to the machine and run it, with the tool chosen above")
-        self.add_button = QPushButton("Add to Program")
-        self.add_button.setToolTip("Put a copy of this cycle into the program, below the selected cycle")
+        self.run_button = QPushButton(tr("Run Cycle"))
+        self.run_button.setToolTip(tr("Send this cycle to the machine and run it, with the tool chosen above"))
+        self.add_button = QPushButton(tr("Add to Program"))
+        self.add_button.setToolTip(tr("Put a copy of this cycle into the program, below the selected cycle"))
         for button in (self.run_button, self.add_button):
             button.setStyleSheet(f"QPushButton {{ background-color: {Colors.background_button}; }}"
-                                 f"QPushButton:disabled {{ color: #6f8f99; }}")
+                                 f"QPushButton:disabled {{ color: {Colors.text_disabled}; }}")
             buttons.addWidget(button)
         box.addLayout(buttons)
         self.widgets = {}
@@ -95,9 +96,9 @@ class SingleCyclePanel(QWidget):
         number = current if current is not None else self.machine_tool
         if self.library.get(number) is None:
             number = self.library.tools[0].number
-        self.tool_widget = ParameterToolWidget("Tool", self.library, number)
-        self.tool_widget.label.setToolTip("The tool the cycle runs with. If the machine has another one, the job "
-                                          "changes to this one first (M6 with its data)")
+        self.tool_widget = ParameterToolWidget(tr("Tool"), self.library, number)
+        self.tool_widget.label.setToolTip(tr("The tool the cycle runs with. If the machine has another one, the job "
+                                             "changes to this one first (M6 with its data)"))
         self.tool_widget.input.currentIndexChanged.connect(lambda index: self.inputs_changed())
         self.tool_row.addWidget(self.tool_widget)
         self.inputs_changed()
@@ -167,10 +168,10 @@ class SingleCyclePanel(QWidget):
     def errors(self):
         # what keeps the cycle from running: no tool, tool data missing, the checks of the macro
         if self.cycle is None:
-            return ["Choose a cycle."]
+            return [tr("Choose a cycle.")]
         number = self.tool_number()
         if number is None:
-            return ["There are no tools yet, define one with Prepare."]
+            return [tr("There are no tools yet, define one with Prepare.")]
         problems = []
         if number != self.machine_tool:
             problem = self.library.problem(number, self.material())
@@ -179,7 +180,7 @@ class SingleCyclePanel(QWidget):
         try:
             problems += [error.text for error in self.cycle.all_errors(self.tool())]
         except (KeyError, ValueError, TypeError):
-            problems.append("A parameter isn't a number.")
+            problems.append(tr("A parameter isn't a number."))
         return problems
 
     def show_errors(self):

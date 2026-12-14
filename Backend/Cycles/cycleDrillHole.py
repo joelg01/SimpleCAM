@@ -6,24 +6,25 @@ from Backend.cutShapes import Disk
 from Backend import cycleIcon, sketch
 from Backend import cycleMoves
 from Backend.cycle import Cycle
+from Backend.i18n import tr
 
 
 class CycleDrillHole(Cycle):
-    name = "Drill Hole"
+    name = tr("Drill Hole")
     moves = staticmethod(cycleMoves.drill_hole)
     code = "Drill_Hole"
     color = (180, 120, 255) # light purple
     _default_params = {
-        "X": ["X Position", 0],
-        "Y": ["Y Position", 0],
-        "Z": ["Z Position", 5],
-        "STOCK_Z": ["Stock in Z", 5]
+        "X": [tr("X Position"), 0],
+        "Y": [tr("Y Position"), 0],
+        "Z": [tr("Z Position"), 5],
+        "STOCK_Z": [tr("Stock in Z"), 5]
     }
     _points = [("X", "Y")]
-    description = 'Drills a hole at one position, pecking in passes of Step Z and retracting to the approach height after each peck.'
+    description = tr('Drills a hole at one position, pecking in passes of Step Z and retracting to the approach height after each peck.')
     _hints = {
-        'X': 'Position of the hole center.',
-        'Y': 'Position of the hole center.',
+        'X': tr('Position of the hole center.'),
+        'Y': tr('Position of the hole center.'),
     }
 
     def sketch_xy(self):

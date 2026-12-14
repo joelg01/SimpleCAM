@@ -6,30 +6,31 @@ from Backend.cutShapes import Disk
 from Backend import cycleIcon, sketch
 from Backend import cycleMoves
 from Backend.cycle import Cycle, CycleError, SizeHandle
+from Backend.i18n import tr
 
 
 class CycleMillCircularPocket(Cycle):
-    name = "Circular Pocket"
+    name = tr("Circular Pocket")
     moves = staticmethod(cycleMoves.mill_circular_pocket)
     code = "Mill_Circular_Pocket"
     color = (38, 255, 202) # bright turquoise
     _default_params = {
-        "X_START": ["X Middle Position", 0],
-        "Y_START": ["Y Middle Position", 0],
-        "DIAMETER": ["Diameter", 0],
-        "Z": ["Z Position", 5],
-        "STOCK_Z": ["Stock in Z", 5],
-        "HELIX_RATIO": ["Helix Ratio", 0.6],
-        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
-        "FINISH_PASSES": ["Finishing Passes", 1],
+        "X_START": [tr("X Middle Position"), 0],
+        "Y_START": [tr("Y Middle Position"), 0],
+        "DIAMETER": [tr("Diameter"), 0],
+        "Z": [tr("Z Position"), 5],
+        "STOCK_Z": [tr("Stock in Z"), 5],
+        "HELIX_RATIO": [tr("Helix Ratio"), 0.6],
+        "FINISH_ALLOWANCE": [tr("Finishing Allowance"), 0.1],
+        "FINISH_PASSES": [tr("Finishing Passes"), 1],
     }
     _points = [("X_START", "Y_START")]
-    description = 'Mills a round pocket: plunges in a helix at the center, then spirals outwards to the diameter.'
+    description = tr('Mills a round pocket: plunges in a helix at the center, then spirals outwards to the diameter.')
     _hints = {
-        'X_START': 'Center of the pocket.',
-        'Y_START': 'Center of the pocket.',
-        'DIAMETER': 'Diameter: diameter of the finished pocket. **Must be larger than 2 × (helix radius + tool radius).**',
-        'HELIX_RATIO': 'Helix Ratio: radius of the helix entry as a fraction of the tool radius (helix radius = tool radius × ratio). Larger values plunge more gently but need a larger pocket.',
+        'X_START': tr('Center of the pocket.'),
+        'Y_START': tr('Center of the pocket.'),
+        'DIAMETER': tr('Diameter: diameter of the finished pocket. **Must be larger than 2 × (helix radius + tool radius).**'),
+        'HELIX_RATIO': tr('Helix Ratio: radius of the helix entry as a fraction of the tool radius (helix radius = tool radius × ratio). Larger values plunge more gently but need a larger pocket.'),
     }
 
     def sketch_xy(self):
@@ -50,9 +51,10 @@ class CycleMillCircularPocket(Cycle):
             r_pocket = self.value("DIAMETER") / 2
             inside = r_helix + r_tool + self.finish_allowance(tool)
             if r_pocket - inside < 0.1:
-                errors.append(CycleError(f"Diameter / 2 ({r_pocket:g}) must be at least 0.1 larger than helix radius + "
-                                         f"tool radius + Finishing Allowance ({inside:g}), the diameter at least "
-                                         f"{2 * inside + 0.2:g}.", "DIAMETER"))
+                errors.append(CycleError(tr("Diameter / 2 ({radius}) must be at least 0.1 larger than helix radius + "
+                                            "tool radius + Finishing Allowance ({inside}), the diameter at least "
+                                            "{minimum}.").format(radius=f"{r_pocket:g}", inside=f"{inside:g}",
+                                                                 minimum=f"{2 * inside + 0.2:g}"), "DIAMETER"))
         return errors
 
     def cut_shape(self, tool_radius):

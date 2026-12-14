@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QL
     QMessageBox, QSizePolicy, QListView, QApplication
 
 from Backend.cycle import Cycle
+from Backend.i18n import tr
 from Backend.program import EXTENSION, Program
 from Backend.expression import evaluate
 import Backend.Cycles # registers all cycle classes
@@ -39,7 +40,7 @@ UNDO_KEY = "Ctrl+Z"
 REDO_KEY = "Ctrl+Y"
 SAVED_MESSAGE_MS = 3000 # how long the hint bar confirms a save
 CLIPBOARD_FORMAT = "application/x-simplecam-cycles" # copied cycles as JSON, besides their G-code as plain text
-PROGRAM_FILTER = f"SimpleCAM Programs (*{EXTENSION});;All Files (*)"
+PROGRAM_FILTER = tr("SimpleCAM Programs (*{extension});;All Files (*)").format(extension=EXTENSION)
 
 
 class MainPage(QWidget):
@@ -70,7 +71,7 @@ class MainPage(QWidget):
         self.cycles_list = CyclesListWidget(handler=self.handler, library=self.library)
         cycles_box = QVBoxLayout(cycles_widget)
         cycles_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        self.program_label = UserBigLabel("Program")
+        self.program_label = UserBigLabel(tr("Program"))
         cycles_box.addWidget(self.program_label)
         cycles_box.addWidget(self.cycles_list)
 
@@ -78,7 +79,7 @@ class MainPage(QWidget):
         param_widget = UserNoInteractWidget()
         param_box = QVBoxLayout(param_widget)
         param_box.setContentsMargins(0, 0, 0, 0)  # left, top, right, bottom
-        self.param_label = UserBigLabel("Parameters")
+        self.param_label = UserBigLabel(tr("Parameters"))
         param_box.addWidget(self.param_label)
         self.param_list = QListWidget()
         self.param_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff) # the rows fit its width
@@ -99,12 +100,12 @@ class MainPage(QWidget):
         ################################################################################################################
         ############################### Actions in the bottom bar of the window
         ################################################################################################################
-        self.add_cycle_button = PushButton("Add Cycle")
-        self.add_other_button = PushButton("Add Other")
-        self.modify_program_button = PushButton("Modify Program")
-        self.save_program_button = PushButton("Save")
-        self.load_program_button = PushButton("Load")
-        self.create_program_button = PushButton("New")
+        self.add_cycle_button = PushButton(tr("Add Cycle"))
+        self.add_other_button = PushButton(tr("Add Other"))
+        self.modify_program_button = PushButton(tr("Modify Program"))
+        self.save_program_button = PushButton(tr("Save"))
+        self.load_program_button = PushButton(tr("Load"))
+        self.create_program_button = PushButton(tr("New"))
         self.actions = ActionBar([self.add_cycle_button, self.add_other_button, self.modify_program_button,
                                   self.save_program_button, self.load_program_button, self.create_program_button])
 
@@ -287,9 +288,10 @@ class MainPage(QWidget):
         data.setText("\n".join(cycle.create_gcode() for cycle in chosen))
         data.setData(CLIPBOARD_FORMAT, json.dumps(Program.cycles_data(chosen)).encode("utf-8"))
         QApplication.clipboard().setMimeData(data)
-        what = self.active_label() if len(chosen) == 1 and chosen[0] is self.handler.active_cycle else f"{len(chosen)} cycles"
-        self.hint_label.show_success(f"✓  Copied {what}. Paste with {CyclesListWidget.SHORTCUTS['paste']} "
-                                     f"below the selected cycle, also in another program.")
+        what = (self.active_label() if len(chosen) == 1 and chosen[0] is self.handler.active_cycle
+                else tr("{count} cycles").format(count=len(chosen)))
+        self.hint_label.show_success(tr("✓  Copied {what}. Paste with {key} below the selected cycle, also in another "
+                                        "program.").format(what=what, key=CyclesListWidget.SHORTCUTS['paste']))
         self.saved_timer.start()
         return True
 
@@ -307,8 +309,8 @@ class MainPage(QWidget):
             except (ValueError, TypeError, AttributeError):
                 cycles = []
         if not cycles:
-            self.hint_label.setText("", "Paste: the clipboard holds no cycles. Copy a cycle in the list first "
-                                        f"({CyclesListWidget.SHORTCUTS['copy']}).")
+            self.hint_label.setText("", tr("Paste: the clipboard holds no cycles. Copy a cycle in the list first "
+                                           "({key}).").format(key=CyclesListWidget.SHORTCUTS['copy']))
             self.saved_timer.start() # back to the hint after a moment
             return
         last = self.handler.insert_cycles(cycles)
@@ -338,9 +340,9 @@ class MainPage(QWidget):
         else:
             self.handler.selected_indices = set()
             self.param_list.clear()
-            self.param_label.setText("Parameters")
-            self.show_hint("Add a cycle with \"Add Cycle\" or load a program. Select a cycle to see what it does, "
-                           "click into a parameter for an explanation.")
+            self.param_label.setText(tr("Parameters"))
+            self.show_hint(tr("Add a cycle with \"Add Cycle\" or load a program. Select a cycle to see what it does, "
+                              "click into a parameter for an explanation."))
         self.update_visualization()
         self.record_change()
 
@@ -408,8 +410,8 @@ class MainPage(QWidget):
         if selected_action:
             subclass, create_cycle = action_map[selected_action]
             if subclass.tool_params and not self.library.tools:
-                QMessageBox.information(self, subclass.name, "There are no tools yet. "
-                                        "Define a tool first with \"Prepare\".")
+                QMessageBox.information(self, subclass.name, tr("There are no tools yet. "
+                                                                "Define a tool first with \"Prepare\"."))
                 return
             self.handler.add_cycle(create_cycle)
             for key in subclass.tool_params:
@@ -420,13 +422,13 @@ class MainPage(QWidget):
 
     def modify_program_clicked(self):
         menu = QMenu()
-        action_undo = menu.addAction(f"Undo\t{UNDO_KEY}")
+        action_undo = menu.addAction(f"{tr('Undo')}\t{UNDO_KEY}")
         action_undo.setEnabled(self.handler.history.can_undo())
-        action_redo = menu.addAction(f"Redo\t{REDO_KEY}")
+        action_redo = menu.addAction(f"{tr('Redo')}\t{REDO_KEY}")
         action_redo.setEnabled(self.handler.history.can_redo())
         menu.addSeparator()
-        action_shift = menu.addAction(f"Shift all Cycles\t{SHIFT_ALL_KEY}")
-        action_rotate = menu.addAction(f"Rotate all Cycles\t{ROTATE_ALL_KEY}")
+        action_shift = menu.addAction(f"{tr('Shift all Cycles')}\t{SHIFT_ALL_KEY}")
+        action_rotate = menu.addAction(f"{tr('Rotate all Cycles')}\t{ROTATE_ALL_KEY}")
         action = menu.exec(QCursor.pos())
         if action == action_undo:
             self.undo()
@@ -443,9 +445,9 @@ class MainPage(QWidget):
 
     def rotate_all_cycles(self):
         if not all(cycle.rotatable() for cycle in self.handler.active_program.program_array):
-            QMessageBox.information(self, "Rotate all Cycles", "The program contains a grid pattern or a Rotate Axes. "
-                                    "A grid always runs along X and Y and the angles of the axes don't turn with "
-                                    "the program, so it can't be rotated.")
+            QMessageBox.information(self, tr("Rotate all Cycles"), tr(
+                "The program contains a grid pattern or a Rotate Axes. A grid always runs along X and Y and the angles "
+                "of the axes don't turn with the program, so it can't be rotated."))
             return
         self.handler.rotate_all_cycles(self.handler.show_rotate_menu())
         self.load_all()
@@ -465,12 +467,12 @@ class MainPage(QWidget):
         try:
             program.save()
         except OSError as error:
-            QMessageBox.critical(self, "Save Program", f"Could not save {program.file_path}:\n{error}")
+            QMessageBox.critical(self, tr("Save Program"), tr("Could not save {file}:\n{error}").format(file=program.file_path, error=error))
             return False
         self.handler.mark_saved()
         add_recent_program(program.file_path)
         self.show_program_name()
-        self.hint_label.show_success(f"✓  Saved {program.file_name} at {time.strftime('%H:%M:%S')}")
+        self.hint_label.show_success(tr("✓  Saved {file} at {time}").format(file=program.file_name, time=time.strftime('%H:%M:%S')))
         self.saved_timer.start()
         return True
 
@@ -479,7 +481,8 @@ class MainPage(QWidget):
         if not self.handler.modified():
             return True
         name = self.handler.active_program.file_name
-        answer = QMessageBox.question(self, "Unsaved Changes", f"{name} has changes that aren't saved. Save them?",
+        answer = QMessageBox.question(self, tr("Unsaved Changes"),
+                                      tr("{name} has changes that aren't saved. Save them?").format(name=name),
                                       QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
         if answer == QMessageBox.Save:
             return self.save_program_clicked()
@@ -500,7 +503,7 @@ class MainPage(QWidget):
             return
         menu = QMenu()
         menu.setToolTipsVisible(True)
-        action_browse = menu.addAction(f"Browse...\t{LOAD_KEY}")
+        action_browse = menu.addAction(f"{tr('Browse...')}\t{LOAD_KEY}")
         menu.addSeparator()
         actions = {}
         for path, label in zip(paths, menu_labels(paths)):
@@ -520,7 +523,7 @@ class MainPage(QWidget):
         gcodes_dir = os.path.abspath(gcodes_dir)
         file_name, _ = QFileDialog.getOpenFileName(
             self,
-            "Open Program",
+            tr("Open Program"),
             gcodes_dir,
             PROGRAM_FILTER
         )
@@ -541,7 +544,7 @@ class MainPage(QWidget):
         gcodes_dir = os.path.abspath(gcodes_dir)
         file_name, _ = QFileDialog.getSaveFileName(
             self,
-            "New Program",
+            tr("New Program"),
             gcodes_dir,
             PROGRAM_FILTER
         )
@@ -553,7 +556,7 @@ class MainPage(QWidget):
         try:
             self.handler.active_program.save()
         except OSError as error:
-            QMessageBox.critical(self, "New Program", f"Could not create {file_name}:\n{error}")
+            QMessageBox.critical(self, tr("New Program"), tr("Could not create {file}:\n{error}").format(file=file_name, error=error))
         add_recent_program(file_name)
         self.load_all()
 
@@ -703,8 +706,8 @@ class MainPage(QWidget):
         # description of the selected cycle, its errors in red above it, its pictures left of it
         cycle = self.handler.active_cycle
         errors = self.cycle_errors()
-        error = ("Error: " + " ".join(error.text for error in errors)) if errors else ""
-        off = "" if cycle.enabled else "**Turned off, the machine skips it** (tick it in the list to turn it on). "
+        error = (tr("Error: ") + " ".join(error.text for error in errors)) if errors else ""
+        off = "" if cycle.enabled else tr("**Turned off, the machine skips it** (tick it in the list to turn it on). ")
         self.show_hint(f"**{cycle.name}:** {off}{cycle.description}", error, cycle.sketches(None))
         self.mark_error_parameters(errors)
 
@@ -725,7 +728,7 @@ class MainPage(QWidget):
         text = f"**{label}:** {text}" if text else f"**{label}**"
         errors = self.cycle_errors()
         error = " ".join(error.text for error in errors if error.key == key)
-        self.hint_label.setText(text, ("Error: " + error) if error else "")
+        self.hint_label.setText(text, (tr("Error: ") + error) if error else "")
         # the parameter highlighted in the pictures, the one of its current value framed
         self.hint_label.set_sketches(cycle.sketches(key), key, cycle.selected_sketch(key))
         self.hint_key = key
