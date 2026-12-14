@@ -4,7 +4,7 @@ import numpy as np
 from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, Qt
 
 from Backend.closedProfile import closed_toolpath
-from Backend.cycleMoves import ToolData
+from Backend.cycleMoves import ToolData, finish_allowance, finish_offsets
 from Backend.cutShapes import Polygons, arc
 from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
@@ -40,6 +40,8 @@ class CycleMillProfile(Cycle):
         "STOCK_XY": ["Stock in XY", 5],
         "RETURN_PATH": ["Return along Path", 0],
         "FREE": ["Free beyond Stock", 0],
+        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
+        "FINISH_PASSES": ["Finishing Passes", 1],
     }
     description = ('Mills along a path of G1, G2 and G3 lines, the finished wall follows the path at the Offset. The material '
                    '(Stock in XY wide) lies **on the left of the path**, or on the right with "Material on the Right". '
@@ -209,8 +211,8 @@ class CycleMillProfile(Cycle):
     def profile_lines(self, tool):
         """
         The moves for the machine, the same passes as Mill_Line: for each depth from the top, side steps from the
-        outside to the wall, then a finishing pass at the wall at Z. Each pass plunges beside the start of the path
-        (beyond the part cut before) and follows the offset path. Then it leaves sideways and retracts to the
+        outside to the Finishing Allowance, then the finishing passes at the wall at Z. Each pass plunges beside the
+        start of the path (beyond the part cut before) and follows the offset path. Then it leaves sideways and retracts to the
         approach height, or with Return along Path goes back along the path just above the floor it has cut.
         A closed path has its own passes, see Backend/closedProfile.py.
         """
@@ -220,19 +222,22 @@ class CycleMillProfile(Cycle):
         z0 = self.value("Z")
         stock_z = self.value("STOCK_Z")
         stock_xy = self.value("STOCK_XY")
+        values = {key: self.value(key) for key in ("FINISH_ALLOWANCE", "FINISH_PASSES", "STOCK_Z")}
+        allowance = finish_allowance(values, tool.values["cutting_area"])
+        finishing = finish_offsets(values) # side steps of the finishing passes
         if r_tool <= 0 or tool.values["step_z"] <= 0 or tool.values["cutting_area"] <= 0:
             raise PathError(f"T{tool.number} needs a diameter, Step Z and cutting cross-section above 0.")
 
         z_save = max(self.SAFE_DISTANCE_Z, z0 + stock_z + self.SAFE_DISTANCE_Z)
         if path.closed():
             return closed_toolpath(path, self.side(), distance, z0, stock_z, stock_xy, bool(self.value("FREE")), tool,
-                                   z_save, CLEARANCE_Z)
+                                   z_save, CLEARANCE_Z, allowance, len(finishing))
 
         passes_z = math.ceil(stock_z / tool.values["step_z"])
         step_z = stock_z / passes_z
         step_xy = min(tool.values["cutting_area"] / min(step_z, stock_z), r_tool * 1.5)
-        passes_xy = math.ceil(stock_xy / step_xy)
-        step_xy = stock_xy / passes_xy
+        passes_xy = math.ceil((stock_xy - allowance) / step_xy)
+        step_xy = (stock_xy - allowance) / passes_xy
 
         side = self.side()
         offsets = {} # side step: path of the tool center
@@ -258,9 +263,13 @@ class CycleMillProfile(Cycle):
             return f"G1 X{number(p[0])} Y{number(p[1])}"
 
         return_path = bool(self.value("RETURN_PATH"))
-        passes = [((passes_xy - 1 - j) * step_xy, step_xy + SAFE_DISTANCE_XY, z0 + (passes_z - 1 - i) * step_z, "ROUGH")
+        passes = [(allowance + (passes_xy - 1 - j) * step_xy, step_xy + SAFE_DISTANCE_XY,
+                   z0 + (passes_z - 1 - i) * step_z, "ROUGH")
                   for i in range(passes_z) for j in range(passes_xy)] # (side step, lead, depth, feed)
-        passes.append((0, SAFE_DISTANCE_XY, z0, "FINISH"))
+        previous = allowance # the tool goes down beside the pass before
+        for step in finishing:
+            passes.append((step, previous - step + SAFE_DISTANCE_XY, z0, "FINISH"))
+            previous = step
         lines.append("Mill_Profile_Feed TYPE=TRAVEL")
         previous_z = None # depth of the previous pass if the tool stayed down after it, None if it is at z_save
         for index, (step, lead, z, feed) in enumerate(passes):
@@ -296,6 +305,7 @@ class CycleMillProfile(Cycle):
         errors = self.stock_z_errors(tool)
         if self.value("STOCK_XY") < 0.1:
             errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
+        errors += self.finish_errors(tool)
         try:
             self.path()
         except PathError as error:

@@ -22,7 +22,9 @@ class CycleMillOpenRectPocket(Cycle):
         "Z": ["Z Position", 5],
         "CORNER_RADIUS": ["Corner Radius", 5],
         "STOCK_XY": ["Stock in XY", 10],
-        "STOCK_Z": ["Stock in Z", 10]
+        "STOCK_Z": ["Stock in Z", 10],
+        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
+        "FINISH_PASSES": ["Finishing Passes", 1],
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
     description = 'Mills a pocket that is open on one side. The line Start → End is the closed side wall, the pocket **extends Stock in XY to its left** (seen in the direction Start → End) and is limited by the perpendicular lines through Start and End.'
@@ -55,9 +57,13 @@ class CycleMillOpenRectPocket(Cycle):
             if r_corner - r_tool < 1:
                 errors.append(CycleError(f"Corner Radius ({r_corner:g}) must be at least 1 larger than the tool radius "
                                          f"({r_tool:g}).", "CORNER_RADIUS"))
+            elif r_corner - r_tool - self.finish_allowance(tool) <= 0:
+                errors.append(CycleError(f"Corner Radius ({r_corner:g}) must be larger than the tool radius + Finishing "
+                                         f"Allowance ({r_tool + self.finish_allowance(tool):g}).", "FINISH_ALLOWANCE"))
         errors += self.stock_z_errors(tool)
         if self.value("STOCK_XY") < 0.1:
             errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
+        errors += self.finish_errors(tool)
         length = np.hypot(self.value("X_END") - self.value("X_START"), self.value("Y_END") - self.value("Y_START"))
         if length < 2 * r_corner:
             errors.append(CycleError(f"Start → End ({length:g}) must be at least 2 × Corner Radius ({2 * r_corner:g}) long."))

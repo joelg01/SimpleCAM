@@ -19,7 +19,9 @@ class CycleMillCircularPocket(Cycle):
         "DIAMETER": ["Diameter", 0],
         "Z": ["Z Position", 5],
         "STOCK_Z": ["Stock in Z", 5],
-        "HELIX_RATIO": ["Helix Ratio", 0.6]
+        "HELIX_RATIO": ["Helix Ratio", 0.6],
+        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
+        "FINISH_PASSES": ["Finishing Passes", 1],
     }
     _points = [("X_START", "Y_START")]
     description = 'Mills a round pocket: plunges in a helix at the center, then spirals outwards to the diameter.'
@@ -41,14 +43,16 @@ class CycleMillCircularPocket(Cycle):
 
     def errors(self, tool):
         errors = self.stock_z_errors(tool, minimum=False)
+        errors += self.finish_errors(tool)
         if tool is not None:
             r_tool = tool.values["diameter"] / 2
             r_helix = round(r_tool * self.value("HELIX_RATIO"), 2)
             r_pocket = self.value("DIAMETER") / 2
-            if r_pocket - r_helix - r_tool < 0.1:
+            inside = r_helix + r_tool + self.finish_allowance(tool)
+            if r_pocket - inside < 0.1:
                 errors.append(CycleError(f"Diameter / 2 ({r_pocket:g}) must be at least 0.1 larger than helix radius + "
-                                         f"tool radius ({r_helix + r_tool:g}), the diameter at least "
-                                         f"{2 * (r_helix + r_tool) + 0.2:g}.", "DIAMETER"))
+                                         f"tool radius + Finishing Allowance ({inside:g}), the diameter at least "
+                                         f"{2 * inside + 0.2:g}.", "DIAMETER"))
         return errors
 
     def cut_shape(self, tool_radius):

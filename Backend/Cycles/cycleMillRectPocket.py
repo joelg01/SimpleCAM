@@ -23,7 +23,9 @@ class CycleMillRectPocket(Cycle):
         "CORNER_RADIUS": ["Corner Radius", 4],
         "Z": ["Z Position", 5],
         "STOCK_Z": ["Stock in Z", 5],
-        "HELIX_RATIO": ["Helix Ratio", 0.6]
+        "HELIX_RATIO": ["Helix Ratio", 0.6],
+        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
+        "FINISH_PASSES": ["Finishing Passes", 1],
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
     description = ('Mills a closed rectangular pocket with rounded corners. The line Start → End is one side wall, the pocket '
@@ -59,7 +61,11 @@ class CycleMillRectPocket(Cycle):
             if r_corner - r_tool < 1:
                 errors.append(CycleError(f"Corner Radius ({r_corner:g}) must be at least 1 larger than the tool radius "
                                          f"({r_tool:g}).", "CORNER_RADIUS"))
+            elif r_corner - r_tool - self.finish_allowance(tool) <= 0:
+                errors.append(CycleError(f"Corner Radius ({r_corner:g}) must be larger than the tool radius + Finishing "
+                                         f"Allowance ({r_tool + self.finish_allowance(tool):g}).", "FINISH_ALLOWANCE"))
         errors += self.stock_z_errors(tool)
+        errors += self.finish_errors(tool)
         length = np.hypot(self.value("X_END") - self.value("X_START"), self.value("Y_END") - self.value("Y_START"))
         width = self.value("WIDTH")
         if length < 2 * r_corner or width < 2 * r_corner:
@@ -71,9 +77,12 @@ class CycleMillRectPocket(Cycle):
             # the helix at the center has to fit into the shorter side
             r_tool = tool.values["diameter"] / 2
             r_helix = round(r_tool * self.value("HELIX_RATIO"), 2)
-            if min(length, width) / 2 - r_tool - r_helix < 0.1:
+            # the roughing of the pocket, smaller by the finishing allowance, around it
+            allowance = self.finish_allowance(tool)
+            if min(length, width) / 2 - r_tool - allowance - r_helix < 0.1:
                 errors.append(CycleError(f"The helix (radius {r_helix:g}) doesn't fit, the shorter side must be at least "
-                                         f"{2 * (r_helix + r_tool) + 0.2:g} long."))
+                                         f"{2 * (r_helix + r_tool + allowance) + 0.2:g} long (with the Finishing "
+                                         f"Allowance)."))
         return errors
 
     def contour(self):

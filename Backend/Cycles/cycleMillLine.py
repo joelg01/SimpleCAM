@@ -20,7 +20,9 @@ class CycleMillLine(Cycle):
         "Y_END": ["Y End Position", 0],
         "Z": ["Z Position", 5],
         "STOCK_XY": ["Stock in XY", 10],
-        "STOCK_Z": ["Stock in Z", 5]
+        "STOCK_Z": ["Stock in Z", 5],
+        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
+        "FINISH_PASSES": ["Finishing Passes", 1],
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
     description = 'Faces away material along a line. The line Start → End is the finished wall, the material (Stock in XY wide) **lies on its left side**, seen in the direction Start → End.'
@@ -47,6 +49,7 @@ class CycleMillLine(Cycle):
         errors = self.stock_z_errors(tool)
         if self.value("STOCK_XY") < 0.1:
             errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
+        errors += self.finish_errors(tool)
         return errors
 
     def cut_shape(self, tool_radius):

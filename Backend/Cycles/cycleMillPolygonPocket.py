@@ -22,7 +22,9 @@ class CycleMillPolygonPocket(Cycle):
         "WIDTH": ["Incircle Diameter", 10],
         "Z": ["Z Position", 5],
         "STOCK_Z": ["Stock in Z", 5],
-        "HELIX_RATIO": ["Helix Ratio", 0.6]
+        "HELIX_RATIO": ["Helix Ratio", 0.6],
+        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
+        "FINISH_PASSES": ["Finishing Passes", 1],
     }
     _points = [("X_START", "Y_START")]
     description = 'Mills a regular polygon pocket with the first corner at the Rotation angle from X+. First clears the incircle like a circular pocket, then mills out the corners.'
@@ -59,13 +61,15 @@ class CycleMillPolygonPocket(Cycle):
 
     def errors(self, tool):
         errors = self.stock_z_errors(tool)
+        errors += self.finish_errors(tool)
         if int(self.value("CORNERS")) < 3:
             errors.append(CycleError(f"Corners ({int(self.value('CORNERS'))}) must be at least 3.", "CORNERS"))
         if tool is not None:
             r_tool = tool.values["diameter"] / 2
-            if self.value("WIDTH") / 2 - r_tool < 0.1:
+            inside = r_tool + self.finish_allowance(tool)
+            if self.value("WIDTH") / 2 - inside < 0.1:
                 errors.append(CycleError(f"Incircle Diameter / 2 ({self.value('WIDTH') / 2:g}) must be at least 0.1 larger than "
-                                         f"the tool radius ({r_tool:g}).", "WIDTH"))
+                                         f"the tool radius + Finishing Allowance ({inside:g}).", "WIDTH"))
         return errors
 
     def turn(self, angle_deg):

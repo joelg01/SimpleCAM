@@ -24,7 +24,9 @@ class CycleMillArc(Cycle):
         "STOCK_XY": ["Stock in XY", 2.1],
         "STOCK_Z": ["Stock in Z", 5],
         "OVERTRAVEL_START": ["Overtravel at Start", 0],
-        "OVERTRAVEL_END": ["Overtravel at End", 0]
+        "OVERTRAVEL_END": ["Overtravel at End", 0],
+        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
+        "FINISH_PASSES": ["Finishing Passes", 1],
     }
     mirror_swapped_params = [("OVERTRAVEL_START", "OVERTRAVEL_END")]
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
@@ -94,6 +96,7 @@ class CycleMillArc(Cycle):
         errors = self.stock_z_errors(tool)
         if self.value("STOCK_XY") < 0.1:
             errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
+        errors += self.finish_errors(tool)
         chord = np.hypot(self.value("X_END") - self.value("X_START"), self.value("Y_END") - self.value("Y_START"))
         for key in ("OVERTRAVEL_START", "OVERTRAVEL_END"):
             if self.value(key) < 0:

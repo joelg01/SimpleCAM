@@ -19,7 +19,9 @@ class CycleMillCircularStem(Cycle):
         "DIAMETER": ["Stem Diameter", 10],
         "Z": ["Z Position", 5],
         "STOCK_XY": ["Stock in XY", 5],
-        "STOCK_Z": ["Stock in Z", 5]
+        "STOCK_Z": ["Stock in Z", 5],
+        "FINISH_ALLOWANCE": ["Finishing Allowance", 0.1],
+        "FINISH_PASSES": ["Finishing Passes", 1],
     }
     _points = [("X_START", "Y_START")]
     description = 'Mills around a round stem so that it remains standing. The material is removed in a ring Stock in XY wide around the stem.'
@@ -47,6 +49,7 @@ class CycleMillCircularStem(Cycle):
         errors = self.stock_z_errors(tool, minimum=False)
         if self.value("STOCK_XY") < 0.1:
             errors.append(CycleError(f"Stock in XY ({self.value('STOCK_XY'):g}) must be at least 0.1.", "STOCK_XY"))
+        errors += self.finish_errors(tool)
         return errors
 
     def cut_shape(self, tool_radius):

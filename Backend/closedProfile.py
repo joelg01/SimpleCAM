@@ -86,10 +86,12 @@ def ring_count(width, step):
     return count, width / max(count, 1)
 
 
-def closed_toolpath(path, side, distance, z0, stock_z, stock_xy, free, tool, z_save, clearance):
+def closed_toolpath(path, side, distance, z0, stock_z, stock_xy, free, tool, z_save, clearance, allowance = 0.0,
+                    finish_passes = 1):
     """
     path: closed Path, side: +1 for material on its left, distance: from the path to the tool center at the wall.
     free: nothing is left beyond stock_xy, else the tool also cuts with its full width.
+    allowance: the rings stop this far from the wall, finish_passes laps at the wall take it off after all of them.
     """
     r_tool = tool.values["diameter"] / 2
     area = tool.values["cutting_area"]
@@ -99,12 +101,14 @@ def closed_toolpath(path, side, distance, z0, stock_z, stock_xy, free, tool, z_s
     passes_z = math.ceil(stock_z / step_z - 1e-9)
     step_z = stock_z / passes_z
     step_xy = min(area / step_z, r_tool) # at most the radius: rings further apart leave material in the corners
+    rough_xy = stock_xy - allowance
     if free:
-        count, step = ring_count(stock_xy, step_xy)
+        count, step = ring_count(rough_xy, step_xy)
     else: # the slot of the last ring ends at stock_xy
-        count, step = ring_count(max(stock_xy - 2 * r_tool, 0), step_xy)
+        count, step = ring_count(max(rough_xy - 2 * r_tool, 0), step_xy)
         count += 1
-    roots = build_rings(path, side, distance, step, count)
+    roots = build_rings(path, side, distance + allowance, step, count)
+    walls = finishing_walls(path, side, distance, roots, allowance, r_tool) if allowance > 0 else {}
 
     lines = []
     down = False # the tool is at the depth of the pass
@@ -164,17 +168,64 @@ def closed_toolpath(path, side, distance, z0, stock_z, stock_xy, free, tool, z_s
             lap(child)
             move(loop.path.start)
 
-    for root in roots: # each wall loop (there are several where the path is too narrow for the tool) on its own
+    for index, root in enumerate(roots): # each wall loop (several where the path is too narrow for the tool) on its own
         for i in range(passes_z):
             if down:
                 leave(root, move)
                 lift()
             cut(root, z0 + (passes_z - 1 - i) * step_z)
-        feed("FINISH")
-        lap(root)
-        leave(root, move)
-        lift()
+        if allowance <= 0:
+            # the roughing ends at the wall, the finishing laps follow it
+            feed("FINISH")
+            for _ in range(finish_passes):
+                lap(root)
+            leave(root, move)
+            lift()
+        elif index < len(roots) - 1:
+            leave(root, move)
+            lift()
+    if allowance > 0:
+        # the walls after all roughing: a wall loop can join several roughed areas. The tool goes down where the
+        # roughing of the nearest one has cut, starts with the loop where it is closest and comes back there
+        last = roots[-1] # the tool is still down at its start
+        for root in sorted(walls, key=lambda root: root is not last):
+            if root is not last or down is False:
+                feed("TRAVEL")
+                move(root.path.start)
+                lines.append(f"G1 Z{number(z0 + clearance)}")
+                feed("PLUNGE")
+                lines.append(f"G1 Z{number(z0)}")
+                down = True
+            for wall in walls[root]:
+                feed("FINISH")
+                move(wall.path.start)
+                for _ in range(finish_passes):
+                    lap(wall)
+                move(root.path.start)
+            leave(root, move)
+            lift()
+        if down:
+            leave(last, move)
+            lift()
     return lines
+
+
+def finishing_walls(path, side, distance, roots, allowance, r_tool):
+    # {root: the loops at the wall finished from its start} for a roughing that stopped allowance from the wall. Each
+    # wall loop goes to the roughing ring closest to it. Where the wall goes far beyond the roughing (a notch the tool
+    # with the allowance didn't fit into), the finishing would cut there with its full width: that is an error
+    walls = {}
+    for ring in ring_paths(path, side * distance, True):
+        points = ring.samples(SAMPLE)
+        gap = np.min([root.path.distances(points) for root in roots], axis=0)
+        if gap.max() > r_tool + DISTANCE_TOLERANCE:
+            raise PathError(f"The finishing pass would cut up to {gap.max():.1f} mm deep into the wall where the "
+                            f"roughing with the Finishing Allowance doesn't fit. Reduce the Finishing Allowance or use "
+                            f"a smaller tool.",
+                            key="FINISH_ALLOWANCE")
+        root = min(roots, key=lambda loop: ring.distances(np.array([loop.path.start])).min())
+        walls.setdefault(root, []).append(Loop(ring.started_at(root.path.start), distance))
+    return walls
 
 
 def leave(root, move):

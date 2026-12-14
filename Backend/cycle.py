@@ -90,6 +90,14 @@ class Cycle:
                     "and goes down to Z in equal passes, each at most the Step Z of the tool. "
                     "The tool approaches at Z + Stock in Z + " + str(self.SAFE_DISTANCE_Z) + " mm, but not lower than Z = "
                     + str(self.SAFE_DISTANCE_Z) + ".\n" + self.z_summary())
+        if key == "FINISH_ALLOWANCE":
+            return ("Finishing Allowance: material the roughing **leaves on the walls**, the first finishing pass removes "
+                    "it at the full height of the wall with the finishing feed. **The CAM leaves less if the tool's cutting "
+                    "cross-section is smaller than Finishing Allowance × Stock in Z.** 0: the roughing goes to the wall.")
+        if key == "FINISH_PASSES":
+            return ("Finishing Passes: how many times the tool goes along the finished wall with the finishing feed, "
+                    "**all at the final size**: the first removes the Finishing Allowance, the others are spring passes "
+                    "that take off what the tool bent away from. At least 1.")
         return ""
 
     def sketches(self, key):
@@ -262,6 +270,27 @@ class Cycle:
                                      f"({tool.values['cutter_length']:g}).", "STOCK_Z"))
         if minimum and stock_z < 0.1:
             errors.append(CycleError(f"Stock in Z ({stock_z:g}) must be at least 0.1.", "STOCK_Z"))
+        return errors
+
+    def finish_allowance(self, tool):
+        # the allowance the moves leave for the finishing passes (cycleMoves.finish_allowance), the entered value
+        # without a tool
+        from Backend.cycleMoves import finish_allowance
+        values = {key: self.value(key) for key in ("FINISH_ALLOWANCE", "STOCK_Z")}
+        return finish_allowance(values, tool.values["cutting_area"]) if tool is not None else values["FINISH_ALLOWANCE"]
+
+    def finish_errors(self, tool):
+        # checks of FINISH_ALLOWANCE and FINISH_PASSES, and that the allowance is smaller than STOCK_XY if there is one
+        errors = []
+        allowance, passes = self.value("FINISH_ALLOWANCE"), self.value("FINISH_PASSES")
+        if allowance < 0:
+            errors.append(CycleError(f"Finishing Allowance ({allowance:g}) must not be negative.", "FINISH_ALLOWANCE"))
+        elif "STOCK_XY" in self.params and self.finish_allowance(tool) >= self.value("STOCK_XY"):
+            errors.append(CycleError(f"Finishing Allowance ({self.finish_allowance(tool):g}) must be smaller than "
+                                     f"Stock in XY ({self.value('STOCK_XY'):g}).", "FINISH_ALLOWANCE"))
+        if passes < 1 or passes != int(passes):
+            errors.append(CycleError(f"Finishing Passes ({passes:g}) must be a whole number, at least 1.",
+                                     "FINISH_PASSES"))
         return errors
 
     def tool_after(self, tool_number):
