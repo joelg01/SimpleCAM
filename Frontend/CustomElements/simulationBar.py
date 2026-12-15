@@ -213,7 +213,7 @@ class SimulationBar(QWidget):
             f'<span style="color: {color};">&#9644;</span> {html.escape(text)}'
             for color, text in ((Colors.path_cut, tr("Cutting")), (Colors.path_plunge, tr("Plunging")),
                                 (Colors.path_travel, tr("Travel")))))
-        legend.setToolTip(tr("The moves that have run are drawn stronger than the ones ahead"))
+        legend.setToolTip(tr("The views show the moves that have run, not the ones ahead"))
         info = QHBoxLayout()
         info.setContentsMargins(4, 0, 4, 2)
         info.setSpacing(4)

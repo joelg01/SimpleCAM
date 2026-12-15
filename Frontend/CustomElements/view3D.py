@@ -143,7 +143,8 @@ class View3D(gl.GLViewWidget):
         # the moves of the simulation, and the part of the running one behind the tool
         self.path = self.path_tip = None
         self.timeline = None
-        self.path_done = 0 # how many of them are colored as done
+        self.path_ends = self.path_colors = None # of all of them, two points each
+        self.path_done = 0 # how many of them have run, only those are shown
         self.path_visible = True
         # the stock of the simulation, cut by the moves that have run, instead of the mesh of the finished shapes
         self.removal = None
@@ -276,16 +277,16 @@ class View3D(gl.GLViewWidget):
             for item in (self.path, self.path_tip):
                 item.setDepthValue(1) # after the part, before the tool
                 self.addItem(item)
-        ends = np.stack((timeline.starts, timeline.ends), axis=1).reshape(-1, 3)
+        self.path_ends = np.stack((timeline.starts, timeline.ends), axis=1).reshape(-1, 3).astype(np.float32)
+        self.path_colors = self.rgba(np.repeat(path_colors()[timeline.kinds], 2, axis=0))
         self.path_done = 0
-        self.path.setData(pos=ends, color=self.path_rgba())
-        self.path.setVisible(self.path_visible)
+        self.show_path()
         self.path_tip.hide()
 
     def set_path_visible(self, visible):
         self.path_visible = visible
         if self.timeline is not None:
-            self.path.setVisible(visible)
+            self.show_path()
             self.path_tip.setVisible(visible and self.path_done < len(self.timeline.kinds))
 
     def set_removal(self, removal):
@@ -317,11 +318,12 @@ class View3D(gl.GLViewWidget):
         # pushed back a little in depth: with the zero on top of the stock the XY grid lies exactly on its surface
         return {**line_options(), GL.GL_POLYGON_OFFSET_FILL: True, "glPolygonOffset": (1, 2)}
 
-    def path_rgba(self):
-        kinds = self.timeline.kinds
-        colors = path_colors(False)[kinds]
-        colors[:self.path_done] = path_colors(True)[kinds[:self.path_done]]
-        return self.rgba(np.repeat(colors, 2, axis=0))
+    def show_path(self):
+        # the lines of the moves that have run, not the ones ahead
+        count = 2 * self.path_done
+        if count:
+            self.path.setData(pos=self.path_ends[:count], color=self.path_colors[:count])
+        self.path.setVisible(self.path_visible and count > 0)
 
     def set_simulation_state(self, state):
         # how far the moves have run, the tool itself is set with set_tool
@@ -332,9 +334,9 @@ class View3D(gl.GLViewWidget):
             self.remove_material()
         if state.segment != self.path_done:
             self.path_done = state.segment
-            self.path.setData(color=self.path_rgba())
+            self.show_path()
         if state.segment < len(self.timeline.kinds):
-            color = path_colors(True)[self.timeline.kinds[state.segment]]
+            color = path_colors()[self.timeline.kinds[state.segment]]
             self.path_tip.setData(pos=np.array([self.timeline.starts[state.segment], state.part]), color=(*color, 1.0))
             self.path_tip.setVisible(self.path_visible)
         else:

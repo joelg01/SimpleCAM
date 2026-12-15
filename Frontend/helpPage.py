@@ -106,7 +106,7 @@ The **3D** tab shows the part after the selected cycle (or all cycles), with the
 ## Simulation
 **Simulate** shows the moves of the whole program in the 2D and 3D views and plays them with the tool. They are the same moves the machine gets.
 - The player below the views has play and pause, the cycle before and after, the time and the speed (1x is as fast as the machine). Click or drag the time to go there. The markers in the color of the cycles show **when each cycle starts**: the tooltip of the mark below names the cycle, a click on it goes there.
-- The colors show **cutting**, **plunging** and **travel** moves, those that have run are stronger. The running cycle is green in the list, and **the 3D view cuts the stock as the tool moves**: what is left in corners or cut beside the shape of a cycle shows up there.
+- The colors show **cutting**, **plunging** and **travel** moves. Only the moves that have run are shown, not the ones ahead. The running cycle is green in the list, and **the 3D view cuts the stock as the tool moves**: what is left in corners or cut beside the shape of a cycle shows up there.
 - **Path** shows or hides the lines of the moves, without them the cut surface is easier to see.
 - It also cuts the cycles after **Rotate Axes**, from up to 8 directions. The part stays still and the tool tilts. Collisions of the head, the holder or the table aren't shown.
 - **A cycle needs a tool with cutting data** for the material of the Stock, else its moves can't be calculated. "Not simulated" counts those cycles, its tooltip says why.
