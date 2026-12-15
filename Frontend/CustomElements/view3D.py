@@ -2,13 +2,14 @@ import math
 
 import numpy as np
 from OpenGL import GL
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QSurfaceFormat, QVector3D
 import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 
 from Backend.solid import carve
 from Frontend.CustomElements.gridScene import GridScene
+from Frontend.CustomElements.heightMapItem import HeightMapItem
 from Frontend.CustomElements.toolpathItem import path_colors
 from Backend.i18n import tr
 from Frontend.colors import Colors
@@ -29,6 +30,7 @@ GRID_COLOR = QColor(Colors.grid).getRgbF() # like the 2D grid
 GRID_WIDTH = 0.75
 AXIS_COLOR = QColor(Colors.axis).getRgbF()
 TOOL_COLOR = (0.08, 0.59, 0.24, 0.75) # the tool of the machine at its live position (machine page) or of the simulation
+REMOVAL_TIME = 0.015 # s per picture for removing material, after a jump in time the rest follows in the next pictures
 PATH_WIDTH = 1.5 # px of the moves of the simulation
 TOOL_LENGTH = 30 # mm of the tool drawn above its tip
 ZOOM_PER_DEGREE = 0.999 # of the wheel (120 a notch), like pyqtgraph
@@ -142,6 +144,13 @@ class View3D(gl.GLViewWidget):
         self.path = self.path_tip = None
         self.timeline = None
         self.path_done = 0 # how many of them are colored as done
+        self.path_visible = True
+        # the stock of the simulation, cut by the moves that have run, instead of the mesh of the finished shapes
+        self.removal = None
+        self.height_map = None
+        self.removal_timer = QTimer(self)
+        self.removal_timer.setSingleShot(True)
+        self.removal_timer.timeout.connect(self.remove_material)
 
     def set_grid_visible(self, visible):
         # the grid with its axes, the small colored marker at the workpiece zero stays
@@ -185,6 +194,10 @@ class View3D(gl.GLViewWidget):
 
     def point_under(self, position):
         origin, direction = self.cursor_ray(position)
+        if self.removal is not None:
+            distance = self.removal.ray_hit(origin, direction)
+            if distance is not None:
+                return origin + distance * direction
         if self.triangles is not None and self.mesh is not None and self.mesh.visible():
             distance = ray_hit(origin, direction, self.triangles)
             if distance is not None:
@@ -212,6 +225,14 @@ class View3D(gl.GLViewWidget):
             self.fitted_stock = None
             if self.mesh is not None:
                 self.mesh.hide()
+            return
+        if self.removal is not None:
+            # the material follows the simulation, the finished shapes aren't needed
+            if self.mesh is not None:
+                self.mesh.hide()
+            if not stock.same_block(self.fitted_stock):
+                self.fit_camera(stock)
+            self.remove_material()
             return
         solid = carve(stock, cuts, handler.last_shown_index() if last is None else last)
         vertices, faces, self.colors, self.source, self.light = mesh_arrays(solid, cuts, handler.selected_indices | {handler.active_cycle_index}, stock)
@@ -258,7 +279,43 @@ class View3D(gl.GLViewWidget):
         ends = np.stack((timeline.starts, timeline.ends), axis=1).reshape(-1, 3)
         self.path_done = 0
         self.path.setData(pos=ends, color=self.path_rgba())
-        self.path.show()
+        self.path.setVisible(self.path_visible)
+        self.path_tip.hide()
+
+    def set_path_visible(self, visible):
+        self.path_visible = visible
+        if self.timeline is not None:
+            self.path.setVisible(visible)
+            self.path_tip.setVisible(visible and self.path_done < len(self.timeline.kinds))
+
+    def set_removal(self, removal):
+        # the stock the simulation cuts (Backend/materialRemoval.py), None: the finished shapes, with update_visu
+        self.removal = removal
+        self.removal_timer.stop()
+        if removal is None:
+            if self.height_map is not None:
+                self.height_map.set_removal(None)
+                self.height_map.hide()
+            return
+        if self.height_map is None:
+            self.height_map = HeightMapItem(LIGHT, AMBIENT, COLOR_TOP, COLOR_DEEP, self.solid_options())
+            self.addItem(self.height_map)
+        self.height_map.set_removal(removal)
+        self.height_map.show()
+
+    def remove_material(self):
+        # cuts up to the time of the simulation, after a long jump in several pictures, so that the app doesn't wait
+        if self.removal is None or not self.isVisible() or self.removal.tip is None:
+            return
+        if not self.removal.finished():
+            if not self.removal.work(REMOVAL_TIME):
+                self.removal_timer.start(1)
+            self.update()
+
+    @staticmethod
+    def solid_options():
+        # pushed back a little in depth: with the zero on top of the stock the XY grid lies exactly on its surface
+        return {**line_options(), GL.GL_POLYGON_OFFSET_FILL: True, "glPolygonOffset": (1, 2)}
 
     def path_rgba(self):
         kinds = self.timeline.kinds
@@ -270,13 +327,16 @@ class View3D(gl.GLViewWidget):
         # how far the moves have run, the tool itself is set with set_tool
         if self.timeline is None or state is None:
             return
+        if self.removal is not None:
+            self.removal.go_to(state)
+            self.remove_material()
         if state.segment != self.path_done:
             self.path_done = state.segment
             self.path.setData(color=self.path_rgba())
         if state.segment < len(self.timeline.kinds):
             color = path_colors(True)[self.timeline.kinds[state.segment]]
             self.path_tip.setData(pos=np.array([self.timeline.starts[state.segment], state.part]), color=(*color, 1.0))
-            self.path_tip.show()
+            self.path_tip.setVisible(self.path_visible)
         else:
             self.path_tip.hide()
 
@@ -312,9 +372,7 @@ class View3D(gl.GLViewWidget):
         data = dict(vertexes=vertices.astype(np.float32), faces=faces.astype(np.uint32),
                     vertexColors=self.rgba(colors))
         if self.mesh is None:
-            # pushed back a little in depth: with the zero on top of the stock the XY grid lies exactly on its surface
-            options = {**line_options(), GL.GL_POLYGON_OFFSET_FILL: True, "glPolygonOffset": (1, 2)}
-            self.mesh = gl.GLMeshItem(smooth=True, computeNormals=False, glOptions=options, **data)
+            self.mesh = gl.GLMeshItem(smooth=True, computeNormals=False, glOptions=self.solid_options(), **data)
             self.addItem(self.mesh)
         else:
             self.mesh.setMeshData(**data)

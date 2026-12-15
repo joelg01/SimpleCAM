@@ -2,8 +2,8 @@ import html
 
 from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap, QPolygonF
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSlider, QStyle, QVBoxLayout, \
-    QWidget
+from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSlider, QStyle, \
+    QVBoxLayout, QWidget
 
 from Backend.i18n import tr
 from Frontend.colors import Colors
@@ -61,6 +61,7 @@ class SimulationBar(QWidget):
     It owns the time, stateChanged gives the State of the Timeline whenever it changes (None: nothing to show).
     """
     stateChanged = Signal(object)
+    pathToggled = Signal(bool) # the lines of the moves shown or not
 
     def __init__(self):
         super().__init__()
@@ -97,6 +98,13 @@ class SimulationBar(QWidget):
         controls.addWidget(self.slider, 1)
         controls.addWidget(self.time_label)
         controls.addWidget(self.speed_box)
+        self.path_box = QCheckBox(tr("Path"))
+        self.path_box.setChecked(True)
+        self.path_box.setStyleSheet(f"color: {Colors.text}; font-weight: bold;")
+        self.path_box.setToolTip(tr("Ticked: the views show the lines of the moves. "
+                                    "Not ticked: only the tool, and in 3D the cut surface"))
+        self.path_box.toggled.connect(self.pathToggled)
+        controls.addWidget(self.path_box)
 
         # the running cycle on the left, cut off if it is too long, what the colors mean on the right
         self.cycle_label = QLabel()

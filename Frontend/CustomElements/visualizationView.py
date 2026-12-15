@@ -98,6 +98,7 @@ class VisualizationView(QGraphicsView):
         self._timeline = None # moves of the simulation (Backend/simulation.py), None: not drawn
         self._state = None # how far they have run
         self._path_item = None
+        self._path_visible = True
         self._preview = None # (cycle, tool radius) drawn over the program, not part of it (single cycle, machine page)
         self._preview_items = []
         self._drag = None # the handle being dragged: point index, its start in program coordinates, press position
@@ -433,6 +434,11 @@ class VisualizationView(QGraphicsView):
         if self._path_item is not None and state is not None:
             self._path_item.set_state(state)
 
+    def set_path_visible(self, visible):
+        self._path_visible = visible
+        if self._path_item is not None:
+            self._path_item.setVisible(visible)
+
     def paint_path(self):
         if self._path_item is not None:
             self.scene.removeItem(self._path_item)
@@ -442,6 +448,7 @@ class VisualizationView(QGraphicsView):
         self._path_item = ToolpathItem(self._timeline, self.scene.Axes)
         if self._state is not None:
             self._path_item.set_state(self._state)
+        self._path_item.setVisible(self._path_visible)
         self.scene.addItem(self._path_item)
 
     def set_preview(self, preview):

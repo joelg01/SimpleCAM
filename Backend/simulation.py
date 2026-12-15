@@ -16,8 +16,9 @@ TRAVEL, CUT, PLUNGE = range(3) # kinds of a segment, the index of its color in t
 ARC_TOLERANCE = 0.01 # mm, how far the lines that show an arc may be away from it
 ARC_MAX_STEP = math.radians(30)
 
-# a cycle with moves: its row, start and end in s, the radius of its tool and the direction up the tool on the part
-Run = namedtuple("Run", ["row", "start", "end", "radius", "axis"])
+# a cycle with moves: its row, start and end in s, the radius and corner radius of its tool and the direction up the tool
+# on the part
+Run = namedtuple("Run", ["row", "start", "end", "radius", "corner", "axis"])
 # a cycle whose moves can't be calculated
 Skipped = namedtuple("Skipped", ["row", "reason"])
 # the simulation at one time. part: the tool tip on the part, axis: direction up the tool, segment: index of the running
@@ -68,7 +69,9 @@ class Timeline:
                 if len(self._kinds) > first:
                     for points, parts in ((self._starts, starts), (self._ends, ends)):
                         parts.append(np.array(points[first:], dtype=float) @ frame.rotation.T + frame.point)
-                    self.runs.append(Run(row, begin, self._time, program.tool_radius(row, library), frame.tool_axis()))
+                    tool = program.library_tool(row, library)
+                    radius = program.tool_radius(row, library)
+                    self.runs.append(Run(row, begin, self._time, radius, min(tool.corner_radius, radius), frame.tool_axis()))
             elif cycles[row].makes_toolpath():
                 self.skipped.append(Skipped(row, entry.split('MSG="', 1)[-1].rstrip('"')))
                 position = unknown
@@ -121,6 +124,15 @@ class Timeline:
         self._durations.append(duration)
         self._feeds.append(feed)
         self._time += duration
+
+    def same_moves(self, other):
+        # whether another Timeline shows the same: nothing that moves the tool has changed
+        return (self.runs_key() == other.runs_key() and self.skipped == other.skipped
+                and np.array_equal(self.starts, other.starts) and np.array_equal(self.ends, other.ends)
+                and np.array_equal(self.kinds, other.kinds) and np.array_equal(self.times, other.times))
+
+    def runs_key(self):
+        return [(*run[:-1], *run.axis.tolist()) for run in self.runs]
 
     def run_index(self, time):
         # index in runs of the cycle that runs at a time, at the border of two the later one

@@ -2,6 +2,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QButtonGroup, QCheckBox, QHBoxLayout, QPushButton, QSplitter, QStackedWidget, QVBoxLayout
 
 from Backend.i18n import tr
+from Backend.materialRemoval import MaterialRemoval, supported
 from Backend.simulation import Timeline
 from Frontend import appSettings
 from Frontend.colors import Colors, tab_style
@@ -79,6 +80,8 @@ class VisualizationPanel(UserNoInteractWidget):
         self.simulation.hide()
         self.simulated_program = None # the Program its moves are from
         self.simulated_row = -1 # the cycle it runs
+        self.simulated_moves = None # the Timeline, and the stock block it cuts
+        self.simulated_stock = None
         self.simulation_timer = QTimer(self)
         self.simulation_timer.setSingleShot(True)
         self.simulation_timer.setInterval(SIMULATION_DELAY)
@@ -111,6 +114,8 @@ class VisualizationPanel(UserNoInteractWidget):
         self.show_all_box.toggled.connect(self.set_show_all)
         self.simulate_button.toggled.connect(self.set_simulating)
         self.simulation.stateChanged.connect(self.show_simulation_state)
+        for view in (self.xy, self.xz, self.view_3d):
+            self.simulation.pathToggled.connect(view.set_path_visible)
 
     def views_2d(self):
         return self.xy, self.xz
@@ -135,7 +140,8 @@ class VisualizationPanel(UserNoInteractWidget):
         self.refresh_3d()
 
     def refresh_3d(self):
-        # while simulating the part as it is after the running cycle, so that its moves aren't hidden in the stock
+        # while simulating the 3D view cuts the stock itself (MaterialRemoval). Where that isn't possible, with the axes
+        # turned, it shows the part as it is after the running cycle, so that its moves aren't hidden in the stock
         if self.stack.currentWidget() is self.view_3d:
             last = None
             if self.simulating() and 0 <= self.simulated_row < len(self.handler.active_program.program_array):
@@ -155,7 +161,8 @@ class VisualizationPanel(UserNoInteractWidget):
             self.calculate_simulation()
             return
         self.simulation_timer.stop()
-        self.simulated_program = None # it starts at the beginning the next time
+        self.simulated_program = self.simulated_moves = None # it starts at the beginning the next time
+        self.view_3d.set_removal(None)
         for view in (self.xy, self.xz, self.view_3d):
             view.set_timeline(None)
         self.show_simulation_state(None)
@@ -164,10 +171,17 @@ class VisualizationPanel(UserNoInteractWidget):
         self.simulation_timer.stop()
         program = self.handler.active_program
         timeline = Timeline(program, self.library)
+        stock = program.stock_block(program.cuts(self.library))
+        restart = program is not self.simulated_program
+        if not restart and timeline.same_moves(self.simulated_moves) and (
+                stock is self.simulated_stock or stock is not None and stock.same_block(self.simulated_stock)):
+            return # e.g. only another cycle selected, the stock stays cut
+        self.simulated_program, self.simulated_moves, self.simulated_stock = program, timeline, stock
         for view in (self.xy, self.xz, self.view_3d):
             view.set_timeline(timeline)
-        restart = program is not self.simulated_program
-        self.simulated_program = program
+        cuts = stock is not None and supported(timeline)
+        self.view_3d.set_removal(MaterialRemoval(timeline, stock) if cuts else None)
+        self.refresh_3d() # shows the cut stock or the finished shapes, whichever it was before
         self.simulation.set_timeline(timeline, program.label, restart)
 
     def show_simulation_state(self, state):
