@@ -108,7 +108,7 @@ The **3D** tab shows the part after the selected cycle (or all cycles), with the
 - The player below the views has play and pause, the cycle before and after, the time and the speed (1x is as fast as the machine). Click or drag the time to go there.
 - The colors show **cutting**, **plunging** and **travel** moves, those that have run are stronger. The running cycle is green in the list, and **the 3D view cuts the stock as the tool moves**: what is left in corners or cut beside the shape of a cycle shows up there.
 - **Path** shows or hides the lines of the moves, without them the cut surface is easier to see.
-- With a tilted tool or table (A or B of Rotate Axes) the 3D view shows the finished shapes up to the running cycle instead.
+- It also cuts the cycles after **Rotate Axes**, from up to 8 directions. The part stays still and the tool tilts. Collisions of the head, the holder or the table aren't shown.
 - **A cycle needs a tool with cutting data** for the material of the Stock, else its moves can't be calculated. "Not simulated" counts those cycles, its tooltip says why.
 - The time comes from the feeds at 100 %. Acceleration, tool changes and turning the rotary axes aren't in it, **the machine takes longer**. Custom G-code isn't simulated.
 """)),

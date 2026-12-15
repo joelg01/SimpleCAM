@@ -1,7 +1,8 @@
 """
-The material the tool has removed at a time of the simulation, as a height map: a grid of points over the stock with the
-height of the surface at each one, which every move of the Timeline lowers where the tool passes. A height map only knows
-one direction, so it works for programs that mill from above (supported()), not with the table or the head tilted.
+The material the tool has removed at a time of the simulation. Every direction the program mills from has a height map: a
+grid of points across the tool axis with the height of the surface at each one, which every move of the Timeline lowers
+where the tool passes. The part is what all of them leave standing: a point is gone as soon as one map has cut it. That
+works because the rotary axes only turn between the cycles, a move never changes the direction.
 """
 import math
 import time
@@ -9,85 +10,68 @@ from bisect import bisect_right
 
 import numpy as np
 
+MAX_DIRECTIONS = 8 # the 3D view needs a texture per direction
 POINTS_PER_RADIUS = 30 # grid points over the radius of the smallest tool, so that round walls look round
-MAX_POINTS = 500_000 # of the grid, a large stock gets a coarser one
+MAX_POINTS = 500_000 # of a grid, a large stock gets a coarser one
+MAX_POINTS_TOTAL = 1_500_000 # of all grids together
 MIN_POINTS = 150_000 # a small stock with a large tool still gets this fine
 CORNER_STEPS = 12 # positions of a tool with a corner radius on a ramp that are tried per point
 CHECKPOINTS = 40 # stored surfaces over the program, going back starts from the one before
+SURFACE = 1e-3 # mm, a point this little above a surface still lies on it
+
+
+def directions(timeline):
+    # the rotations of the height maps (their Z is up the tool) and per run the index of its map. Runs that are only
+    # turned around the tool share one
+    rotations, indices = [], []
+    for run in timeline.runs:
+        for index, rotation in enumerate(rotations):
+            if rotation[:, 2] @ run.axis > 1 - 1e-9:
+                break
+        else:
+            index = len(rotations)
+            rotations.append(np.eye(3) if run.axis[2] > 1 - 1e-9 else run.rotation)
+        indices.append(index)
+    return rotations, indices
 
 
 def supported(timeline):
-    # whether all cycles mill from above, turned around Z (C axis) or not
-    return bool(timeline.runs) and all(run.axis[2] > 1 - 1e-9 for run in timeline.runs)
+    # whether the removal can be simulated
+    return bool(timeline.runs) and len(directions(timeline)[0]) <= MAX_DIRECTIONS
 
 
-class MaterialRemoval:
+class HeightMap:
     """
-    heights: (ny, nx) surface over the points xs, ys of the stock block, at least its bottom (cut through).
-    go_to() sets how far the moves have run, work() calculates towards it for a limited time.
+    The surface seen along one tool direction. rotation: from the coordinates of the map to the part, its Z is up the tool.
+    heights: (ny, nx) over the points xs, ys, from the highest corner of the stock block (nothing cut) down to its lowest
     """
-    def __init__(self, timeline, stock):
-        self.timeline = timeline
-        self.stock = stock
-        self.top, self.bottom = float(stock.z_top), float(stock.z_bottom)
-        area = stock.x_size * stock.y_size
-        cell = min(run.radius for run in timeline.runs) / POINTS_PER_RADIUS
-        cell = min(max(cell, math.sqrt(area / MAX_POINTS)), math.sqrt(area / MIN_POINTS))
-        self.xs = np.linspace(stock.x_min, stock.x_min + stock.x_size, max(round(stock.x_size / cell), 1) + 1, dtype=np.float32)
-        self.ys = np.linspace(stock.y_min, stock.y_min + stock.y_size, max(round(stock.y_size / cell), 1) + 1, dtype=np.float32)
+    def __init__(self, rotation, corners, radius, max_points):
+        self.rotation = rotation
+        corners = corners @ rotation
+        (x0, y0, self.bottom), (x1, y1, self.top) = corners.min(axis=0).tolist(), corners.max(axis=0).tolist()
+        area = (x1 - x0) * (y1 - y0)
+        cell = min(max(radius / POINTS_PER_RADIUS, math.sqrt(area / max_points)), math.sqrt(area / MIN_POINTS))
+        self.xs = np.linspace(x0, x1, max(round((x1 - x0) / cell), 1) + 1, dtype=np.float32)
+        self.ys = np.linspace(y0, y1, max(round((y1 - y0) / cell), 1) + 1, dtype=np.float32)
         self.heights = np.full((len(self.ys), len(self.xs)), self.top, dtype=np.float32)
-        # per segment the tool that runs it
-        counts = np.searchsorted(timeline.times[:-1], [run.start for run in timeline.runs[1:]], side="left")
-        self.run_segments = [0, *counts.tolist()] # first segment of each run
-        self.done = 0 # segments that are cut completely
-        self.target = 0 # the running segment, all before it have to be cut
-        self.tip = None # where the tool is on it
-        self.tip_cut = False # the part of the running segment up to the tip is cut
-        self.spacing = max(math.ceil(len(timeline.kinds) / CHECKPOINTS), 1)
-        self.checkpoints = {0: self.heights.copy()}
-        self.changed = [0, len(self.ys)] # rows of the grid changed since take_changed()
+        self.changed = [0, len(self.ys)] # rows changed since take_changed(), None without any
+        self.uncut = self.stored = self.heights.copy() # stored: the last copy, None if the heights changed since
 
-    def go_to(self, state):
-        # the moves as far as a State of the timeline
-        back = state.segment < self.done or (state.segment == self.done and self.tip_behind(state.part))
-        if back or (self.tip_cut and state.segment < self.target):
-            first = max(index for index in self.checkpoints if index <= state.segment)
-            self.heights[:] = self.checkpoints[first]
-            self.done = first
+    def untouched(self):
+        # nothing cut yet since the start, or after going back to it
+        return self.stored is not None and self.stored is self.uncut
+
+    def stored_heights(self):
+        # a copy of the surface, the same one as long as nothing is cut
+        if self.stored is None:
+            self.stored = self.heights.copy()
+        return self.stored
+
+    def restore(self, heights):
+        if self.stored is not heights:
+            self.heights[:] = heights
+            self.stored = heights
             self.changed = [0, len(self.ys)]
-        self.target, self.tip, self.tip_cut = state.segment, np.array(state.part), False
-
-    def tip_behind(self, part):
-        # whether the tool went back on the running segment after it was cut further
-        if not self.tip_cut or self.target != self.done:
-            return False
-        start = self.timeline.starts[self.done]
-        return math.dist(start, part) < math.dist(start, self.tip) - 1e-9
-
-    def finished(self):
-        return self.done >= self.target and self.tip_cut
-
-    def work(self, seconds):
-        # cuts towards the target for about this time, True if it got there
-        starts, ends = self.timeline.starts, self.timeline.ends
-        stop = time.perf_counter() + seconds
-        run = bisect_right(self.run_segments, self.done) - 1
-        while self.done < self.target:
-            while run + 1 < len(self.run_segments) and self.run_segments[run + 1] <= self.done:
-                run += 1
-            tool = self.timeline.runs[run]
-            self.sweep(starts[self.done].tolist(), ends[self.done].tolist(), tool.radius, tool.corner)
-            self.done += 1
-            if self.done % self.spacing == 0 and self.done not in self.checkpoints:
-                self.checkpoints[self.done] = self.heights.copy()
-            if time.perf_counter() > stop:
-                return False
-        if not self.tip_cut:
-            if self.target < len(starts):
-                tool = self.timeline.runs[bisect_right(self.run_segments, self.target) - 1]
-                self.sweep(starts[self.target].tolist(), self.tip.tolist(), tool.radius, tool.corner)
-            self.tip_cut = True
-        return True
 
     def sweep(self, start, end, radius, corner):
         # lowers the surface to the tool tip along a straight move. At each point the tool covers on the way its lowest
@@ -133,6 +117,7 @@ class MaterialRemoval:
             height = self.rounded(height, distance, radius, corner)
         np.minimum(area, np.maximum(height, self.bottom).astype(np.float32) if np.ndim(height) else height, out=area,
                    where=distance <= radius * radius)
+        self.stored = None
         self.changed = [min(self.changed[0], j0), max(self.changed[1], j1)] if self.changed else [j0, j1]
 
     @staticmethod
@@ -146,21 +131,103 @@ class MaterialRemoval:
         changed, self.changed = self.changed, None
         return changed
 
+    def standing(self, points):
+        # which points (n, 3) of the part this map hasn't cut
+        points = points @ self.rotation
+        columns, rows = (np.clip(np.rint((points[:, axis] - line[0]) / (line[-1] - line[0]) * (len(line) - 1)), 0, len(line) - 1)
+                         .astype(int) for axis, line in enumerate((self.xs, self.ys)))
+        heights = self.heights[rows, columns]
+        return (points[:, 2] <= heights + SURFACE) & (heights > self.bottom)
+
+
+class MaterialRemoval:
+    """
+    The stock block cut by the moves, maps: one HeightMap per direction. go_to() sets how far the moves have run, work()
+    calculates towards it for a limited time.
+    """
+    def __init__(self, timeline, stock):
+        self.timeline = timeline
+        self.low = np.array([stock.x_min, stock.y_min, stock.z_bottom], dtype=float)
+        self.high = np.array([stock.x_min + stock.x_size, stock.y_min + stock.y_size, stock.z_top], dtype=float)
+        corners = np.array([[(self.low, self.high)[k >> axis & 1][axis] for axis in range(3)] for k in range(8)])
+        rotations, self.run_maps = directions(timeline)
+        most = min(MAX_POINTS, MAX_POINTS_TOTAL // len(rotations))
+        self.maps = []
+        for index, rotation in enumerate(rotations):
+            radius = min(run.radius for run, used in zip(timeline.runs, self.run_maps) if used == index)
+            self.maps.append(HeightMap(rotation, corners, radius, most))
+        self.run_segments = [0, *np.searchsorted(timeline.times[:-1], [run.start for run in timeline.runs[1:]]).tolist()]
+        # the segments in the coordinates of the map of their run
+        self.starts, self.ends = timeline.starts.copy(), timeline.ends.copy()
+        for first, last, index in zip(self.run_segments, [*self.run_segments[1:], len(self.starts)], self.run_maps):
+            for points in (self.starts, self.ends):
+                points[first:last] = points[first:last] @ rotations[index]
+        self.done = 0 # segments that are cut completely
+        self.target = 0 # the running segment, all before it have to be cut
+        self.tip = None # where the tool is on it
+        self.tip_cut = False # the part of the running segment up to the tip is cut
+        self.spacing = max(math.ceil(len(timeline.kinds) / CHECKPOINTS), 1)
+        self.checkpoints = {0: self.stored_maps()}
+
+    def stored_maps(self):
+        # only the maps cut since the last checkpoint are copied, so more directions hardly need more memory
+        return [height_map.stored_heights() for height_map in self.maps]
+
+    def go_to(self, state):
+        # the moves as far as a State of the timeline
+        back = state.segment < self.done or (state.segment == self.done and self.tip_behind(state.part))
+        if back or (self.tip_cut and state.segment < self.target):
+            self.done = max(index for index in self.checkpoints if index <= state.segment)
+            for height_map, heights in zip(self.maps, self.checkpoints[self.done]):
+                height_map.restore(heights)
+        self.target, self.tip, self.tip_cut = state.segment, np.array(state.part), False
+
+    def tip_behind(self, part):
+        # whether the tool went back on the running segment after it was cut further
+        if not self.tip_cut or self.target != self.done or self.done >= len(self.timeline.starts):
+            return False
+        start = self.timeline.starts[self.done]
+        return math.dist(start, part) < math.dist(start, self.tip) - 1e-9
+
+    def finished(self):
+        return self.done >= self.target and self.tip_cut
+
+    def run_of(self, segment):
+        return bisect_right(self.run_segments, segment) - 1
+
+    def work(self, seconds):
+        # cuts towards the target for about this time, True if it got there
+        stop = time.perf_counter() + seconds
+        while self.done < self.target:
+            run = self.run_of(self.done)
+            tool, height_map = self.timeline.runs[run], self.maps[self.run_maps[run]]
+            height_map.sweep(self.starts[self.done].tolist(), self.ends[self.done].tolist(), tool.radius, tool.corner)
+            self.done += 1
+            if self.done % self.spacing == 0 and self.done not in self.checkpoints:
+                self.checkpoints[self.done] = self.stored_maps()
+            if time.perf_counter() > stop:
+                return False
+        if not self.tip_cut:
+            if self.target < len(self.starts):
+                run = self.run_of(self.target)
+                tool, height_map = self.timeline.runs[run], self.maps[self.run_maps[run]]
+                height_map.sweep(self.starts[self.target].tolist(), (self.tip @ height_map.rotation).tolist(), tool.radius,
+                                 tool.corner)
+            self.tip_cut = True
+        return True
+
+    def standing(self, points):
+        # which points (n, 3) inside the block are still there
+        return np.all([height_map.standing(points) for height_map in self.maps], axis=0)
+
     def ray_hit(self, origin, direction):
-        # distance along a ray to the surface, None if it passes the stock
-        stock = self.stock
-        low = np.array([stock.x_min, stock.y_min, self.bottom])
-        high = np.array([stock.x_min + stock.x_size, stock.y_min + stock.y_size, self.top])
+        # distance along a ray to the part, None if it passes it
         with np.errstate(divide="ignore", invalid="ignore"):
-            a, b = (low - origin) / direction, (high - origin) / direction
+            a, b = (self.low - origin) / direction, (self.high - origin) / direction
         near = max(np.nanmax(np.minimum(a, b)), 0.0)
         far = np.nanmin(np.maximum(a, b))
         if near > far:
             return None
-        distances = np.linspace(near, far, 2 * max(self.heights.shape))
-        points = origin + distances[:, None] * direction
-        columns = np.clip(np.rint((points[:, 0] - low[0]) / stock.x_size * (len(self.xs) - 1)).astype(int), 0, len(self.xs) - 1)
-        rows = np.clip(np.rint((points[:, 1] - low[1]) / stock.y_size * (len(self.ys) - 1)).astype(int), 0, len(self.ys) - 1)
-        heights = self.heights[rows, columns]
-        hit = (points[:, 2] <= heights + 1e-6) & (heights > self.bottom)
+        distances = np.linspace(near, far, 2 * max(max(height_map.heights.shape) for height_map in self.maps))
+        hit = self.standing(origin + distances[:, None] * direction)
         return float(distances[np.argmax(hit)]) if hit.any() else None

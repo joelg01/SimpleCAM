@@ -16,9 +16,9 @@ TRAVEL, CUT, PLUNGE = range(3) # kinds of a segment, the index of its color in t
 ARC_TOLERANCE = 0.01 # mm, how far the lines that show an arc may be away from it
 ARC_MAX_STEP = math.radians(30)
 
-# a cycle with moves: its row, start and end in s, the radius and corner radius of its tool and the direction up the tool
-# on the part
-Run = namedtuple("Run", ["row", "start", "end", "radius", "corner", "axis"])
+# a cycle with moves: its row, start and end in s, the radius and corner radius of its tool, the direction up the tool
+# on the part and the rotation of its Frame (program to part)
+Run = namedtuple("Run", ["row", "start", "end", "radius", "corner", "axis", "rotation"])
 # a cycle whose moves can't be calculated
 Skipped = namedtuple("Skipped", ["row", "reason"])
 # the simulation at one time. part: the tool tip on the part, axis: direction up the tool, segment: index of the running
@@ -71,7 +71,8 @@ class Timeline:
                         parts.append(np.array(points[first:], dtype=float) @ frame.rotation.T + frame.point)
                     tool = program.library_tool(row, library)
                     radius = program.tool_radius(row, library)
-                    self.runs.append(Run(row, begin, self._time, radius, min(tool.corner_radius, radius), frame.tool_axis()))
+                    self.runs.append(Run(row, begin, self._time, radius, min(tool.corner_radius, radius), frame.tool_axis(),
+                                         frame.rotation))
             elif cycles[row].makes_toolpath():
                 self.skipped.append(Skipped(row, entry.split('MSG="', 1)[-1].rstrip('"')))
                 position = unknown
@@ -132,7 +133,7 @@ class Timeline:
                 and np.array_equal(self.kinds, other.kinds) and np.array_equal(self.times, other.times))
 
     def runs_key(self):
-        return [(*run[:-1], *run.axis.tolist()) for run in self.runs]
+        return [(*run[:-2], *run.rotation.ravel().tolist()) for run in self.runs]
 
     def run_index(self, time):
         # index in runs of the cycle that runs at a time, at the border of two the later one

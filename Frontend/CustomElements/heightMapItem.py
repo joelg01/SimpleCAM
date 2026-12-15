@@ -3,67 +3,118 @@ import ctypes
 import numpy as np
 from OpenGL import GL
 from OpenGL.GL import shaders
+from PySide6.QtGui import QOpenGLContext
 from pyqtgraph.opengl.GLGraphicsItem import GLGraphicsItem
 
-# The graphics card moves a flat grid to the heights, which are a texture: while the simulation plays only the rows that
-# changed are sent to it. Each vertex is (column, row, level), level 1 on the surface, 0 on the bottom of the stock. The
-# surface is one strip of triangles between two rows of points, drawn once per row (gl_InstanceID).
+# The graphics card moves flat grids to the heights of the maps, which are textures: while the simulation plays only the
+# rows that changed are sent to it. The part is what all maps leave standing: the surface of each map and the six faces of
+# the block are drawn, every pixel that another map has cut is left out.
+# A vertex of a surface is (column, row), one strip of triangles between two rows drawn once per row (gl_InstanceID). A
+# vertex of the block is a corner, 0 or 1 per axis.
 VERTEX_SHADER = """#version 140
 uniform mat4 u_mvp;
+uniform bool u_block; // a face of the block, else the surface of a map
+uniform vec3 u_low;   // corners of the block
+uniform vec3 u_high;
 uniform sampler2D u_heights;
-uniform vec3 u_low;
+uniform mat3 u_rotation; // from the map to the part
+uniform vec2 u_origin;
 uniform vec2 u_cell;
 in vec3 a_node;
-out vec3 v_position;
+out vec3 v_part;
+out vec2 v_place;
 out float v_height;
 void main() {
-    ivec2 node = ivec2(int(a_node.x), int(a_node.y) + gl_InstanceID);
-    v_height = texelFetch(u_heights, node, 0).r;
-    v_position = vec3(u_low.xy + vec2(node) * u_cell, mix(u_low.z, v_height, a_node.z));
-    gl_Position = u_mvp * vec4(v_position, 1.0);
+    v_place = vec2(0.0);
+    v_height = 0.0;
+    if (u_block) {
+        v_part = mix(u_low, u_high, a_node);
+    } else {
+        ivec2 node = ivec2(int(a_node.x), int(a_node.y) + gl_InstanceID);
+        v_place = vec2(node);
+        v_height = texelFetch(u_heights, node, 0).r;
+        v_part = u_rotation * vec3(u_origin + v_place * u_cell, v_height);
+    }
+    gl_Position = u_mvp * vec4(v_part, 1.0);
 }
 """
-# lit like the mesh of the finished shapes (view3D.mesh_arrays). The walls of the height map are stairs along the grid:
-# their direction comes from the heights around them, so that round walls look round
+# @COUNT@ maps, @CUT@: the calls of cut_by() for each of them (GLSL 1.40 can't choose a texture in a loop).
+# Lit like the mesh of the finished shapes (view3D.mesh_arrays). The walls of a map are stairs along its grid: their
+# direction comes from the heights around them, so that round walls look round
 FRAGMENT_SHADER = """#version 140
-uniform sampler2D u_heights;
+uniform bool u_block;
 uniform vec3 u_low;
-uniform vec2 u_cell;
+uniform vec3 u_high;
+uniform vec3 u_normal; // of the face of the block
+uniform int u_map;     // the map of the surface, -1 for the block
+uniform sampler2D u_heights;
+uniform mat3 u_rotation;
 uniform float u_top;
-uniform int u_part; // 0 the surface, 1 the bottom, 2 the sides
-uniform vec2 u_high;
+uniform float u_bottom;
+uniform sampler2D u_maps[@COUNT@];
+uniform mat3 u_rotations[@COUNT@];
+uniform vec4 u_grids[@COUNT@]; // origin and cell of each map
 uniform vec3 u_light;
 uniform float u_ambient;
 uniform vec3 u_color_top;
 uniform vec3 u_color_deep;
-in vec3 v_position;
+in vec3 v_part;
+in vec2 v_place;
 in float v_height;
 out vec4 color;
-void main() {
-    if (v_height <= u_low.z + 1e-4) discard; // cut through
-    vec3 normal = vec3(0.0, 0.0, -1.0);
-    float depth = 0.0;
-    if (u_part == 2) {
-        // the side that is nearest
-        vec2 low = v_position.xy - u_low.xy, high = u_high - v_position.xy;
-        float nearest = min(min(low.x, low.y), min(high.x, high.y));
-        normal = nearest == low.x ? vec3(-1.0, 0.0, 0.0) : nearest == high.x ? vec3(1.0, 0.0, 0.0)
-               : nearest == low.y ? vec3(0.0, -1.0, 0.0) : vec3(0.0, 1.0, 0.0);
+
+const float SURFACE = 1e-3; // mm, a point this little above a surface still lies on it
+
+bool cut_by(sampler2D heights, mat3 rotation, vec4 grid) {
+    // the height between the points exactly as the triangles of the surface have it, so that no gaps show
+    vec3 point = v_part * rotation;
+    ivec2 last = textureSize(heights, 0) - 1;
+    vec2 place = clamp((point.xy - grid.xy) / grid.zw, vec2(0.0), vec2(last));
+    ivec2 node = min(ivec2(place), last - 1);
+    vec2 f = place - vec2(node);
+    float h00 = texelFetch(heights, node, 0).r;
+    float h11 = texelFetch(heights, node + ivec2(1, 1), 0).r;
+    float height;
+    if (f.x > f.y) {
+        float h10 = texelFetch(heights, node + ivec2(1, 0), 0).r;
+        height = h00 + f.x * (h10 - h00) + f.y * (h11 - h10);
+    } else {
+        float h01 = texelFetch(heights, node + ivec2(0, 1), 0).r;
+        height = h00 + f.y * (h01 - h00) + f.x * (h11 - h01);
     }
-    if (u_part == 0) {
-        normal = cross(dFdx(v_position), dFdy(v_position));
+    return point.z > height + SURFACE;
+}
+
+void main() {
+    vec3 normal = u_normal;
+    float depth = 0.0;
+    if (!u_block) {
+        // not cut yet, cut through, or beside the block
+        if (v_height >= u_top - SURFACE || v_height <= u_bottom + SURFACE) discard;
+        if (any(lessThan(v_part, u_low - SURFACE)) || any(greaterThan(v_part, u_high + SURFACE))) discard;
+    }
+@CUT@
+    if (!u_block) {
+        normal = cross(dFdx(v_part), dFdy(v_part)) * u_rotation; // in the coordinates of the map
         normal = dot(normal, normal) > 0.0 ? normalize(normal) : vec3(0.0, 0.0, 1.0);
-        depth = clamp((u_top - v_position.z) / (u_top - u_low.z), 0.0, 1.0);
         if (normal.z < 0.8) {
-            ivec2 size = textureSize(u_heights, 0);
-            ivec2 node = ivec2((v_position.xy - u_low.xy) / u_cell + 0.5);
+            ivec2 last = textureSize(u_heights, 0) - 1;
+            ivec2 node = ivec2(v_place + 0.5);
             vec2 slope = vec2(0.0);
             for (int j = -3; j <= 3; j++)
                 for (int i = -3; i <= 3; i++)
-                    slope += vec2(i, j) * texelFetch(u_heights, clamp(node + ivec2(i, j), ivec2(0), size - 1), 0).r;
+                    slope += vec2(i, j) * texelFetch(u_heights, clamp(node + ivec2(i, j), ivec2(0), last), 0).r;
             if (length(slope) > 1e-6)
                 normal = vec3(-normalize(slope) * sqrt(max(1.0 - normal.z * normal.z, 0.0)), normal.z);
         }
+        normal = u_rotation * normal;
+        // how deep below the block along the tool, like view3D.depth_along
+        vec3 axis = u_rotation[2];
+        float distance = 1e9;
+        for (int i = 0; i < 3; i++)
+            if (abs(axis[i]) > 1e-6)
+                distance = min(distance, ((axis[i] > 0.0 ? u_high[i] : u_low[i]) - v_part[i]) / axis[i]);
+        depth = clamp(distance / dot(abs(axis), u_high - u_low), 0.0, 1.0);
     }
     float shade = u_ambient + (1.0 - u_ambient) * (0.5 + 0.5 * dot(normal, u_light));
     color = vec4(mix(u_color_top, u_color_deep, depth) * shade, 1.0);
@@ -71,8 +122,21 @@ void main() {
 """
 
 
+def block_faces():
+    # two triangles per face, corners as 0 or 1, and the normal of each face
+    vertices, normals = [], []
+    for axis in range(3):
+        for side in (0, 1):
+            for a, b in ((0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)):
+                corner = [0, 0, 0]
+                corner[axis], corner[(axis + 1) % 3], corner[(axis + 2) % 3] = side, a, b
+                vertices.append(corner)
+            normals.append([0.0 if i != axis else 2.0 * side - 1 for i in range(3)])
+    return np.array(vertices, dtype=np.float32), normals
+
+
 class HeightMapItem(GLGraphicsItem):
-    """The stock with the surface of a MaterialRemoval (Backend/materialRemoval.py) in the 3D view."""
+    """The stock cut by a MaterialRemoval (Backend/materialRemoval.py) in the 3D view."""
 
     def __init__(self, light, ambient, color_top, color_deep, options):
         super().__init__()
@@ -80,94 +144,131 @@ class HeightMapItem(GLGraphicsItem):
         self.look = {"u_light": light / np.linalg.norm(light), "u_color_top": color_top, "u_color_deep": color_deep}
         self.ambient = ambient
         self.removal = None
-        self.new_grid = False # the texture and the vertices have to be made for another grid
-        self.program = self.texture = self.buffer = None
-        self.strip = self.walls = 0 # number of vertices of a row of the surface, and of the sides
+        self.new_grids = False # the textures and the vertices have to be made for other maps
+        self.programs = {} # number of maps: shader program and the places of its uniforms
+        self.textures = []
+        self.buffer = None
+        self.strips = [] # per map the first vertex and the number of vertices of a row of its surface
+        self.faces, self.normals = block_faces() # the first vertices of the buffer
 
     def set_removal(self, removal):
         self.removal = removal
-        self.new_grid = True
+        self.new_grids = True
         self.update()
 
-    def prepare(self):
-        # on the graphics card, called while painting: only then its context is active
-        if self.program is None:
-            vertex = shaders.compileShader(VERTEX_SHADER, GL.GL_VERTEX_SHADER)
-            fragment = shaders.compileShader(FRAGMENT_SHADER, GL.GL_FRAGMENT_SHADER)
-            self.program = GL.glCreateProgram()
-            for shader in (vertex, fragment):
-                GL.glAttachShader(self.program, shader)
-            GL.glBindAttribLocation(self.program, 0, "a_node")
-            GL.glLinkProgram(self.program)
-            if not GL.glGetProgramiv(self.program, GL.GL_LINK_STATUS):
-                raise RuntimeError(GL.glGetProgramInfoLog(self.program))
-            self.texture = GL.glGenTextures(1)
-            self.buffer = GL.glGenBuffers(1)
-        GL.glActiveTexture(GL.GL_TEXTURE0)
-        GL.glBindTexture(GL.GL_TEXTURE_2D, self.texture)
-        GL.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, 4)
-        heights = self.removal.heights
-        rows, columns = heights.shape
-        changed = self.removal.take_changed()
-        if self.new_grid:
-            self.new_grid = False
-            for name in (GL.GL_TEXTURE_MIN_FILTER, GL.GL_TEXTURE_MAG_FILTER):
-                GL.glTexParameteri(GL.GL_TEXTURE_2D, name, GL.GL_NEAREST)
-            GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_R32F, columns, rows, 0, GL.GL_RED, GL.GL_FLOAT, heights)
-            vertices = self.vertices(rows, columns)
-            GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self.buffer)
-            GL.glBufferData(GL.GL_ARRAY_BUFFER, vertices.nbytes, vertices, GL.GL_STATIC_DRAW)
-            GL.glBindBuffer(GL.GL_ARRAY_BUFFER, 0)
-        elif changed is not None:
-            first, last = changed
-            GL.glTexSubImage2D(GL.GL_TEXTURE_2D, 0, 0, first, columns, last - first, GL.GL_RED, GL.GL_FLOAT,
-                               np.ascontiguousarray(heights[first:last]))
+    def program(self, count):
+        if count not in self.programs:
+            cut = "\n".join(f"    if (u_map != {k} && cut_by(u_maps[{k}], u_rotations[{k}], u_grids[{k}])) discard;"
+                            for k in range(count))
+            source = FRAGMENT_SHADER.replace("@COUNT@", str(count)).replace("@CUT@", cut)
+            program = GL.glCreateProgram()
+            for text, kind in ((VERTEX_SHADER, GL.GL_VERTEX_SHADER), (source, GL.GL_FRAGMENT_SHADER)):
+                GL.glAttachShader(program, shaders.compileShader(text, kind))
+            GL.glBindAttribLocation(program, 0, "a_node")
+            GL.glLinkProgram(program)
+            if not GL.glGetProgramiv(program, GL.GL_LINK_STATUS):
+                raise RuntimeError(GL.glGetProgramInfoLog(program))
+            self.programs[count] = program, {}
+        return self.programs[count]
 
-    def vertices(self, rows, columns):
-        # the strip of the surface, the same one on the bottom, and the four sides as one strip around the stock
-        index = np.arange(columns)
-        strip = np.zeros((2 * columns, 3), dtype=np.float32)
-        strip[0::2, 0] = strip[1::2, 0] = index
-        strip[0::2, 1] = 1
-        strip[:, 2] = 1
-        bottom = strip * (1, 1, 0)
-        up, right, left = np.arange(rows), columns - 1, np.zeros
-        around = np.vstack((np.column_stack((index, left(columns))), np.column_stack((np.full(rows, right), up)),
-                            np.column_stack((index[::-1], np.full(columns, rows - 1))), np.column_stack((left(rows), up[::-1]))))
-        walls = np.ones((2 * len(around), 3), dtype=np.float32)
-        walls[0::2, :2] = walls[1::2, :2] = around
-        walls[1::2, 2] = 0
-        self.strip, self.walls = len(strip), len(walls)
-        return np.vstack((strip, bottom, walls)).astype(np.float32)
+    def prepare(self):
+        # the heights on the graphics card, called while painting: only then its context is active
+        maps = self.removal.maps
+        if self.buffer is None:
+            self.buffer = GL.glGenBuffers(1)
+        while len(self.textures) < len(maps):
+            self.textures.append(GL.glGenTextures(1))
+        GL.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, 4)
+        for unit, (texture, height_map) in enumerate(zip(self.textures, maps)):
+            GL.glActiveTexture(GL.GL_TEXTURE0 + unit)
+            GL.glBindTexture(GL.GL_TEXTURE_2D, texture)
+            heights = height_map.heights
+            rows, columns = heights.shape
+            changed = height_map.take_changed()
+            if self.new_grids:
+                for name in (GL.GL_TEXTURE_MIN_FILTER, GL.GL_TEXTURE_MAG_FILTER):
+                    GL.glTexParameteri(GL.GL_TEXTURE_2D, name, GL.GL_NEAREST)
+                GL.glTexImage2D(GL.GL_TEXTURE_2D, 0, GL.GL_R32F, columns, rows, 0, GL.GL_RED, GL.GL_FLOAT, heights)
+            elif changed is not None:
+                first, last = changed
+                GL.glTexSubImage2D(GL.GL_TEXTURE_2D, 0, 0, first, columns, last - first, GL.GL_RED, GL.GL_FLOAT,
+                                   np.ascontiguousarray(heights[first:last]))
+        GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self.buffer)
+        if self.new_grids:
+            self.new_grids = False
+            vertices = [self.faces]
+            self.strips = []
+            first = len(self.faces)
+            for height_map in maps:
+                columns = len(height_map.xs)
+                strip = np.zeros((2 * columns, 3), dtype=np.float32)
+                strip[0::2, 0] = strip[1::2, 0] = np.arange(columns)
+                strip[0::2, 1] = 1
+                vertices.append(strip)
+                self.strips.append((first, len(strip)))
+                first += len(strip)
+            vertices = np.vstack(vertices)
+            GL.glBufferData(GL.GL_ARRAY_BUFFER, vertices.nbytes, vertices, GL.GL_STATIC_DRAW)
 
     def paint(self):
         if self.removal is None:
             return
+        removal, maps = self.removal, self.removal.maps
+        program, places = self.program(len(maps))
         self.prepare()
         self.setupGLState()
-        removal = self.removal
-        xs, ys = removal.xs, removal.ys
-        GL.glUseProgram(self.program)
-        place = lambda name: GL.glGetUniformLocation(self.program, name)
+        GL.glUseProgram(program)
+
+        def place(name):
+            if name not in places:
+                places[name] = GL.glGetUniformLocation(program, name)
+            return places[name]
+
         GL.glUniformMatrix4fv(place("u_mvp"), 1, False, np.array(self.mvpMatrix().data(), dtype=np.float32))
-        GL.glUniform1i(place("u_heights"), 0)
-        GL.glUniform3f(place("u_low"), float(xs[0]), float(ys[0]), removal.bottom)
-        GL.glUniform2f(place("u_cell"), float(xs[-1] - xs[0]) / (len(xs) - 1), float(ys[-1] - ys[0]) / (len(ys) - 1))
-        GL.glUniform2f(place("u_high"), float(xs[-1]), float(ys[-1]))
-        GL.glUniform1f(place("u_top"), removal.top)
+        GL.glUniform3f(place("u_low"), *removal.low.tolist())
+        GL.glUniform3f(place("u_high"), *removal.high.tolist())
         GL.glUniform1f(place("u_ambient"), self.ambient)
         for name, value in self.look.items():
             GL.glUniform3f(place(name), *map(float, value))
-        GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self.buffer)
+        grids = []
+        for k, height_map in enumerate(maps):
+            xs, ys = height_map.xs, height_map.ys
+            grids.append((float(xs[0]), float(ys[0]), float(xs[-1] - xs[0]) / (len(xs) - 1), float(ys[-1] - ys[0]) / (len(ys) - 1)))
+            GL.glUniform1i(place(f"u_maps[{k}]"), k)
+            GL.glUniformMatrix3fv(place(f"u_rotations[{k}]"), 1, True, height_map.rotation.astype(np.float32))
+            GL.glUniform4f(place(f"u_grids[{k}]"), *grids[-1])
         GL.glVertexAttribPointer(0, 3, GL.GL_FLOAT, False, 0, ctypes.c_void_p(0))
         GL.glEnableVertexAttribArray(0)
-        GL.glUniform1i(place("u_part"), 0)
-        GL.glDrawArraysInstanced(GL.GL_TRIANGLE_STRIP, 0, self.strip, len(ys) - 1)
-        GL.glUniform1i(place("u_part"), 1)
-        GL.glDrawArraysInstanced(GL.GL_TRIANGLE_STRIP, self.strip, self.strip, len(ys) - 1)
-        GL.glUniform1i(place("u_part"), 2)
-        GL.glDrawArrays(GL.GL_TRIANGLE_STRIP, 2 * self.strip, self.walls)
+        # the edges between the maps come from the pixels left out: checked per sample, else they would be jagged
+        smooth = QOpenGLContext.currentContext().format().version() >= (4, 0)
+        if smooth:
+            GL.glEnable(GL.GL_SAMPLE_SHADING)
+            GL.glMinSampleShading(1.0)
+        # the block
+        GL.glUniform1i(place("u_block"), 1)
+        GL.glUniform1i(place("u_map"), -1)
+        GL.glUniform1i(place("u_heights"), 0)
+        for face, normal in enumerate(self.normals):
+            GL.glUniform3f(place("u_normal"), *normal)
+            GL.glDrawArrays(GL.GL_TRIANGLES, 6 * face, 6)
+        # the surface of each map
+        GL.glUniform1i(place("u_block"), 0)
+        for k, height_map in enumerate(maps):
+            if height_map.untouched():
+                continue
+            GL.glUniform1i(place("u_map"), k)
+            GL.glUniform1i(place("u_heights"), k)
+            GL.glUniformMatrix3fv(place("u_rotation"), 1, True, height_map.rotation.astype(np.float32))
+            GL.glUniform2f(place("u_origin"), *grids[k][:2])
+            GL.glUniform2f(place("u_cell"), *grids[k][2:])
+            GL.glUniform1f(place("u_top"), height_map.top)
+            GL.glUniform1f(place("u_bottom"), height_map.bottom)
+            GL.glDrawArraysInstanced(GL.GL_TRIANGLE_STRIP, *self.strips[k], len(height_map.ys) - 1)
+        if smooth:
+            GL.glDisable(GL.GL_SAMPLE_SHADING)
         GL.glDisableVertexAttribArray(0)
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, 0)
-        GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
+        for unit in reversed(range(len(maps))):
+            GL.glActiveTexture(GL.GL_TEXTURE0 + unit)
+            GL.glBindTexture(GL.GL_TEXTURE_2D, 0)
         GL.glUseProgram(0)

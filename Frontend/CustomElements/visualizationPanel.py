@@ -140,8 +140,8 @@ class VisualizationPanel(UserNoInteractWidget):
         self.refresh_3d()
 
     def refresh_3d(self):
-        # while simulating the 3D view cuts the stock itself (MaterialRemoval). Where that isn't possible, with the axes
-        # turned, it shows the part as it is after the running cycle, so that its moves aren't hidden in the stock
+        # while simulating the 3D view cuts the stock itself (MaterialRemoval). Where that isn't possible, with
+        # too many directions, it shows the part as it is after the running cycle, so that its moves aren't hidden in the stock
         if self.stack.currentWidget() is self.view_3d:
             last = None
             if self.simulating() and 0 <= self.simulated_row < len(self.handler.active_program.program_array):
