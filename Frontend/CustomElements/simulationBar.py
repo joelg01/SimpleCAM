@@ -1,0 +1,215 @@
+import html
+
+from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap, QPolygonF
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSlider, QStyle, QVBoxLayout, \
+    QWidget
+
+from Backend.i18n import tr
+from Frontend.colors import Colors
+
+FRAME_MS = 33 # between two pictures while it plays
+SPEEDS = (1, 2, 5, 10, 20, 50, 100) # times the speed of the machine
+START_SPEED = 10
+BACK_TO_PREVIOUS = 1.0 # s of playing: "previous" this soon after the start of a cycle goes to the one before
+
+
+def time_text(seconds):
+    seconds = int(seconds)
+    hours, minutes = seconds // 3600, seconds // 60 % 60
+    return f"{hours}:{minutes:02}:{seconds % 60:02}" if hours else f"{minutes}:{seconds % 60:02}"
+
+
+def player_icon(shape, pixel_ratio):
+    # "play", "pause", "previous" or "next" in the text color of the theme
+    size = 16
+    pixmap = QPixmap(QSize(size, size) * pixel_ratio)
+    pixmap.setDevicePixelRatio(pixel_ratio)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor(Colors.text))
+    if shape == "previous": # the mirrored "next"
+        painter.translate(size, 0)
+        painter.scale(-1, 1)
+    if shape == "pause":
+        painter.drawRect(QRectF(3, 2, 3.5, 12))
+        painter.drawRect(QRectF(9.5, 2, 3.5, 12))
+    else:
+        painter.drawPolygon(QPolygonF([QPointF(3, 2), QPointF(13, 8), QPointF(3, 14)]))
+        if shape != "play":
+            painter.drawRect(QRectF(12, 2, 2, 12))
+    painter.end()
+    return QIcon(pixmap)
+
+
+class TimeSlider(QSlider):
+    """Slider that goes to where it is clicked, the plain one only moves a page towards it."""
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            handle = self.style().pixelMetric(QStyle.PM_SliderLength, None, self)
+            self.setValue(QStyle.sliderValueFromPosition(self.minimum(), self.maximum(),
+                                                         round(event.position().x() - handle / 2),
+                                                         max(self.width() - handle, 1)))
+        super().mousePressEvent(event) # the handle is under the mouse now, so it can be dragged on
+
+
+class SimulationBar(QWidget):
+    """
+    The player of the simulation below the views: play and pause, the cycle before and after, the time and the speed.
+    It owns the time, stateChanged gives the State of the Timeline whenever it changes (None: nothing to show).
+    """
+    stateChanged = Signal(object)
+
+    def __init__(self):
+        super().__init__()
+        self.timeline = None
+        self.time = 0.0 # s of the machine
+        self.label = str # function row -> text
+        self.clock = QElapsedTimer()
+        self.timer = QTimer(self)
+        self.timer.setInterval(FRAME_MS)
+        self.timer.timeout.connect(self.advance)
+
+        ratio = self.devicePixelRatioF()
+        self.icons = {shape: player_icon(shape, ratio) for shape in ("play", "pause", "previous", "next")}
+        self.previous_button = self.button("previous", tr("Start of the cycle, or the cycle before"), self.previous_cycle)
+        self.play_button = self.button("play", tr("Play or pause"), self.toggle)
+        self.next_button = self.button("next", tr("Next cycle"), self.next_cycle)
+        self.slider = TimeSlider(Qt.Horizontal)
+        self.slider.setMinimumWidth(60)
+        self.slider.valueChanged.connect(lambda value: self.set_time(value / 1000))
+        self.time_label = QLabel()
+        self.time_label.setToolTip(tr("Calculated from the feeds at 100 %, without acceleration, tool changes and turning "
+                                      "the rotary axes: the machine takes longer"))
+        self.speed_box = QComboBox()
+        self.speed_box.setStyleSheet(f"background-color: {Colors.background_button};")
+        self.speed_box.setToolTip(tr("Speed of the simulation, 1x is as fast as the machine"))
+        for speed in SPEEDS:
+            self.speed_box.addItem(f"{speed}x", speed)
+        self.speed_box.setCurrentIndex(SPEEDS.index(START_SPEED))
+        controls = QHBoxLayout()
+        controls.setContentsMargins(4, 2, 4, 0)
+        controls.setSpacing(4)
+        for widget in (self.previous_button, self.play_button, self.next_button):
+            controls.addWidget(widget)
+        controls.addWidget(self.slider, 1)
+        controls.addWidget(self.time_label)
+        controls.addWidget(self.speed_box)
+
+        # the running cycle on the left, cut off if it is too long, what the colors mean on the right
+        self.cycle_label = QLabel()
+        self.cycle_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.skipped_label = QLabel()
+        self.skipped_label.setStyleSheet(f"color: {Colors.error};")
+        legend = QLabel("&nbsp; ".join(
+            f'<span style="color: {color};">&#9644;</span> {html.escape(text)}'
+            for color, text in ((Colors.path_cut, tr("Cutting")), (Colors.path_plunge, tr("Plunging")),
+                                (Colors.path_travel, tr("Travel")))))
+        legend.setToolTip(tr("The moves that have run are drawn stronger than the ones ahead"))
+        info = QHBoxLayout()
+        info.setContentsMargins(4, 0, 4, 2)
+        info.setSpacing(4)
+        info.addWidget(self.cycle_label, 1)
+        info.addWidget(self.skipped_label)
+        info.addWidget(legend)
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(0)
+        box.addLayout(controls)
+        box.addLayout(info)
+
+    def button(self, shape, tooltip, action):
+        button = QPushButton()
+        button.setIcon(self.icons[shape])
+        button.setFixedSize(34, 26)
+        button.setStyleSheet(f"background-color: {Colors.background_button};")
+        button.setToolTip(tooltip)
+        button.clicked.connect(action)
+        return button
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        self.pause() # also when another page is shown
+
+    def set_timeline(self, timeline, label, restart):
+        # the moves of the program after a change, label: function row -> text. restart: another program
+        self.timeline = timeline
+        self.label = label
+        if restart or not timeline.runs:
+            self.pause()
+        if restart:
+            self.time = 0.0
+        for widget in (self.previous_button, self.play_button, self.next_button, self.slider):
+            widget.setEnabled(bool(timeline.runs))
+        self.slider.blockSignals(True)
+        self.slider.setMaximum(round(timeline.duration * 1000))
+        self.slider.blockSignals(False)
+        skipped = timeline.skipped
+        self.skipped_label.setVisible(bool(skipped))
+        self.skipped_label.setText(tr("Not simulated: {count}").format(count=len(skipped)))
+        self.skipped_label.setToolTip("\n".join([tr("The moves of these cycles can't be calculated:"),
+                                                 *(f"{label(row)}: {reason}" for row, reason in skipped)]))
+        self.set_time(self.time)
+
+    def set_time(self, time):
+        if self.timeline is None:
+            return
+        self.time = min(max(time, 0.0), self.timeline.duration)
+        self.slider.blockSignals(True)
+        self.slider.setValue(round(self.time * 1000))
+        self.slider.blockSignals(False)
+        self.time_label.setText(f"{time_text(self.time)} / {time_text(self.timeline.duration)}")
+        state = self.timeline.state(self.time)
+        if state is not None:
+            text = self.label(state.row) + (f"  -  {state.feed:.0f} mm/min" if state.feed else "")
+        elif self.timeline.skipped:
+            text = self.timeline.skipped[0].reason # usually the same one for all
+        else:
+            text = tr("The program has no moves to simulate")
+        self.cycle_label.setText(text)
+        self.cycle_label.setToolTip(text)
+        self.stateChanged.emit(state)
+
+    ############################### playing
+
+    def toggle(self):
+        if self.timer.isActive():
+            self.pause()
+        else:
+            self.play()
+
+    def play(self):
+        if self.timeline is None or not self.timeline.runs:
+            return
+        if self.time >= self.timeline.duration:
+            self.set_time(0.0) # again from the start
+        self.clock.start()
+        self.timer.start()
+        self.play_button.setIcon(self.icons["pause"])
+
+    def pause(self):
+        self.timer.stop()
+        self.play_button.setIcon(self.icons["play"])
+
+    def advance(self):
+        # by the time that really passed, so a slow picture doesn't slow the simulation down
+        passed = self.clock.restart() / 1000
+        if self.slider.isSliderDown():
+            return # the mouse holds the time
+        self.set_time(self.time + passed * self.speed_box.currentData())
+        if self.time >= self.timeline.duration:
+            self.pause()
+
+    def previous_cycle(self):
+        index = self.timeline.run_index(self.time)
+        margin = BACK_TO_PREVIOUS * self.speed_box.currentData() if self.timer.isActive() else 1e-3
+        if self.time - self.timeline.runs[index].start <= margin:
+            index = max(index - 1, 0)
+        self.set_time(self.timeline.runs[index].start)
+
+    def next_cycle(self):
+        runs = self.timeline.runs
+        index = self.timeline.run_index(self.time) + 1
+        self.set_time(runs[index].start if index < len(runs) else self.timeline.duration)

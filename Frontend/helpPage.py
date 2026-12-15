@@ -102,6 +102,13 @@ The selected cycle has handles in the 2D views.
 The **3D** tab shows the part after the selected cycle (or all cycles), with the finished shapes, not the tool paths.
 - **Left mouse** rotates, **middle mouse** or **Ctrl + left mouse** moves, the **wheel** zooms on the cursor.
 - **Grid** shows or hides the grid and the axes.
+
+## Simulation
+**Simulate** shows the moves of the whole program in the 2D and 3D views and plays them with the tool. They are the same moves the machine gets.
+- The player below the views has play and pause, the cycle before and after, the time and the speed (1x is as fast as the machine). Click or drag the time to go there.
+- The colors show **cutting**, **plunging** and **travel** moves, those that have run are stronger. The running cycle is green in the list, and the 3D view shows the part as it is after that cycle.
+- **A cycle needs a tool with cutting data** for the material of the Stock, else its moves can't be calculated. "Not simulated" counts those cycles, its tooltip says why.
+- The time comes from the feeds at 100 %. Acceleration, tool changes and turning the rotary axes aren't in it, **the machine takes longer**. Custom G-code isn't simulated.
 """)),
     (N_("Keyboard Shortcuts"), "SHORTCUTS"),
     (N_("Tools"), tr("""

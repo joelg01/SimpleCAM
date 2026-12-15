@@ -24,6 +24,9 @@ THEMES = {
         axis = "#000000",
         error = "#e33d3d", # background of cycles the machine would refuse, error texts
         success = "#2e9e5b", # background of the hint bar after saving
+        path_travel = "#ffffff", # the moves of the simulation: above the material,
+        path_cut = "#0a2fb8", # cutting and
+        path_plunge = "#c81e1e", # going down into the material
     ),
     "light": dict(
         background_page = "#c3cad2",
@@ -46,6 +49,9 @@ THEMES = {
         axis = "#1b2128",
         error = "#e04848",
         success = "#2e9e5b",
+        path_travel = "#d08a00",
+        path_cut = "#1f4fd0",
+        path_plunge = "#d02828",
     ),
     "dark": dict(
         background_page = "#16191d",
@@ -68,6 +74,9 @@ THEMES = {
         axis = "#14171a",
         error = "#cf4444",
         success = "#2e8b57",
+        path_travel = "#f0e6a0",
+        path_cut = "#8fd8ff",
+        path_plunge = "#ff8a7a",
     ),
 }
 DEFAULT_THEME = "blue"

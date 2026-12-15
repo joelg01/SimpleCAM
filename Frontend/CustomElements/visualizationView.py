@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPath
 from Backend.rotaryFrame import IDENTITY
 from Backend.i18n import tr
 from Frontend.colors import Colors
+from Frontend.CustomElements.toolpathItem import ToolpathItem
 from Backend.solid import silhouette
 
 
@@ -26,7 +27,7 @@ VIEW_NORMAL = {"xy": np.array([0, 0, 1.0]), "xz": np.array([0, 1.0, 0])}
 PROGRAM_AXES = np.eye(3)
 IN_PLANE = 1e-6 # largest part of a direction along the line of sight that still counts as lying in the view
 AXIS_NAMES = "XYZ"
-TOOL_COLOR = (20, 150, 60) # the tool of the machine at its live position (machine page)
+TOOL_COLOR = (20, 150, 60) # the tool of the machine at its live position (machine page) or of the simulation
 TOOL_LENGTH = 30 # mm of the tool drawn above its tip
 
 
@@ -93,6 +94,10 @@ class VisualizationView(QGraphicsView):
         self.editable = True # False: no handles, the views only show the program (machine page)
         self._tool = None # (tip on the part, axis up the tool, radius) of the machine's tool, None: not drawn
         self._tool_items = []
+        self.tool_hint = tr("Tool of the machine") # tooltip of the tool
+        self._timeline = None # moves of the simulation (Backend/simulation.py), None: not drawn
+        self._state = None # how far they have run
+        self._path_item = None
         self._preview = None # (cycle, tool radius) drawn over the program, not part of it (single cycle, machine page)
         self._preview_items = []
         self._drag = None # the handle being dragged: point index, its start in program coordinates, press position
@@ -401,7 +406,7 @@ class VisualizationView(QGraphicsView):
         item.setPen(pen)
         item.setBrush(brush)
         item.setZValue(1000) # above the program
-        item.setToolTip(tr("Tool of the machine"))
+        item.setToolTip(self.tool_hint)
         self.scene.addItem(item)
         cross = QGraphicsPathItem()
         path = QPainterPath()
@@ -415,6 +420,29 @@ class VisualizationView(QGraphicsView):
         cross.setZValue(1001)
         self.scene.addItem(cross)
         self._tool_items = [item, cross]
+
+    def set_timeline(self, timeline):
+        # the moves of the simulation, None hides them
+        self._timeline = timeline
+        self._state = None
+        self.paint_path()
+
+    def set_simulation_state(self, state):
+        # how far the moves have run, the tool itself is set with set_tool
+        self._state = state
+        if self._path_item is not None and state is not None:
+            self._path_item.set_state(state)
+
+    def paint_path(self):
+        if self._path_item is not None:
+            self.scene.removeItem(self._path_item)
+            self._path_item = None
+        if self._timeline is None or not self._timeline.runs:
+            return
+        self._path_item = ToolpathItem(self._timeline, self.scene.Axes)
+        if self._state is not None:
+            self._path_item.set_state(self._state)
+        self.scene.addItem(self._path_item)
 
     def set_preview(self, preview):
         # a cycle that isn't in the program, drawn over it: (cycle, tool radius) or None. Only its items change
@@ -445,6 +473,7 @@ class VisualizationView(QGraphicsView):
         self._tool_items = [] # deleted with the scene, drawn again at the end
         self._preview_items = []
         self._highlight_item = None # deleted with the scene
+        self._path_item = None
         program = handler.get_active_program()
         cycles = program.program_array
         if len(cycles) == 0:
@@ -475,6 +504,7 @@ class VisualizationView(QGraphicsView):
         self.add_handles(program, frames, handler.active_cycle_index, handler.last_shown_index())
         self.paint_highlight()
         self.paint_preview()
+        self.paint_path()
         self.paint_tool()
         self.viewport().update()
 

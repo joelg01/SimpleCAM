@@ -43,6 +43,7 @@ class CyclesListWidget(QListWidget):
         self._hovered = -1 # row under the mouse, as last emitted
         self._highlighted = -1 # row highlighted for the cycle under the mouse in a view
         self._error_rows = set()
+        self._running = -1 # row the simulation runs
 
     def mouseMoveEvent(self, event):
         super().mouseMoveEvent(event)
@@ -68,12 +69,24 @@ class CyclesListWidget(QListWidget):
         if 0 <= row < self.count() and row != self._hovered:
             self.scrollToItem(self.item(row))
 
+    def set_running(self, row):
+        # the cycle the simulation runs in green, -1 for none
+        if row == self._running:
+            return
+        previous, self._running = self._running, row
+        self.paint_row(previous)
+        self.paint_row(row)
+        if 0 <= row < self.count():
+            self.scrollToItem(self.item(row))
+
     def paint_row(self, row):
         item = self.item(row) if 0 <= row < self.count() else None
         if item is None:
             return
         if row == self._highlighted:
             item.setBackground(QColor(Colors.background_light))
+        elif row == self._running:
+            item.setBackground(QColor(Colors.running))
         else:
             item.setBackground(QColor(Colors.error) if row in self._error_rows else QBrush())
 

@@ -9,6 +9,7 @@ import pyqtgraph.opengl as gl
 
 from Backend.solid import carve
 from Frontend.CustomElements.gridScene import GridScene
+from Frontend.CustomElements.toolpathItem import path_colors
 from Backend.i18n import tr
 from Frontend.colors import Colors
 
@@ -27,7 +28,8 @@ GRID_SIZE_MAX = GridScene.SIZE // 2
 GRID_COLOR = QColor(Colors.grid).getRgbF() # like the 2D grid
 GRID_WIDTH = 0.75
 AXIS_COLOR = QColor(Colors.axis).getRgbF()
-TOOL_COLOR = (0.08, 0.59, 0.24, 0.75) # the tool of the machine at its live position (machine page)
+TOOL_COLOR = (0.08, 0.59, 0.24, 0.75) # the tool of the machine at its live position (machine page) or of the simulation
+PATH_WIDTH = 1.5 # px of the moves of the simulation
 TOOL_LENGTH = 30 # mm of the tool drawn above its tip
 ZOOM_PER_DEGREE = 0.999 # of the wheel (120 a notch), like pyqtgraph
 
@@ -136,6 +138,10 @@ class View3D(gl.GLViewWidget):
                                             glOptions=line_options(depth_range=(0, 0.999999)))
         self.addItem(self.axis_lines)
         self.tool = None # cylinder of the machine's tool, made when it is first shown
+        # the moves of the simulation, and the part of the running one behind the tool
+        self.path = self.path_tip = None
+        self.timeline = None
+        self.path_done = 0 # how many of them are colored as done
 
     def set_grid_visible(self, visible):
         # the grid with its axes, the small colored marker at the workpiece zero stays
@@ -197,7 +203,8 @@ class View3D(gl.GLViewWidget):
             self.axis_lines.setData(pos=axis_lines(self.grid_size))
         super().paintGL()
 
-    def update_visu(self, handler, library):
+    def update_visu(self, handler, library, last = None):
+        # last: the last cycle that is carved, None: as chosen on the page (the selected one or all)
         program = handler.get_active_program()
         cuts = program.cuts(library)
         stock = program.stock_block(cuts)
@@ -206,7 +213,7 @@ class View3D(gl.GLViewWidget):
             if self.mesh is not None:
                 self.mesh.hide()
             return
-        solid = carve(stock, cuts, handler.last_shown_index())
+        solid = carve(stock, cuts, handler.last_shown_index() if last is None else last)
         vertices, faces, self.colors, self.source, self.light = mesh_arrays(solid, cuts, handler.selected_indices | {handler.active_cycle_index}, stock)
         self.show_mesh(vertices, faces, self.highlight_colors())
         if not stock.same_block(self.fitted_stock):
@@ -233,6 +240,45 @@ class View3D(gl.GLViewWidget):
         matrix[:3, 0], matrix[:3, 1], matrix[:3, 2], matrix[:3, 3] = side * radius, other * radius, axis * TOOL_LENGTH, tip
         self.tool.setTransform(pg.Transform3D(*matrix.flatten()))
         self.tool.show()
+
+    def set_timeline(self, timeline):
+        # the moves of the simulation (Backend/simulation.py), None hides them
+        self.timeline = timeline if timeline is not None and timeline.runs else None
+        if self.timeline is None:
+            if self.path is not None:
+                self.path.hide()
+                self.path_tip.hide()
+            return
+        if self.path is None:
+            self.path = gl.GLLinePlotItem(width=PATH_WIDTH, mode="lines", glOptions=line_options())
+            self.path_tip = gl.GLLinePlotItem(width=PATH_WIDTH, mode="lines", glOptions=line_options())
+            for item in (self.path, self.path_tip):
+                item.setDepthValue(1) # after the part, before the tool
+                self.addItem(item)
+        ends = np.stack((timeline.starts, timeline.ends), axis=1).reshape(-1, 3)
+        self.path_done = 0
+        self.path.setData(pos=ends, color=self.path_rgba())
+        self.path.show()
+
+    def path_rgba(self):
+        kinds = self.timeline.kinds
+        colors = path_colors(False)[kinds]
+        colors[:self.path_done] = path_colors(True)[kinds[:self.path_done]]
+        return self.rgba(np.repeat(colors, 2, axis=0))
+
+    def set_simulation_state(self, state):
+        # how far the moves have run, the tool itself is set with set_tool
+        if self.timeline is None or state is None:
+            return
+        if state.segment != self.path_done:
+            self.path_done = state.segment
+            self.path.setData(color=self.path_rgba())
+        if state.segment < len(self.timeline.kinds):
+            color = path_colors(True)[self.timeline.kinds[state.segment]]
+            self.path_tip.setData(pos=np.array([self.timeline.starts[state.segment], state.part]), color=(*color, 1.0))
+            self.path_tip.show()
+        else:
+            self.path_tip.hide()
 
     def set_highlighted(self, index):
         # a cycle in COLOR_HOVER (-1 for none), only the colors change

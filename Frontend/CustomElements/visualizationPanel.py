@@ -1,23 +1,30 @@
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QButtonGroup, QCheckBox, QHBoxLayout, QPushButton, QSplitter, QStackedWidget, QVBoxLayout
 
 from Backend.i18n import tr
+from Backend.simulation import Timeline
 from Frontend import appSettings
 from Frontend.colors import Colors, tab_style
 from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
 from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
+from Frontend.CustomElements.simulationBar import SimulationBar
 from Frontend.CustomElements.userLabels import UserBigLabel
 from Frontend.CustomElements.userWidgets import UserNoInteractWidget
 from Frontend.CustomElements.view3D import View3D
 from Frontend.CustomElements.visualizationView import VisualizationView
+
+SIMULATION_DELAY = 250 # ms after the last change until the moves are calculated again, not on every step of a drag
 
 
 class VisualizationPanel(UserNoInteractWidget):
     """
     The box with the views of a program: the top view (XY) above the side view (XZ), or the 3D view, switched by the
     2D / 3D tabs of its header. The program page and the machine page each have one, both show the program of the
-    handler. editable: the selected cycle has handles to drag in the 2D views
+    handler. editable: the selected cycle has handles to drag in the 2D views, and the program can be simulated (the
+    machine page shows the real tool instead)
     """
+    cycleSimulated = Signal(int) # row of the cycle the simulation runs, -1 without one
+
     def __init__(self, handler, library, title = None, editable = True):
         super().__init__()
         self.handler = handler
@@ -62,6 +69,21 @@ class VisualizationPanel(UserNoInteractWidget):
         header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(0)
         header.addWidget(UserBigLabel(title or tr("Visualization")))
+        # the simulation: its player below the views, the moves and the tool in them
+        self.simulate_button = QPushButton(tr("Simulate"))
+        self.simulate_button.setCheckable(True)
+        self.simulate_button.setStyleSheet(tab_style() + "QPushButton { padding: 3px 10px; }")
+        self.simulate_button.setToolTip(tr("Shows the moves of the program and plays them"))
+        self.simulate_button.setVisible(editable)
+        self.simulation = SimulationBar()
+        self.simulation.hide()
+        self.simulated_program = None # the Program its moves are from
+        self.simulated_row = -1 # the cycle it runs
+        self.simulation_timer = QTimer(self)
+        self.simulation_timer.setSingleShot(True)
+        self.simulation_timer.setInterval(SIMULATION_DELAY)
+        self.simulation_timer.timeout.connect(self.calculate_simulation)
+        header.addWidget(self.simulate_button)
         header.addWidget(self.grid_box)
         header.addWidget(self.show_all_box)
         header.addWidget(self.tab_2d)
@@ -69,7 +91,8 @@ class VisualizationPanel(UserNoInteractWidget):
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.addLayout(header)
-        box.addWidget(self.stack)
+        box.addWidget(self.stack, 1)
+        box.addWidget(self.simulation)
 
         # zoom and horizontal position are the same in both 2D views, X stays aligned
         self.xy.scaleChanged.connect(self.xz.scaleView)
@@ -86,6 +109,8 @@ class VisualizationPanel(UserNoInteractWidget):
         self.tab_3d.toggled.connect(self.set_3d_view)
         self.grid_box.toggled.connect(self.view_3d.set_grid_visible)
         self.show_all_box.toggled.connect(self.set_show_all)
+        self.simulate_button.toggled.connect(self.set_simulating)
+        self.simulation.stateChanged.connect(self.show_simulation_state)
 
     def views_2d(self):
         return self.xy, self.xz
@@ -102,8 +127,59 @@ class VisualizationPanel(UserNoInteractWidget):
         self.handler.active_program.sync_stock(self.library)
         self.xy.update_visu(self.handler, self.library)
         self.xz.update_visu(self.handler, self.library)
+        if self.simulating():
+            if self.simulated_program is not self.handler.active_program:
+                self.calculate_simulation() # another program, its moves right away
+            else:
+                self.simulation_timer.start()
+        self.refresh_3d()
+
+    def refresh_3d(self):
+        # while simulating the part as it is after the running cycle, so that its moves aren't hidden in the stock
         if self.stack.currentWidget() is self.view_3d:
-            self.view_3d.update_visu(self.handler, self.library)
+            last = None
+            if self.simulating() and 0 <= self.simulated_row < len(self.handler.active_program.program_array):
+                last = self.simulated_row
+            self.view_3d.update_visu(self.handler, self.library, last)
+
+    ############################### simulation
+
+    def simulating(self):
+        return self.simulate_button.isChecked()
+
+    def set_simulating(self, simulating):
+        self.simulation.setVisible(simulating)
+        for view in (self.xy, self.xz):
+            view.tool_hint = tr("Simulated tool") if simulating else tr("Tool of the machine")
+        if simulating:
+            self.calculate_simulation()
+            return
+        self.simulation_timer.stop()
+        self.simulated_program = None # it starts at the beginning the next time
+        for view in (self.xy, self.xz, self.view_3d):
+            view.set_timeline(None)
+        self.show_simulation_state(None)
+
+    def calculate_simulation(self):
+        self.simulation_timer.stop()
+        program = self.handler.active_program
+        timeline = Timeline(program, self.library)
+        for view in (self.xy, self.xz, self.view_3d):
+            view.set_timeline(timeline)
+        restart = program is not self.simulated_program
+        self.simulated_program = program
+        self.simulation.set_timeline(timeline, program.label, restart)
+
+    def show_simulation_state(self, state):
+        # the State of the Timeline in all views, None: no tool and no running cycle
+        self.set_tool(None if state is None else (state.part, state.axis, state.radius))
+        for view in (self.xy, self.xz, self.view_3d):
+            view.set_simulation_state(state)
+        row = -1 if state is None else state.row
+        if row != self.simulated_row:
+            self.simulated_row = row
+            self.cycleSimulated.emit(row)
+            self.refresh_3d()
 
     def set_3d_view(self, show_3d):
         self.stack.setCurrentWidget(self.view_3d if show_3d else self.stack.widget(0))

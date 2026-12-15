@@ -143,6 +143,7 @@ class MainPage(QWidget):
         # the cycle under the mouse in the list or a 2D view is highlighted in all of them and in the 3D view
         for source in (self.cycles_list, self.xy_visualization, self.xz_visualization):
             source.cycleHovered.connect(self.set_hovered_cycle)
+        self.visualization.cycleSimulated.connect(self.cycles_list.set_running)
         for view in (self.xy_visualization, self.xz_visualization):
             view.pointDragStarted.connect(self.point_drag_started)
             view.pointDragged.connect(self.point_dragged)

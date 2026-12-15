@@ -1,0 +1,142 @@
+"""
+The moves of a program on a time axis, for the simulation on the program page. They come from Program.job_entries(), the
+same Toolpaths the G-code job is written from, so the simulation shows the moves the machine gets.
+The times come from the feeds at 100 %: without acceleration, tool changes, turning the rotary axes and the moves to and
+from the program.
+"""
+import math
+from bisect import bisect_right
+from collections import namedtuple
+
+import numpy as np
+
+from Backend.toolpath import TRAVEL_FEED, Toolpath, arc_sweep
+
+TRAVEL, CUT, PLUNGE = range(3) # kinds of a segment, the index of its color in the views
+ARC_TOLERANCE = 0.01 # mm, how far the lines that show an arc may be away from it
+ARC_MAX_STEP = math.radians(30)
+
+# a cycle with moves: its row, start and end in s, the radius of its tool and the direction up the tool on the part
+Run = namedtuple("Run", ["row", "start", "end", "radius", "axis"])
+# a cycle whose moves can't be calculated
+Skipped = namedtuple("Skipped", ["row", "reason"])
+# the simulation at one time. part: the tool tip on the part, axis: direction up the tool, segment: index of the running
+# segment (all before it are done), feed in mm/min (0 while the tool waits)
+State = namedtuple("State", ["row", "part", "axis", "radius", "segment", "feed"])
+
+
+def arc_points(start, end, center, ccw):
+    # the points after the start of the lines that show an arc or a helix, and its length
+    radius = math.hypot(start[0] - center[0], start[1] - center[1])
+    sweep = arc_sweep(start, end, center, ccw)
+    step = min(2 * math.acos(1 - ARC_TOLERANCE / radius), ARC_MAX_STEP) if radius > ARC_TOLERANCE else ARC_MAX_STEP
+    count = max(math.ceil(abs(sweep) / step), 1)
+    angle = math.atan2(start[1] - center[1], start[0] - center[0])
+    points = [(center[0] + radius * math.cos(angle + sweep * k / count),
+               center[1] + radius * math.sin(angle + sweep * k / count),
+               start[2] + (end[2] - start[2]) * k / count) for k in range(1, count)]
+    return points + [tuple(end)], math.hypot(radius * sweep, end[2] - start[2])
+
+
+class Timeline:
+    """
+    starts, ends: (n, 3) ends of the segments on the part, kinds: (n,) TRAVEL, CUT or PLUNGE, times: (n + 1,) in s,
+    segment i runs from times[i] to times[i + 1]. A segment without length is a wait (the spindle runs up).
+    runs: one Run per cycle with moves, skipped: the cycles that can't be simulated
+    """
+    def __init__(self, program, library):
+        self.runs = []
+        self.skipped = []
+        self._starts, self._ends, self._kinds, self._durations, self._feeds = [], [], [], [], []
+        self._time = 0.0
+        cycles = program.program_array
+        rows = [row for row in range(1, len(cycles)) if cycles[row].enabled]
+        frames = program.frames()
+        # the tool position in program coordinates, None where it isn't known: at the start of the program, after the
+        # axes turned (they retract first) and after free G-code. The move to the first known position isn't shown
+        unknown = [None, None, None]
+        position = unknown
+        frame = frames[0] if frames else None
+        starts, ends = [], []
+        for row, entry in zip(rows, program.job_entries(rows, library)):
+            if frames[row] is not frame:
+                frame = frames[row]
+                position = unknown
+            if isinstance(entry, Toolpath):
+                first, begin = len(self._kinds), self._time
+                position = self.add_path(entry, position)
+                if len(self._kinds) > first:
+                    for points, parts in ((self._starts, starts), (self._ends, ends)):
+                        parts.append(np.array(points[first:], dtype=float) @ frame.rotation.T + frame.point)
+                    self.runs.append(Run(row, begin, self._time, program.tool_radius(row, library), frame.tool_axis()))
+            elif cycles[row].makes_toolpath():
+                self.skipped.append(Skipped(row, entry.split('MSG="', 1)[-1].rstrip('"')))
+                position = unknown
+            elif not cycles[row].tool_params:
+                position = unknown # free G-code can move the tool anywhere, a tool change doesn't move it
+        self.starts = np.vstack(starts) if starts else np.zeros((0, 3))
+        self.ends = np.vstack(ends) if ends else np.zeros((0, 3))
+        self.kinds = np.array(self._kinds, dtype=int)
+        self.times = np.concatenate(([0.0], np.cumsum(self._durations)))
+        self.duration = float(self.times[-1])
+        self.run_starts = [run.start for run in self.runs]
+
+    def add_path(self, path, position):
+        # the segments of one Toolpath in program coordinates, returns the position after it
+        for name, *data in path.events:
+            if name == "dwell":
+                if None not in position:
+                    self.add(position, position, TRAVEL, data[0] / 1000, 0)
+                continue
+            if name == "retract":
+                z, feed = data
+                target = [position[0], position[1], z if position[2] is None else max(position[2], z)]
+                center = None
+            elif name == "move":
+                move = data[0]
+                # an axis the cycle doesn't know yet stays where the cycle before left it
+                target = [new if new is not None else old for new, old in zip(move.end, position)]
+                feed, center = move.feed, move.center
+            else:
+                continue
+            start, position = position, target
+            if None in start or None in target or feed <= 0:
+                continue
+            if center is None:
+                points, length = [tuple(target)], math.dist(start, target)
+            else:
+                points, length = arc_points(start, target, center, move.ccw)
+            if length <= 0:
+                continue
+            kind = TRAVEL if feed >= TRAVEL_FEED else PLUNGE if target[2] < start[2] - 1e-9 else CUT
+            for point in points:
+                self.add(start, point, kind, length / feed * 60 / len(points), feed)
+                start = point
+        return position
+
+    def add(self, start, end, kind, duration, feed):
+        self._starts.append(tuple(start))
+        self._ends.append(tuple(end))
+        self._kinds.append(kind)
+        self._durations.append(duration)
+        self._feeds.append(feed)
+        self._time += duration
+
+    def run_index(self, time):
+        # index in runs of the cycle that runs at a time, at the border of two the later one
+        return max(bisect_right(self.run_starts, time + 1e-6) - 1, 0)
+
+    def state(self, time):
+        # the State at a time in s, None without any moves
+        if not self.runs:
+            return None
+        time = min(max(time, 0.0), self.duration)
+        segment = min(int(np.searchsorted(self.times, time, side="right")) - 1, len(self.kinds) - 1)
+        length = self.times[segment + 1] - self.times[segment]
+        part = min((time - self.times[segment]) / length, 1.0) if length > 0 else 1.0
+        point = self.starts[segment] + (self.ends[segment] - self.starts[segment]) * part
+        run = self.runs[self.run_index(time)]
+        feed = self._feeds[segment]
+        if time >= self.duration:
+            segment, feed = len(self.kinds), 0 # everything is done
+        return State(run.row, point, run.axis, run.radius, segment, feed)
