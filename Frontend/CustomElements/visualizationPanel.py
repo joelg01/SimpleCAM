@@ -182,7 +182,13 @@ class VisualizationPanel(UserNoInteractWidget):
         cuts = stock is not None and supported(timeline)
         self.view_3d.set_removal(MaterialRemoval(timeline, stock) if cuts else None)
         self.refresh_3d() # shows the cut stock or the finished shapes, whichever it was before
-        self.simulation.set_timeline(timeline, program.label, restart)
+
+        def color(row):
+            # a pattern in the color of the cycle it repeats, like its icon
+            cycle = program.program_array[row]
+            return (cycle.inner if cycle.pattern else cycle).color
+
+        self.simulation.set_timeline(timeline, program.label, color, restart)
 
     def show_simulation_state(self, state):
         # the State of the Timeline in all views, None: no tool and no running cycle

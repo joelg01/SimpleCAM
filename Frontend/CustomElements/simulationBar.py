@@ -1,9 +1,9 @@
 import html
 
-from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap, QPolygonF
+from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFontMetrics, QIcon, QPainter, QPixmap, QPolygonF, QRegion
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QSlider, QStyle, \
-    QVBoxLayout, QWidget
+    QStyleOptionSlider, QToolTip, QVBoxLayout, QWidget
 
 from Backend.i18n import tr
 from Frontend.colors import Colors
@@ -45,7 +45,35 @@ def player_icon(shape, pixel_ratio):
 
 
 class TimeSlider(QSlider):
-    """Slider that goes to where it is clicked, the plain one only moves a page towards it."""
+    """
+    Slider that goes to where it is clicked, the plain one only moves a page towards it. A marker in the color of the
+    cycle crosses it where each cycle starts.
+    """
+    MARKER = 4 # px, width of a marker
+
+    def __init__(self):
+        super().__init__(Qt.Horizontal)
+        self.marks = [] # (start in s, name, color) of the cycles
+
+    def x_of(self, time):
+        # where the middle of the handle is at a time
+        handle = self.style().pixelMetric(QStyle.PM_SliderLength, None, self)
+        return handle / 2 + QStyle.sliderPositionFromValue(self.minimum(), self.maximum(), round(time * 1000),
+                                                           max(self.width() - handle, 1))
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        option = QStyleOptionSlider()
+        self.initStyleOption(option)
+        handle = self.style().subControlRect(QStyle.CC_Slider, option, QStyle.SC_SliderHandle, self)
+        painter = QPainter(self)
+        painter.setClipRegion(QRegion(self.rect()) - QRegion(handle, QRegion.Ellipse)) # the handle stays in front
+        for start, _, color in self.marks:
+            # with a darker edge, so that the light colors show on a light background too
+            painter.setPen(color.darker(160))
+            painter.setBrush(color)
+            painter.drawRect(round(self.x_of(start)) - self.MARKER // 2, 1, self.MARKER, self.height() - 2)
+
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             handle = self.style().pixelMetric(QStyle.PM_SliderLength, None, self)
@@ -53,6 +81,69 @@ class TimeSlider(QSlider):
                                                          round(event.position().x() - handle / 2),
                                                          max(self.width() - handle, 1)))
         super().mousePressEvent(event) # the handle is under the mouse now, so it can be dragged on
+
+
+class CycleMarks(QWidget):
+    """
+    A tick below the time slider where each cycle starts, with its time where there is room for it. The tooltip of a tick
+    names the cycle, a click goes to its start.
+    """
+    timeClicked = Signal(float) # s
+
+    TICK = 5 # px, height of a tick
+    PICK = 5 # px beside a tick that still count as on it
+    GAP = 6 # px between two times
+
+    def __init__(self, slider):
+        super().__init__()
+        self.slider = slider # it lies below it and is as wide
+        self.marks = [] # (start in s, name, color) of the cycles
+        font = self.font()
+        font.setPixelSize(10)
+        self.setFont(font)
+        self.setFixedHeight(self.TICK + QFontMetrics(font).height())
+        self.setMouseTracking(True)
+
+    def set_marks(self, marks):
+        self.marks = self.slider.marks = marks
+        self.update()
+        self.slider.update()
+
+    def mark_at(self, x):
+        # the nearest mark within PICK px, None if there is none
+        nearest = min(self.marks, key=lambda mark: abs(self.slider.x_of(mark[0]) - x), default=None)
+        return nearest if nearest is not None and abs(self.slider.x_of(nearest[0]) - x) <= self.PICK else None
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setPen(QColor(Colors.text))
+        metrics = painter.fontMetrics()
+        free = 0 # px, from here on there is room for a time
+        for start, _, _ in self.marks:
+            x = round(self.slider.x_of(start))
+            painter.drawLine(x, 0, x, self.TICK - 1)
+            text = time_text(start)
+            width = metrics.horizontalAdvance(text)
+            left = min(max(x - width // 2, 0), self.width() - width)
+            if left >= free:
+                painter.drawText(left, self.TICK + metrics.ascent(), text)
+                free = left + width + self.GAP
+
+    def mouseMoveEvent(self, event):
+        over = self.mark_at(event.position().x()) is not None
+        self.setCursor(Qt.PointingHandCursor if over else Qt.ArrowCursor)
+
+    def mousePressEvent(self, event):
+        mark = self.mark_at(event.position().x())
+        if mark is not None and event.button() == Qt.LeftButton:
+            self.timeClicked.emit(mark[0])
+
+    def event(self, event):
+        if event.type() == QEvent.ToolTip:
+            mark = self.mark_at(event.pos().x())
+            QToolTip.showText(event.globalPos(), f"{time_text(mark[0])}  {mark[1]}" if mark is not None else "", self)
+            return True
+        return super().event(event)
 
 
 class SimulationBar(QWidget):
@@ -78,9 +169,11 @@ class SimulationBar(QWidget):
         self.previous_button = self.button("previous", tr("Start of the cycle, or the cycle before"), self.previous_cycle)
         self.play_button = self.button("play", tr("Play or pause"), self.toggle)
         self.next_button = self.button("next", tr("Next cycle"), self.next_cycle)
-        self.slider = TimeSlider(Qt.Horizontal)
+        self.slider = TimeSlider()
         self.slider.setMinimumWidth(60)
         self.slider.valueChanged.connect(lambda value: self.set_time(value / 1000))
+        self.marks = CycleMarks(self.slider)
+        self.marks.timeClicked.connect(self.set_time)
         self.time_label = QLabel()
         self.time_label.setToolTip(tr("Calculated from the feeds at 100 %, without acceleration, tool changes and turning "
                                       "the rotary axes: the machine takes longer"))
@@ -95,7 +188,12 @@ class SimulationBar(QWidget):
         controls.setSpacing(4)
         for widget in (self.previous_button, self.play_button, self.next_button):
             controls.addWidget(widget)
-        controls.addWidget(self.slider, 1)
+        timeline_box = QVBoxLayout()
+        timeline_box.setContentsMargins(0, 0, 0, 0)
+        timeline_box.setSpacing(0)
+        timeline_box.addWidget(self.slider)
+        timeline_box.addWidget(self.marks)
+        controls.addLayout(timeline_box, 1)
         controls.addWidget(self.time_label)
         controls.addWidget(self.speed_box)
         self.path_box = QCheckBox(tr("Path"))
@@ -141,8 +239,9 @@ class SimulationBar(QWidget):
         super().hideEvent(event)
         self.pause() # also when another page is shown
 
-    def set_timeline(self, timeline, label, restart):
-        # the moves of the program after a change, label: function row -> text. restart: another program
+    def set_timeline(self, timeline, label, color, restart):
+        # the moves of the program after a change, label and color: functions row -> text and RGB of the cycle.
+        # restart: another program
         self.timeline = timeline
         self.label = label
         if restart or not timeline.runs:
@@ -154,6 +253,7 @@ class SimulationBar(QWidget):
         self.slider.blockSignals(True)
         self.slider.setMaximum(round(timeline.duration * 1000))
         self.slider.blockSignals(False)
+        self.marks.set_marks([(run.start, label(run.row), QColor(*color(run.row))) for run in timeline.runs])
         skipped = timeline.skipped
         self.skipped_label.setVisible(bool(skipped))
         self.skipped_label.setText(tr("Not simulated: {count}").format(count=len(skipped)))
