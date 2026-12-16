@@ -13,6 +13,7 @@ appSettings.apply_saved()
 from Frontend.helpPage import HelpPage
 from Frontend.colors import Colors, palette
 from Frontend.CustomElements.bottomBar import BottomBar
+from Frontend.machineModelPage import MachineModelPage
 from Frontend.machinePage import MachinePage
 from Frontend.mainPage import MainPage
 from Frontend.preparePage import PreparePage
@@ -57,6 +58,11 @@ class MainWindow(QMainWindow):
                       "Settings": self.settings_page, "Help": self.about_page}
         for page in self.pages.values():
             self.stack.addWidget(page)
+        # the editor of the machine model is seldom needed, it opens from the settings page and has no page button
+        self.model_page = MachineModelPage()
+        self.stack.addWidget(self.model_page)
+        self.settings_page.machineModelRequested.connect(self.show_model_page)
+        self.model_page.back_button.clicked.connect(lambda: self.show_page("Settings"))
 
         # Start with main page
         self.show_page("Program")
@@ -81,6 +87,10 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(page)
         self.bottom_bar.show_page(name, page.actions)
 
+    def show_model_page(self):
+        self.stack.setCurrentWidget(self.model_page)
+        self.bottom_bar.show_page("Settings", self.model_page.actions)
+
     def restart(self):
         # a new process with the saved language and theme, after the unsaved changes are saved or discarded
         if not self.main_page.confirm_discard():
@@ -101,6 +111,8 @@ class MainWindow(QMainWindow):
             self.about_page.show_guide("Machine")
         elif current is self.settings_page:
             self.about_page.show_guide("Settings")
+        elif current is self.model_page:
+            self.about_page.show_guide("Machine Model")
         elif current is self.prepare_page:
             self.about_page.show_guide(("Tools", "Tools", "Tools", "DXF Import")[self.prepare_page.stack.currentIndex()])
 

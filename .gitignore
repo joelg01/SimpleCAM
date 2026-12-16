@@ -16,3 +16,6 @@ Gcodes/tools.gcode
 
 # The tool library is personal data as well
 Tools/
+
+# So is the model of the machine (STL files)
+Machine/

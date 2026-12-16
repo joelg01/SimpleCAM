@@ -54,6 +54,8 @@ python -m venv .venv
 7. **Machine** runs the program on the machine through Moonraker (the server Mainsail uses, which keeps working next to it). Enter the machine's IP address on the right (port 7125 unless given). **Open Mainsail** opens its web interface in the browser. **Send Program** uploads the program as it is (saved or not) into the folder `SimpleCAM` on the machine and starts it, **Send Selected** runs only the selected cycles and **Start from Selected** the program from the first selected cycle on, both with the tool and rotary position the program has there. Every start asks first, cycles with errors are refused. Pause, Resume and Cancel control the job. The views show the tool at its live position and the list marks the running cycle. The right column jogs the axes like the handwheel, sets the work zero, saves and loads datums and homes; the messages below the views show the machine's console with a line for single commands. The **Single Cycle** tab programs one cycle on its own and runs it with the chosen tool, or adds it to the program. The feed override stays on the potentiometer, the page only shows it.
 8. **Settings** chooses the language (English or German) and the color theme (Blue, Light or Dark). The choice is saved right away and applies after a restart, **Restart Now** restarts the app (asking to save unsaved changes first). It also sets whether the views start in 2D or 3D and whether the 3D view starts with its grid. Programs and the tool database are saved the same in every language.
 
+   **Edit Machine Model** on the Settings page opens an editor for a 3D model of the machine: add one STL file per part that moves as one piece (in mm, Z up, all from the same zero with every axis at 0), choose what each part is attached to and which axis moves it in which direction, and check it with a slider per axis. It is stored in `Machine/`. The simulation doesn't use it yet.
+
 | Cycle | Code | What it mills |
 |---|---|---|
 | Face Surface | `Mill_Face` | Faces a rectangular surface flat in a clockwise spiral from the edges to the middle (always climb milling, no lifting within a layer), as few layers as the tool allows |
@@ -121,12 +123,15 @@ Backend/
   dxfDrawing.py      reads DXF files, joins elements to a path
   arcFit.py          splines and ellipses as arcs
   toolLibrary.py     tool database (Tools/tools.json): cutters, materials, cutting data, tools; export/import
+  machineModel.py    3D model of the machine (Machine/machine.json): STL parts, what carries and moves them
+  stlFile.py         reads STL files
   i18n.py            tr(): the texts in the chosen language
   translations/      one dictionary per language (de.py), check.py lists missing translations
 Frontend/            pages and widgets (PySide6)
 Macros/              Klipper config and macros
 Gcodes/              saved programs (.json)
 Tools/               tool database
+Machine/             machine model and its STL files
 ```
 
 ### Adding a cycle

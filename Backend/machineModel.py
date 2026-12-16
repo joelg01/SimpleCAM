@@ -1,0 +1,212 @@
+import filecmp
+import json
+import os
+import shutil
+
+import numpy as np
+
+from Backend.rotaryFrame import rotation_x, rotation_y, rotation_z
+
+DEFAULT_FOLDER = os.path.abspath(os.path.join(os.path.dirname(__file__), "../Machine"))
+FILE_NAME = "machine.json"
+VERSION = 1
+AXES = ("X", "Y", "Z", "A", "B", "C")
+ROTARY = ("A", "B", "C")
+DIRECTIONS = {"+X": (1, 0, 0), "-X": (-1, 0, 0), "+Y": (0, 1, 0), "-Y": (0, -1, 0), "+Z": (0, 0, 1), "-Z": (0, 0, -1)}
+DEFAULT_DIRECTION = {"X": "+X", "Y": "+Y", "Z": "+Z", "A": "+X", "B": "+Y", "C": "+Z"}
+DEFAULT_LIMITS = {"X": (0.0, 235.0), "Y": (0.0, 235.0), "Z": (0.0, 152.0), # like Macros/printer.cfg
+                  "A": (-180.0, 180.0), "B": (-180.0, 180.0), "C": (-180.0, 180.0)}
+COLORS = ("#8c96a0", "#5b8fc7", "#6fae7c", "#d0a24c", "#b57bb8", "#c9705f", "#58b0b0")
+
+
+def transform(rotation = None, translation = (0, 0, 0)):
+    matrix = np.identity(4)
+    if rotation is not None:
+        matrix[:3, :3] = rotation
+    matrix[:3, 3] = translation
+    return matrix
+
+
+def rotation_about(direction, degrees):
+    # right hand rule around one of DIRECTIONS
+    axis = np.abs(direction).argmax()
+    return (rotation_x, rotation_y, rotation_z)[axis](degrees * direction[axis])
+
+
+class MachinePart:
+    """
+    A part of the machine that moves as one piece: its STL file, the part it is attached to and the axis that moves
+    it against that part. All positions are in machine coordinates with every axis at 0.
+    """
+    def __init__(self, id, name = "", file = ""):
+        self.id = id
+        self.name = name
+        self.file = file # name of the STL in the folder of the model
+        self.parent = None # id of the part it is attached to, None: the machine stands on it
+        self.axis = "" # one of AXES, "" is fixed to its parent
+        self.direction = "+X" # where it moves, or the axis it turns around, for a positive axis value
+        self.pivot = [0.0, 0.0, 0.0] # a point on the axis of a rotary axis
+        self.position = [0.0, 0.0, 0.0] # places the STL, for files with another origin
+        self.rotation = [0.0, 0.0, 0.0] # degrees around X, then Y, then Z of the machine
+        self.color = COLORS[0]
+        self.visible = True
+
+    KEYS = ("id", "name", "file", "parent", "axis", "direction", "pivot", "position", "rotation", "color", "visible")
+
+    def to_dict(self):
+        return {key: getattr(self, key) for key in self.KEYS}
+
+    @classmethod
+    def from_dict(cls, data):
+        part = cls(int(data["id"]))
+        for key in cls.KEYS[1:]:
+            if key in data:
+                setattr(part, key, data[key])
+        for key in ("pivot", "position", "rotation"):
+            values = [float(value) for value in getattr(part, key)]
+            if len(values) != 3:
+                raise ValueError(key)
+            setattr(part, key, values)
+        part.file = os.path.basename(part.file) # only files of the folder
+        if part.axis not in AXES:
+            part.axis = ""
+        if part.direction not in DIRECTIONS:
+            part.direction = DEFAULT_DIRECTION.get(part.axis, "+X")
+        return part
+
+    def placement(self):
+        # from the STL file to the machine with all axes at 0
+        x, y, z = self.rotation
+        return transform(rotation_z(z) @ rotation_y(y) @ rotation_x(x), self.position)
+
+    def motion(self, value):
+        # what the axis at this value does to the part, seen from its parent
+        direction = np.array(DIRECTIONS[self.direction], dtype=float)
+        if self.axis in ROTARY:
+            rotation, pivot = rotation_about(direction, value), np.array(self.pivot)
+            return transform(rotation, pivot - rotation @ pivot)
+        return transform(translation=direction * value if self.axis else (0, 0, 0))
+
+
+class MachineModel:
+    """
+    The model of the machine: its parts and the travel of its axes, in machine.json of a folder that also holds the
+    copies of the STL files. The page saves after every change.
+    """
+    def __init__(self, folder = DEFAULT_FOLDER):
+        self.folder = folder
+        self.parts = []
+        self.limits = {axis: list(limits) for axis, limits in DEFAULT_LIMITS.items()}
+        self.broken_file = None # where a machine.json that can't be read was moved to
+        self.load()
+
+    def file_path(self):
+        return os.path.join(self.folder, FILE_NAME)
+
+    def load(self):
+        if not os.path.exists(self.file_path()):
+            return # the file is created on save
+        try:
+            with open(self.file_path(), encoding="utf-8") as f:
+                data = json.load(f)
+            parts = [MachinePart.from_dict(entry) for entry in data.get("parts", [])]
+            limits = {axis: [float(low), float(high)] for axis, (low, high) in data.get("limits", {}).items()
+                      if axis in AXES}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            # kept beside it, the next save would overwrite it
+            self.broken_file = os.path.join(self.folder, "machine.broken.json")
+            os.replace(self.file_path(), self.broken_file)
+            return
+        self.parts = parts
+        self.limits.update(limits)
+        for part in self.parts: # a parent that is missing or a circle would lose the part
+            if self.get(part.parent) is None or part in self.ancestors(part):
+                part.parent = None
+
+    def save(self):
+        os.makedirs(self.folder, exist_ok=True)
+        data = {"version": VERSION, "limits": self.limits, "parts": [part.to_dict() for part in self.parts]}
+        with open(self.file_path(), "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+
+    ############################### Parts
+
+    def get(self, id):
+        return next((part for part in self.parts if part.id == id), None)
+
+    def children(self, parent):
+        # parent: a part, None for the ones that are attached to nothing
+        id = None if parent is None else parent.id
+        return [part for part in self.parts if part.parent == id]
+
+    def ancestors(self, part):
+        # the parts it is attached to, from the next one to the first
+        result = []
+        part = self.get(part.parent)
+        while part is not None and part not in result:
+            result.append(part)
+            part = self.get(part.parent)
+        return result
+
+    def possible_parents(self, part):
+        # not itself and nothing that hangs on it
+        return [other for other in self.parts if other is not part and part not in self.ancestors(other)]
+
+    def used_axes(self):
+        return [axis for axis in AXES if any(part.axis == axis for part in self.parts)]
+
+    def add(self, stl_path):
+        # a new part with a copy of this STL file
+        part = MachinePart(max((part.id for part in self.parts), default=0) + 1,
+                           os.path.splitext(os.path.basename(stl_path))[0], self.copy_file(stl_path))
+        part.color = COLORS[len(self.parts) % len(COLORS)]
+        self.parts.append(part)
+        return part
+
+    def replace_file(self, part, stl_path):
+        # another STL for the part; returns the file it had, for remove_file once the model is saved
+        old = part.file
+        part.file = self.copy_file(stl_path)
+        return old
+
+    def delete(self, part):
+        # what hangs on it goes to its parent
+        for child in self.children(part):
+            child.parent = part.parent
+        self.parts.remove(part)
+
+    ############################### Files
+
+    def stl_path(self, part):
+        return os.path.join(self.folder, part.file)
+
+    def copy_file(self, path):
+        # copies an STL into the folder and returns its name there, a file with the same content is used again
+        os.makedirs(self.folder, exist_ok=True)
+        stem, extension = os.path.splitext(os.path.basename(path))
+        name, number = stem + extension, 2
+        while os.path.exists(os.path.join(self.folder, name)):
+            if filecmp.cmp(path, os.path.join(self.folder, name), shallow=False):
+                return name
+            name, number = f"{stem}_{number}{extension}", number + 1
+        shutil.copyfile(path, os.path.join(self.folder, name))
+        return name
+
+    def remove_file(self, name):
+        # the copy of a deleted or replaced part, if no other part uses it
+        path = os.path.join(self.folder, name)
+        if name and not any(part.file == name for part in self.parts) and os.path.isfile(path):
+            os.remove(path)
+
+    ############################### Motion
+
+    def transforms(self, values):
+        # id: 4 x 4 matrix that moves the part from where it is with all axes at 0, for axis values {"X": 10, ...}
+        result = {}
+
+        def walk(parent, matrix):
+            for part in self.children(parent):
+                result[part.id] = matrix @ part.motion(values.get(part.axis, 0.0))
+                walk(part, result[part.id])
+        walk(None, np.identity(4))
+        return result

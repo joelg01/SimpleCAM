@@ -149,6 +149,24 @@ class ParameterMaterialWidget(ParameterErrorMixin, QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
 
 
+class ParameterChoiceWidget(ParameterErrorMixin, QWidget):
+    """Parameter row with a dropdown. choices: (shown text, value) each"""
+    def __init__(self, label_text, choices, value, parent=None):
+        super().__init__(parent)
+        self.label = UserSmallLabel(label_text)
+        self.input = UserComboBox()
+        self.input.setFixedHeight(20)
+        self.input.setMinimumContentsLength(8) # a long name doesn't widen the list
+        self.input.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        for text, data in choices:
+            self.input.addItem(text, data)
+        self.input.setCurrentIndex([data for _, data in choices].index(value))
+        layout = QHBoxLayout(self)
+        layout.addWidget(self.label)
+        layout.addWidget(self.input)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+
 class UserCheckBox(QCheckBox):
     focused = Signal() # emitted when the input gets the keyboard focus, e.g. to show a hint
 

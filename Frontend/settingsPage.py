@@ -22,6 +22,7 @@ class SettingsPage(QWidget):
     view defaults apply when the views are built at the next start, they need no restart of their own.
     """
     restartRequested = Signal()
+    machineModelRequested = Signal() # opens the editor of the machine model
 
     def __init__(self):
         super().__init__()
@@ -61,8 +62,11 @@ class SettingsPage(QWidget):
         self.restart_button = PushButton(tr("Restart Now"))
         self.restart_button.clicked.connect(self.restartRequested)
         self.restart_button.setMinimumWidth(200)
-        self.actions = ActionBar([self.restart_button])
-        self.actions.row.addStretch(3) # one button, not across the whole bar
+        self.model_button = PushButton(tr("Edit Machine Model"))
+        self.model_button.clicked.connect(self.machineModelRequested)
+        self.model_button.setMinimumWidth(200)
+        self.actions = ActionBar([self.restart_button, self.model_button])
+        self.actions.row.addStretch(3) # two buttons, not across the whole bar
         self.update_note()
 
     def choice_row(self, grid, row, title, choices, current):

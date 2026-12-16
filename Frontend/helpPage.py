@@ -176,6 +176,17 @@ The **Settings** page chooses the language of the app, its color theme and how t
 - **Visualization at the start**: whether the views of the Program and Machine pages start in **2D** or **3D**, and whether the 3D view starts with its grid. They apply the next time the app starts, the tabs and the Grid checkbox of a view still switch while working.
 - Programs and the tool database are saved the same way in every language, a program can be opened in either.
 """)),
+    (N_("Machine Model"), tr("""
+**Settings > Edit Machine Model** puts a 3D model of the machine together from STL files. So far the model is only shown there, the simulation doesn't use it yet.
+
+- Export **one STL file per part that moves as one piece** (frame, carriages, head, table), in mm, Z up, all from the same zero and with every axis at 0. Then they fit together without placing them.
+- **Add STL Files** copies the files into the folder Machine of the app. **Modify** (or a right-click on a part) replaces the file of a part or deletes the part.
+- **Attached to** is the part that carries it: the part goes along with every movement of that one.
+- **Moved by** is the axis that moves it against that part, **Direction** where it goes when the axis value gets larger. **A table moves the opposite way of its axis**, choose the minus direction there.
+- A, B and C turn the part around a line through the **Pivot**.
+- **Position** and **Rotation** place a file that was exported from another zero.
+- **The sliders** below the view move the axes to check the model. Click a part in the view to select it, its arrow shows the movement.
+""")),
     (N_("Machine Setup (Klipper)"), tr("""
 The jobs are plain G1/G2/G3 moves, split into pieces of at most 0.2 s so the feed override acts quickly, plus a few small macros (tool, spindle, rotary axes). They are in the folder **Macros** of the app, a copy of the Klipper config directory (~/printer_data/config).
 

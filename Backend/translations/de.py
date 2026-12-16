@@ -1283,4 +1283,82 @@ TEXTS = {
         'Das Programm hat keine Bewegungen zum Simulieren',
     'Ticked: the views show the lines of the moves. Not ticked: only the tool, and in 3D the cut surface':
         'Angekreuzt: die Ansichten zeigen die Linien der Bewegungen. Nicht angekreuzt: nur das Werkzeug und in 3D die gefräste Oberfläche',
+    '{name} is not a valid STL file':
+        '{name} ist keine gültige STL-Datei',
+    "The file {name} can't be read":
+        'Die Datei {name} kann nicht gelesen werden',
+    'Machine Model':
+        'Maschinenmodell',
+    "\n**Settings > Edit Machine Model** puts a 3D model of the machine together from STL files. So far the model is only shown there, the simulation doesn't use it yet.\n\n- Export **one STL file per part that moves as one piece** (frame, carriages, head, table), in mm, Z up, all from the same zero and with every axis at 0. Then they fit together without placing them.\n- **Add STL Files** copies the files into the folder Machine of the app. **Modify** (or a right-click on a part) replaces the file of a part or deletes the part.\n- **Attached to** is the part that carries it: the part goes along with every movement of that one.\n- **Moved by** is the axis that moves it against that part, **Direction** where it goes when the axis value gets larger. **A table moves the opposite way of its axis**, choose the minus direction there.\n- A, B and C turn the part around a line through the **Pivot**.\n- **Position** and **Rotation** place a file that was exported from another zero.\n- **The sliders** below the view move the axes to check the model. Click a part in the view to select it, its arrow shows the movement.\n":
+        '\n**Einstellungen > Maschinenmodell bearbeiten** setzt ein 3D-Modell der Maschine aus STL-Dateien zusammen. Bisher wird das Modell nur dort gezeigt, die Simulation verwendet es noch nicht.\n\n- Exportiere **eine STL-Datei pro Teil, das sich als Ganzes bewegt** (Gestell, Schlitten, Kopf, Tisch), in mm, Z nach oben, alle vom gleichen Nullpunkt und mit jeder Achse auf 0. Dann passen sie ohne Platzieren zusammen.\n- **STL-Dateien hinzufügen** kopiert die Dateien in den Ordner Machine der App. **Ändern** (oder ein Rechtsklick auf ein Teil) ersetzt die Datei eines Teils oder löscht das Teil.\n- **Befestigt an** ist das Teil, das es trägt: Das Teil macht jede Bewegung von diesem mit.\n- **Bewegt durch** ist die Achse, die es gegenüber diesem Teil bewegt, **Richtung** wohin es geht, wenn der Achswert größer wird. **Ein Tisch bewegt sich entgegen seiner Achse**, wähle dort die Minus-Richtung.\n- A, B und C drehen das Teil um eine Linie durch den **Drehpunkt**.\n- **Position** und **Drehung** platzieren eine Datei, die von einem anderen Nullpunkt exportiert wurde.\n- **Die Regler** unter der Ansicht bewegen die Achsen, um das Modell zu prüfen. Ein Klick auf ein Teil in der Ansicht wählt es aus, sein Pfeil zeigt die Bewegung.\n',
+    'The 3D model of the machine: one **STL file per part that moves as one piece**. Attach each part to the part that carries it and choose the axis that moves it. The sliders below the view move the axes to check it.\nExport all STL files **in mm, Z up, from the same zero with every axis at 0**, then they fit together without placing them. Changes are saved right away.':
+        'Das 3D-Modell der Maschine: eine **STL-Datei pro Teil, das sich als Ganzes bewegt**. Befestige jedes Teil an dem Teil, das es trägt, und wähle die Achse, die es bewegt. Die Regler unter der Ansicht bewegen die Achsen zum Prüfen.\nExportiere alle STL-Dateien **in mm, Z nach oben, vom gleichen Nullpunkt und mit jeder Achse auf 0**, dann passen sie ohne Platzieren zusammen. Änderungen werden sofort gespeichert.',
+    '**Name** of the part in the list.':
+        '**Name** des Teils in der Liste.',
+    "**Attached to**: the part that carries this one and takes it along when it moves, e.g. the spindle head on the Z carriage. The frame isn't attached to anything.":
+        '**Befestigt an**: das Teil, das dieses trägt und bei seinen Bewegungen mitnimmt, z. B. der Spindelkopf am Z-Schlitten. Das Gestell ist an nichts befestigt.',
+    '**Moved by**: the axis that moves this part against the part it is attached to. A part that only goes along with another one is **Fixed**, e.g. a motor on a carriage.':
+        '**Bewegt durch**: die Achse, die dieses Teil gegenüber dem Teil bewegt, an dem es befestigt ist. Ein Teil, das nur mit einem anderen mitgeht, ist **Fest**, z. B. ein Motor an einem Schlitten.',
+    '**Direction**: where the part moves when the axis value gets larger, or the axis it turns around by the right hand rule. The arrow in the view shows it. **A table moves the opposite way of its axis**: if Y moves the table, choose -Y, for a table turned by A choose -X, by C -Z.':
+        '**Richtung**: wohin sich das Teil bewegt, wenn der Achswert größer wird, oder die Achse, um die es nach der Rechte-Hand-Regel dreht. Der Pfeil in der Ansicht zeigt sie. **Ein Tisch bewegt sich entgegen seiner Achse**: Bewegt Y den Tisch, wähle -Y, für einen von A gedrehten Tisch -X, von C -Z.',
+    "**Pivot**: a point on the axis the part turns around, in machine coordinates with every axis at 0. The position along the axis doesn't matter. The line in the view shows the axis.":
+        '**Drehpunkt**: ein Punkt auf der Achse, um die das Teil dreht, in Maschinenkoordinaten mit jeder Achse auf 0. Die Lage entlang der Achse spielt keine Rolle. Die Linie in der Ansicht zeigt die Achse.',
+    '**Travel**: the smallest and largest value of this axis, the range of its slider. It belongs to the axis, so it is the same for every part the axis moves.':
+        '**Verfahrweg**: der kleinste und größte Wert dieser Achse, der Bereich ihres Reglers. Er gehört zur Achse und ist darum für jedes Teil gleich, das sie bewegt.',
+    "**Position**: moves the STL file, for a file that wasn't exported from the zero of the machine. 0 for the others.":
+        '**Position**: verschiebt die STL-Datei, für eine Datei, die nicht vom Nullpunkt der Maschine exportiert wurde. Bei den anderen 0.',
+    '**Rotation**: turns the STL file around its own zero by degrees around X, then Y, then Z, e.g. X = 90 for a file with Y up.':
+        '**Drehung**: dreht die STL-Datei um ihren eigenen Nullpunkt, in Grad um X, dann Y, dann Z, z. B. X = 90 für eine Datei mit Y nach oben.',
+    '**Color** of the part in the view. The selected part is orange.':
+        '**Farbe** des Teils in der Ansicht. Das ausgewählte Teil ist orange.',
+    '**Visible**: not ticked hides the part, to see what is behind it. The parts attached to it stay.':
+        '**Sichtbar**: Nicht angekreuzt ist das Teil ausgeblendet, um zu sehen, was dahinter liegt. Die daran befestigten Teile bleiben.',
+    'Back to Settings':
+        'Zurück zu Einstellungen',
+    'Add STL Files':
+        'STL-Dateien hinzufügen',
+    'All Axes to 0':
+        'Alle Achsen auf 0',
+    'Fit View':
+        'Ansicht einpassen',
+    '(no name)':
+        '(ohne Name)',
+    'STL Files (*.stl);;All Files (*)':
+        'STL-Dateien (*.stl);;Alle Dateien (*)',
+    'Replace STL File':
+        'STL-Datei ersetzen',
+    'Attached to':
+        'Befestigt an',
+    'Moved by':
+        'Bewegt durch',
+    'Visible':
+        'Sichtbar',
+    'Color':
+        'Farbe',
+    'Parts':
+        'Teile',
+    'No part selected':
+        'Kein Teil ausgewählt',
+    'Direction':
+        'Richtung',
+    '(nothing)':
+        '(nichts)',
+    "The saved model couldn't be read, it was kept as {name}":
+        'Das gespeicherte Modell konnte nicht gelesen werden, es wurde als {name} behalten',
+    'Delete {name}? The parts attached to it stay.':
+        '{name} löschen? Die daran befestigten Teile bleiben.',
+    'Fixed':
+        'Fest',
+    'Position {axis}':
+        'Position {axis}',
+    'Rotation {axis}':
+        'Drehung {axis}',
+    '{axis} Minimum':
+        '{axis} Minimum',
+    '{axis} Maximum':
+        '{axis} Maximum',
+    'Pivot {axis}':
+        'Drehpunkt {axis}',
+    'Edit Machine Model':
+        'Maschinenmodell bearbeiten',
 }
