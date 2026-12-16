@@ -3,12 +3,12 @@ from functools import partial
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QCursor
-from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog, QGridLayout, QLabel, QListWidget, \
-    QListWidgetItem, QMenu, QMessageBox, QPushButton, QSlider, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel, \
+    QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QSlider, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
 from Backend.expression import evaluate
 from Backend.i18n import tr
-from Backend.machineModel import AXES, DEFAULT_DIRECTION, DIRECTIONS, MachineModel, ROTARY
+from Backend.machineModel import AXES, ConfigurationError, DEFAULT_DIRECTION, DIRECTIONS, MachineModel, ROTARY
 from Frontend.colors import Colors, selected_item_style
 from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.hintBar import HintBar
@@ -99,6 +99,14 @@ class MachineModelPage(QWidget):
         self.sliders_grid.setContentsMargins(8, 4, 8, 4)
         view_box.addWidget(self.sliders_widget)
         self.sliders = {} # axis: (slider, value label)
+        self.zero_button = PushButton(tr("All Axes to 0"))
+        self.fit_button = PushButton(tr("Fit View"))
+        view_buttons = QHBoxLayout()
+        view_buttons.setContentsMargins(8, 0, 8, 4)
+        for button in (self.zero_button, self.fit_button):
+            button.setFixedHeight(26)
+            view_buttons.addWidget(button)
+        view_box.addLayout(view_buttons)
 
         row, _ = panel_row([(tree_widget, 220, 150), (param_widget, 270, 220), (view_widget, None, 300)])
         layout = QVBoxLayout(self)
@@ -106,19 +114,19 @@ class MachineModelPage(QWidget):
         layout.addWidget(row)
 
         # actions in the bottom bar of the window, the window connects the back button
-        self.back_button = PushButton(tr("Back to Settings"))
-        self.add_button = PushButton(tr("Add STL Files"))
+        self.back_button = PushButton(tr("Back"))
+        self.add_button = PushButton(tr("Add STL"))
         self.modify_button = PushButton(tr("Modify"))
-        self.zero_button = PushButton(tr("All Axes to 0"))
-        self.fit_button = PushButton(tr("Fit View"))
-        self.actions = ActionBar([self.back_button, self.add_button, self.modify_button, self.zero_button,
-                                  self.fit_button])
+        self.configuration_button = PushButton(tr("Configuration"))
+        self.actions = ActionBar([self.back_button, self.add_button, self.modify_button,
+                                  self.configuration_button])
 
         self.tree.currentItemChanged.connect(self.item_selected)
         self.tree.customContextMenuRequested.connect(self.show_tree_menu)
         self.view.partClicked.connect(lambda id: self.select(self.model.get(id)))
         self.add_button.clicked.connect(self.add_clicked)
         self.modify_button.clicked.connect(lambda: self.show_modify_menu(QCursor.pos()))
+        self.configuration_button.clicked.connect(lambda: self.show_configuration_menu(QCursor.pos()))
         self.zero_button.clicked.connect(self.axes_to_zero)
         self.fit_button.clicked.connect(self.view.fit)
 
@@ -144,6 +152,8 @@ class MachineModelPage(QWidget):
         self.load_tree(part)
         self.load_sliders()
         self.select(part)
+        if not self.view.fitted:
+            QTimer.singleShot(0, self.view.fit) # once the sliders have taken their space
 
     ############################### Parts
 
@@ -260,6 +270,69 @@ class MachineModelPage(QWidget):
         self.active = self.view.selected = None
         self.view.load_parts()
         self.load_all(self.model.get(part.parent) or (self.model.parts[0] if self.model.parts else None))
+
+    ############################### Configurations
+
+    def show_configuration_menu(self, pos):
+        menu = QMenu()
+        save = menu.addAction(tr("Save Configuration"))
+        save.setEnabled(bool(self.model.parts))
+        load = menu.addAction(tr("Import Configuration"))
+        action = menu.exec(pos)
+        if action == save:
+            self.save_clicked()
+        elif action == load:
+            self.import_clicked()
+
+    def save_clicked(self):
+        # True if it was saved
+        path, _ = QFileDialog.getSaveFileName(self, tr("Save Configuration"), "machine.zip",
+                                              tr("Machine Configurations (*.zip)"))
+        return bool(path) and self.save_configuration(path)
+
+    def save_configuration(self, path):
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self.model.export_configuration(path)
+        except ConfigurationError as error:
+            self.hint_label.setText(OVERVIEW, str(error))
+            return False
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.hint_label.show_success(tr("Saved {name}").format(name=os.path.basename(path)))
+        return True
+
+    def import_clicked(self):
+        path, _ = QFileDialog.getOpenFileName(self, tr("Import Configuration"), "", tr("Machine Configurations (*.zip)"))
+        if path and self.confirm_replace():
+            self.import_configuration(path)
+
+    def confirm_replace(self):
+        # the import replaces the model and there is no undo: save it first, replace it or cancel
+        if not self.model.parts:
+            return True
+        box = QMessageBox(QMessageBox.Question, tr("Import Configuration"),
+                          tr("The import replaces the current machine model. Save it as a configuration first?"),
+                          QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, self)
+        box.setDefaultButton(QMessageBox.Save)
+        answer = box.exec()
+        return answer == QMessageBox.Discard or (answer == QMessageBox.Save and self.save_clicked())
+
+    def import_configuration(self, path):
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self.model.import_configuration(path)
+        except ConfigurationError as error:
+            self.hint_label.setText(OVERVIEW, str(error))
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.view.values = {}
+        self.view.fitted = False # another machine, the camera goes to it
+        self.active = self.view.selected = None
+        self.load_files(self.model.parts[0] if self.model.parts else None)
+        if not self.view.file_errors:
+            self.hint_label.show_success(tr("Imported {name}").format(name=os.path.basename(path)))
 
     ############################### Parameters
 

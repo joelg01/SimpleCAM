@@ -9,6 +9,7 @@ THEME_KEY = "theme"
 VIEW_KEY = "view"
 GRID_KEY = "grid"
 VIEWS = ("2d", "3d")
+PERSPECTIVE_KEY = "perspective" # of the 3D views, as it was chosen last in one of them
 
 
 def saved_language():
@@ -26,6 +27,14 @@ def saved_view():
 
 def saved_grid():
     return settings().value(GRID_KEY, True, type=bool)
+
+
+def saved_perspective():
+    return settings().value(PERSPECTIVE_KEY, True, type=bool)
+
+
+def save_perspective(perspective):
+    settings().setValue(PERSPECTIVE_KEY, perspective)
 
 
 def save(language, theme, view, grid):

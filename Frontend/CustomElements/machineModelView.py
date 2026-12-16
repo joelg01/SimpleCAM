@@ -72,7 +72,7 @@ class MachineModelView(View3D):
         self.files = {} # part id: the file its mesh was read from
         self.file_errors = {} # part id: why its file can't be shown
         self.press = None
-        self.fitted = False
+        self.fitted = False # the page fits the camera to the first parts and after an import
         self.arrow = gl.GLLinePlotItem(width=3, mode="lines", glOptions={GL.GL_DEPTH_TEST: False, GL.GL_BLEND: False})
         self.arrow.setDepthValue(9) # drawn over the parts
         self.arrow.hide()
@@ -97,8 +97,6 @@ class MachineModelView(View3D):
                 continue
             self.addItem(self.meshes[part.id].item)
         self.refresh()
-        if self.meshes and not self.fitted:
-            self.fit()
 
     def refresh(self):
         transforms = self.model.transforms(self.values)

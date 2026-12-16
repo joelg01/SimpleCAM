@@ -3,11 +3,13 @@ import math
 import numpy as np
 from OpenGL import GL
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QSurfaceFormat, QVector3D
+from PySide6.QtGui import QColor, QMatrix4x4, QSurfaceFormat, QVector3D
+from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QPushButton, QWidget
 import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 
 from Backend.solid import carve
+from Frontend import appSettings
 from Frontend.CustomElements.gridScene import GridScene
 from Frontend.CustomElements.heightMapItem import HeightMapItem
 from Frontend.CustomElements.toolpathItem import path_colors
@@ -33,6 +35,8 @@ TOOL_COLOR = (0.08, 0.59, 0.24, 0.75) # the tool of the machine at its live posi
 REMOVAL_TIME = 0.015 # s per picture for removing material, after a jump in time the rest follows in the next pictures
 PATH_WIDTH = 1.5 # px of the moves of the simulation
 TOOL_LENGTH = 30 # mm of the tool drawn above its tip
+# elevation and azimuth of the camera that looks straight at a plane, its first axis to the right, the second one up
+PLANE_VIEWS = {"XY": (90, -90), "XZ": (0, -90), "YZ": (0, 0)}
 ZOOM_PER_DEGREE = 0.999 # of the wheel (120 a notch), like pyqtgraph
 
 
@@ -50,13 +54,14 @@ def plane_grid(size, step):
     return np.array(ends, dtype=float)
 
 
-def grid_lines(size, step):
-    # line ends of the grids on the XY, XZ and YZ planes
+def grid_lines(size, step, only = None):
+    # line ends of the grids on the XY, XZ and YZ planes, or of only one of PLANE_VIEWS
     plane = plane_grid(size, step)
     zeros = np.zeros(len(plane))
-    return np.vstack((np.column_stack((plane[:, 0], plane[:, 1], zeros)),
-                      np.column_stack((plane[:, 0], zeros, plane[:, 1])),
-                      np.column_stack((zeros, plane[:, 0], plane[:, 1]))))
+    planes = {"XY": np.column_stack((plane[:, 0], plane[:, 1], zeros)),
+              "XZ": np.column_stack((plane[:, 0], zeros, plane[:, 1])),
+              "YZ": np.column_stack((zeros, plane[:, 0], plane[:, 1]))}
+    return np.vstack(list(planes.values())) if only is None else planes[only]
 
 
 def axis_lines(size):
@@ -113,6 +118,41 @@ def mesh_arrays(solid, cuts, selected, stock):
     return points, np.arange(len(points)).reshape(-1, 3), colors * light, source, light
 
 
+class CameraBar(QWidget):
+    """The buttons in the corner of a 3D view: look straight at a plane, perspective on or off"""
+    MARGIN = 6 # px to the edges of the view
+
+    def __init__(self, view):
+        super().__init__(view)
+        self.setAttribute(Qt.WA_StyledBackground)
+        self.setStyleSheet(f"background-color: {Colors.background_medium};")
+        self.setCursor(Qt.ArrowCursor)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(4)
+        self.buttons = {}
+        for plane in PLANE_VIEWS:
+            button = QPushButton(plane)
+            button.setFixedSize(34, 24)
+            button.setStyleSheet(f"background-color: {Colors.background_button};")
+            button.setToolTip(tr("Look straight at the {plane} plane").format(plane=plane))
+            button.clicked.connect(lambda checked, p=plane: view.look_at(p))
+            layout.addWidget(button)
+            self.buttons[plane] = button
+        self.perspective_box = QCheckBox(tr("Perspective"))
+        self.perspective_box.setStyleSheet(f"QCheckBox {{ color: {Colors.text}; font-weight: bold; }}")
+        self.perspective_box.setToolTip(tr("Ticked: what is further away is smaller. Not ticked: everything has the same "
+                                           "scale, parallel edges stay parallel"))
+        self.perspective_box.setChecked(view.perspective)
+        self.perspective_box.toggled.connect(view.set_perspective)
+        self.perspective_box.toggled.connect(appSettings.save_perspective) # the next start has it like this
+        layout.addWidget(self.perspective_box)
+        self.adjustSize()
+
+    def place(self):
+        self.move(self.parentWidget().width() - self.width() - self.MARGIN, self.MARGIN)
+
+
 class View3D(gl.GLViewWidget):
     """Solid view of the part: the stock with the cuts of all cycles up to the selected one removed."""
 
@@ -131,8 +171,9 @@ class View3D(gl.GLViewWidget):
         self.fitted_stock = None # stock the camera was last fitted to
         self.axes = []
         self.setCameraPosition(distance=800, elevation=40, azimuth=-65) # the grid, until there is a part to fit to
-        self.grid_size, self.grid_step = self.needed_grid()
-        self.grid = gl.GLLinePlotItem(pos=grid_lines(self.grid_size, self.grid_step), color=GRID_COLOR, width=GRID_WIDTH,
+        self.perspective = appSettings.saved_perspective()
+        self.grid_size, self.grid_step, self.grid_plane = self.needed_grid()
+        self.grid = gl.GLLinePlotItem(pos=grid_lines(self.grid_size, self.grid_step, self.grid_plane), color=GRID_COLOR, width=GRID_WIDTH,
                                       mode="lines", glOptions=line_options())
         self.addItem(self.grid)
         # a tiny depth bias, so the axes stay black where grid lines cross them, as in the 2D views
@@ -152,20 +193,58 @@ class View3D(gl.GLViewWidget):
         self.removal_timer = QTimer(self)
         self.removal_timer.setSingleShot(True)
         self.removal_timer.timeout.connect(self.remove_material)
+        self.camera_bar = CameraBar(self)
 
     def set_grid_visible(self, visible):
         # the grid with its axes, the small colored marker at the workpiece zero stays
         for item in (self.grid, self.axis_lines):
             item.show() if visible else item.hide()
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.camera_bar.place()
+
+    def look_at(self, plane):
+        # straight at one of PLANE_VIEWS, the point in the middle and the zoom stay
+        elevation, azimuth = PLANE_VIEWS[plane]
+        self.setCameraPosition(elevation=elevation, azimuth=azimuth)
+
+    def set_perspective(self, perspective):
+        self.perspective = perspective
+        self.update()
+
+    def projectionMatrix(self, region, viewport):
+        if self.perspective:
+            return super().projectionMatrix(region, viewport)
+        # parallel: everything in the scale the perspective has at the center of the orbit, so switching keeps the size
+        # there and zooming and moving work the same. The depth reaches behind the camera, nothing is cut off near it
+        x, y, width, height = viewport
+        half_width = self.opts["distance"] * math.tan(math.radians(self.opts["fov"] / 2))
+        half_height = half_width * height / max(width, 1)
+        depth = 10 * self.opts["distance"] + 2 * GRID_SIZE_MAX + self.opts["center"].length()
+        matrix = QMatrix4x4()
+        matrix.ortho(half_width * (2 * (region[0] - x) / width - 1), half_width * (2 * (region[0] + region[2] - x) / width - 1),
+                     half_height * (2 * (region[1] - y) / height - 1),
+                     half_height * (2 * (region[1] + region[3] - y) / height - 1), -depth, depth)
+        return matrix
+
+    def facing_plane(self):
+        # the plane a parallel view looks straight at: the grids of the others are lines there and would cover the axes
+        if not self.perspective:
+            for plane, angles in PLANE_VIEWS.items():
+                if angles == (self.opts["elevation"], self.opts["azimuth"]):
+                    return plane
+        return None
+
     def needed_grid(self):
-        # half size of the grid that reaches past the edges of the view from the current camera, and its line distance
+        # half size of the grid that reaches past the edges of the view from the current camera, its line distance and
+        # the only plane it is drawn on (None: all)
         center = self.opts["center"]
         distance = self.opts["distance"]
         reach = max(abs(center.x()), abs(center.y()), abs(center.z())) + 1.5 * distance
         size = min(max(math.ceil(reach / GRID_SIZE_STEP), 1) * GRID_SIZE_STEP, GRID_SIZE_MAX)
         coarser = max(0, math.floor(math.log10(max(distance, 1) / GRID_COARSER_DISTANCE)) + 1)
-        return size, min(GRID_STEP * 10 ** coarser, size) # not wider than the grid, it would have no lines
+        return size, min(GRID_STEP * 10 ** coarser, size), self.facing_plane() # not wider than the grid, it would have no lines
 
     def wheelEvent(self, event):
         # zoom on the point under the cursor: the part where the cursor points at it, else the depth of the orbit
@@ -211,8 +290,8 @@ class View3D(gl.GLViewWidget):
 
     def paintGL(self):
         grid = self.needed_grid()
-        if grid != (self.grid_size, self.grid_step):
-            self.grid_size, self.grid_step = grid
+        if grid != (self.grid_size, self.grid_step, self.grid_plane):
+            self.grid_size, self.grid_step, self.grid_plane = grid
             self.grid.setData(pos=grid_lines(*grid))
             self.axis_lines.setData(pos=axis_lines(self.grid_size))
         super().paintGL()

@@ -2,9 +2,13 @@ import filecmp
 import json
 import os
 import shutil
+import tempfile
+import zipfile
+import zlib
 
 import numpy as np
 
+from Backend.i18n import tr
 from Backend.rotaryFrame import rotation_x, rotation_y, rotation_z
 
 DEFAULT_FOLDER = os.path.abspath(os.path.join(os.path.dirname(__file__), "../Machine"))
@@ -17,6 +21,10 @@ DEFAULT_DIRECTION = {"X": "+X", "Y": "+Y", "Z": "+Z", "A": "+X", "B": "+Y", "C":
 DEFAULT_LIMITS = {"X": (0.0, 235.0), "Y": (0.0, 235.0), "Z": (0.0, 152.0), # like Macros/printer.cfg
                   "A": (-180.0, 180.0), "B": (-180.0, 180.0), "C": (-180.0, 180.0)}
 COLORS = ("#8c96a0", "#5b8fc7", "#6fae7c", "#d0a24c", "#b57bb8", "#c9705f", "#58b0b0")
+
+
+class ConfigurationError(Exception):
+    """A configuration can't be saved or imported, the text says why"""
 
 
 def transform(rotation = None, translation = (0, 0, 0)):
@@ -64,9 +72,10 @@ class MachinePart:
                 setattr(part, key, data[key])
         for key in ("pivot", "position", "rotation"):
             values = [float(value) for value in getattr(part, key)]
-            if len(values) != 3:
+            if len(values) != 3 or not np.isfinite(values).all():
                 raise ValueError(key)
             setattr(part, key, values)
+        part.name = str(part.name)
         part.file = os.path.basename(part.file) # only files of the folder
         if part.axis not in AXES:
             part.axis = ""
@@ -86,6 +95,20 @@ class MachinePart:
             rotation, pivot = rotation_about(direction, value), np.array(self.pivot)
             return transform(rotation, pivot - rotation @ pivot)
         return transform(translation=direction * value if self.axis else (0, 0, 0))
+
+
+def find(parts, id):
+    return next((part for part in parts if part.id == id), None)
+
+
+def ancestors(parts, part):
+    # the parts it is attached to, from the next one to the first
+    result = []
+    part = find(parts, part.parent)
+    while part is not None and part not in result:
+        result.append(part)
+        part = find(parts, part.parent)
+    return result
 
 
 class MachineModel:
@@ -108,31 +131,89 @@ class MachineModel:
             return # the file is created on save
         try:
             with open(self.file_path(), encoding="utf-8") as f:
-                data = json.load(f)
-            parts = [MachinePart.from_dict(entry) for entry in data.get("parts", [])]
-            limits = {axis: [float(low), float(high)] for axis, (low, high) in data.get("limits", {}).items()
-                      if axis in AXES}
+                self.parts, self.limits = self.read(json.load(f))
         except (ValueError, KeyError, TypeError, AttributeError):
             # kept beside it, the next save would overwrite it
             self.broken_file = os.path.join(self.folder, "machine.broken.json")
             os.replace(self.file_path(), self.broken_file)
-            return
-        self.parts = parts
-        self.limits.update(limits)
-        for part in self.parts: # a parent that is missing or a circle would lose the part
-            if self.get(part.parent) is None or part in self.ancestors(part):
+
+    @staticmethod
+    def read(data):
+        # the parts and limits of the content of a machine.json, an error of Python if it isn't one
+        parts = [MachinePart.from_dict(entry) for entry in data["parts"]]
+        if len({part.id for part in parts}) < len(parts):
+            raise ValueError("id")
+        limits = {axis: list(values) for axis, values in DEFAULT_LIMITS.items()}
+        for axis, (low, high) in data.get("limits", {}).items():
+            if axis in AXES:
+                limits[axis] = [float(low), float(high)]
+                if not np.isfinite(limits[axis]).all():
+                    raise ValueError(axis)
+        for part in parts: # a parent that is missing or a circle would lose the part
+            if find(parts, part.parent) is None or part in ancestors(parts, part):
                 part.parent = None
+        return parts, limits
+
+    def text(self):
+        # the content of machine.json
+        data = {"version": VERSION, "limits": self.limits, "parts": [part.to_dict() for part in self.parts]}
+        return json.dumps(data, indent=2, ensure_ascii=False)
 
     def save(self):
         os.makedirs(self.folder, exist_ok=True)
-        data = {"version": VERSION, "limits": self.limits, "parts": [part.to_dict() for part in self.parts]}
         with open(self.file_path(), "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
+            f.write(self.text())
+
+    ############################### Configurations
+
+    def export_configuration(self, path):
+        # the whole model in one .zip: machine.json and the STL files
+        files = sorted({part.file for part in self.parts})
+        missing = [name for name in files if not os.path.isfile(os.path.join(self.folder, name))]
+        if missing:
+            raise ConfigurationError(tr("These STL files are missing: {files}").format(files=", ".join(missing)))
+        unfinished = path + ".tmp" # an existing configuration is only replaced by a complete one
+        try:
+            with zipfile.ZipFile(unfinished, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr(FILE_NAME, self.text())
+                for name in files:
+                    archive.write(os.path.join(self.folder, name), name)
+            os.replace(unfinished, path)
+        except OSError as error:
+            if os.path.exists(unfinished):
+                os.remove(unfinished)
+            raise ConfigurationError(str(error))
+
+    def import_configuration(self, path):
+        # replaces the model by a saved one. Everything is read before anything changes, a bad file changes nothing
+        with tempfile.TemporaryDirectory() as folder:
+            try:
+                with zipfile.ZipFile(path) as archive:
+                    parts, limits = self.read(json.loads(archive.read(FILE_NAME).decode("utf-8")))
+                    for name in {part.file for part in parts}:
+                        with archive.open(name) as source, open(os.path.join(folder, name), "wb") as target:
+                            shutil.copyfileobj(source, target)
+            except (zipfile.BadZipFile, ValueError, KeyError, TypeError, AttributeError, RuntimeError, EOFError,
+                    zlib.error, OSError):
+                raise ConfigurationError(tr("{name} is not a valid machine configuration").format(
+                    name=os.path.basename(path)))
+            try:
+                # a file of the old model with the same name but another content stays until the new one is saved
+                names = {name: self.copy_file(os.path.join(folder, name)) for name in {part.file for part in parts}}
+            except OSError as error:
+                raise ConfigurationError(str(error))
+        for part in parts:
+            part.file = names[part.file]
+        old = {part.file for part in self.parts}
+        self.parts, self.limits = parts, limits
+        self.save()
+        for name in old:
+            self.remove_file(name)
 
     ############################### Parts
 
     def get(self, id):
-        return next((part for part in self.parts if part.id == id), None)
+        return find(self.parts, id)
 
     def children(self, parent):
         # parent: a part, None for the ones that are attached to nothing
@@ -140,13 +221,7 @@ class MachineModel:
         return [part for part in self.parts if part.parent == id]
 
     def ancestors(self, part):
-        # the parts it is attached to, from the next one to the first
-        result = []
-        part = self.get(part.parent)
-        while part is not None and part not in result:
-            result.append(part)
-            part = self.get(part.parent)
-        return result
+        return ancestors(self.parts, part)
 
     def possible_parents(self, part):
         # not itself and nothing that hangs on it

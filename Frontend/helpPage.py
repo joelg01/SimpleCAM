@@ -102,6 +102,7 @@ The selected cycle has handles in the 2D views.
 The **3D** tab shows the part after the selected cycle (or all cycles), with the finished shapes, not the tool paths.
 - **Left mouse** rotates, **middle mouse** or **Ctrl + left mouse** moves, the **wheel** zooms on the cursor.
 - **Grid** shows or hides the grid and the axes.
+- **XY**, **XZ** and **YZ** in the corner of the view look straight at that plane. **Perspective** not ticked shows everything in the same scale, also what is further away, for exact views.
 
 ## Simulation
 **Simulate** shows the moves of the whole program in the 2D and 3D views and plays them with the tool. They are the same moves the machine gets.
@@ -180,12 +181,13 @@ The **Settings** page chooses the language of the app, its color theme and how t
 **Settings > Edit Machine Model** puts a 3D model of the machine together from STL files. So far the model is only shown there, the simulation doesn't use it yet.
 
 - Export **one STL file per part that moves as one piece** (frame, carriages, head, table), in mm, Z up, all from the same zero and with every axis at 0. Then they fit together without placing them.
-- **Add STL Files** copies the files into the folder Machine of the app. **Modify** (or a right-click on a part) replaces the file of a part or deletes the part.
+- **Add STL** copies the files into the folder Machine of the app. **Modify** (or a right-click on a part) replaces the file of a part or deletes the part.
 - **Attached to** is the part that carries it: the part goes along with every movement of that one.
 - **Moved by** is the axis that moves it against that part, **Direction** where it goes when the axis value gets larger. **A table moves the opposite way of its axis**, choose the minus direction there.
 - A, B and C turn the part around a line through the **Pivot**.
 - **Position** and **Rotation** place a file that was exported from another zero.
-- **The sliders** below the view move the axes to check the model. Click a part in the view to select it, its arrow shows the movement.
+- **Configuration** saves the whole model with its STL files in one .zip file, as a backup or for another computer, and imports such a file. **The import replaces the current model**, it asks to save it first.
+- **The sliders** below the view move the axes to check the model. Click a part in the view to select it, its arrow shows the movement. The buttons in the corner look straight at a plane and turn the perspective off, like in the other 3D views.
 """)),
     (N_("Machine Setup (Klipper)"), tr("""
 The jobs are plain G1/G2/G3 moves, split into pieces of at most 0.2 s so the feed override acts quickly, plus a few small macros (tool, spindle, rotary axes). They are in the folder **Macros** of the app, a copy of the Klipper config directory (~/printer_data/config).
