@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushBu
     QStyleOptionSlider, QToolTip, QVBoxLayout, QWidget
 
 from Backend.i18n import tr
+from Frontend import appSettings
 from Frontend.colors import Colors
 
 FRAME_MS = 33 # between two pictures while it plays
@@ -153,6 +154,7 @@ class SimulationBar(QWidget):
     """
     stateChanged = Signal(object)
     pathToggled = Signal(bool) # the lines of the moves shown or not
+    machineToggled = Signal(bool) # the machine model shown or not
 
     def __init__(self):
         super().__init__()
@@ -203,6 +205,15 @@ class SimulationBar(QWidget):
                                     "Not ticked: only the tool, and in 3D the cut surface"))
         self.path_box.toggled.connect(self.pathToggled)
         controls.addWidget(self.path_box)
+        self.machine_box = QCheckBox(tr("Machine"))
+        self.machine_box.setChecked(appSettings.saved_machine())
+        self.machine_box.setStyleSheet(f"color: {Colors.text}; font-weight: bold;")
+        self.machine_box.setToolTip(tr("Ticked: the 3D view shows the machine model with the workpiece on its table, "
+                                       "and the axes are checked against their travel"))
+        self.machine_box.toggled.connect(appSettings.save_machine) # the next start has it like this
+        self.machine_box.toggled.connect(self.machineToggled)
+        self.machine_box.hide() # until there is a model
+        controls.addWidget(self.machine_box)
 
         # the running cycle on the left, cut off if it is too long, what the colors mean on the right
         self.cycle_label = QLabel()
@@ -220,11 +231,26 @@ class SimulationBar(QWidget):
         info.addWidget(self.cycle_label, 1)
         info.addWidget(self.skipped_label)
         info.addWidget(legend)
+        # where the axes of the machine model are, and the cycles that don't fit on the machine
+        self.machine_row = QWidget()
+        self.machine_label = QLabel()
+        self.machine_label.setTextFormat(Qt.RichText)
+        self.machine_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.machine_errors = QLabel()
+        self.machine_errors.setStyleSheet(f"color: {Colors.error};")
+        self.machine_errors.hide()
+        machine = QHBoxLayout(self.machine_row)
+        machine.setContentsMargins(4, 0, 4, 2)
+        machine.setSpacing(4)
+        machine.addWidget(self.machine_label, 1)
+        machine.addWidget(self.machine_errors)
+        self.machine_row.hide()
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(0)
         box.addLayout(controls)
         box.addLayout(info)
+        box.addWidget(self.machine_row)
 
     def button(self, shape, tooltip, action):
         button = QPushButton()
@@ -279,6 +305,34 @@ class SimulationBar(QWidget):
         self.cycle_label.setText(text)
         self.cycle_label.setToolTip(text)
         self.stateChanged.emit(state)
+
+    ############################### machine model
+
+    def set_machine_available(self, available):
+        self.machine_box.setVisible(available)
+        self.set_machine_errors([])
+
+    def set_machine_errors(self, errors):
+        # (cycle, reason) of the cycles the machine can't run
+        self.machine_errors.setVisible(bool(errors))
+        self.machine_errors.setText(tr("Doesn't fit on the machine: {count}").format(count=len(errors)))
+        self.machine_errors.setToolTip("\n".join(f"{name}: {reason}" for name, reason in errors))
+
+    def show_machine_position(self, values, past = (), problem = ""):
+        # values: axis -> position, past: the axes past their travel, in red. None hides the row
+        self.machine_row.setVisible(values is not None)
+        if values is None:
+            return
+        texts = []
+        for axis, value in values.items():
+            text = f"{axis}&nbsp;{value + 0.0:.1f}"
+            texts.append(f'<span style="color: {Colors.error};">{text}</span>' if axis in past else text)
+        if problem:
+            texts.append(f'<span style="color: {Colors.error};">{html.escape(problem)}</span>')
+        self.machine_label.setText("&nbsp;&nbsp; ".join(texts))
+        self.machine_label.setToolTip(html.escape(problem) if problem else
+                                      tr("Axis positions of the machine model, red past their travel. They depend on where "
+                                         "the model has the workpiece, the real machine uses its own zero"))
 
     ############################### playing
 

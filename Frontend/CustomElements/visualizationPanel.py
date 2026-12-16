@@ -2,16 +2,18 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QButtonGroup, QCheckBox, QHBoxLayout, QPushButton, QSplitter, QStackedWidget, QVBoxLayout
 
 from Backend.i18n import tr
+from Backend.machineKinematics import MachineKinematics
 from Backend.materialRemoval import MaterialRemoval, supported
 from Backend.simulation import Timeline
 from Frontend import appSettings
 from Frontend.colors import Colors, tab_style
 from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
 from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
+from Frontend.CustomElements.machineParts import MachineParts
 from Frontend.CustomElements.simulationBar import SimulationBar
 from Frontend.CustomElements.userLabels import UserBigLabel
 from Frontend.CustomElements.userWidgets import UserNoInteractWidget
-from Frontend.CustomElements.view3D import View3D
+from Frontend.CustomElements.view3D import TOOL_LENGTH, View3D
 from Frontend.CustomElements.visualizationView import VisualizationView
 
 SIMULATION_DELAY = 250 # ms after the last change until the moves are calculated again, not on every step of a drag
@@ -22,11 +24,11 @@ class VisualizationPanel(UserNoInteractWidget):
     The box with the views of a program: the top view (XY) above the side view (XZ), or the 3D view, switched by the
     2D / 3D tabs of its header. The program page and the machine page each have one, both show the program of the
     handler. editable: the selected cycle has handles to drag in the 2D views, and the program can be simulated (the
-    machine page shows the real tool instead)
+    machine page shows the real tool instead). machine_model: the MachineModel the simulation shows in 3D, None without
     """
     cycleSimulated = Signal(int) # row of the cycle the simulation runs, -1 without one
 
-    def __init__(self, handler, library, title = None, editable = True):
+    def __init__(self, handler, library, title = None, editable = True, machine_model = None):
         super().__init__()
         self.handler = handler
         self.library = library
@@ -44,6 +46,10 @@ class VisualizationPanel(UserNoInteractWidget):
 
         # the 2D views or the 3D view, the tabs in the header switch
         self.view_3d = View3D()
+        self.machine_model = machine_model
+        self.machine_parts = None if machine_model is None else MachineParts(self.view_3d, machine_model)
+        self.kinematics = None # of the model with the simulated stock, None while the machine isn't simulated
+        self.simulated_state = None # the State shown
         self.stack = QStackedWidget()
         self.stack.addWidget(splitter)
         self.stack.addWidget(self.view_3d)
@@ -114,6 +120,7 @@ class VisualizationPanel(UserNoInteractWidget):
         self.show_all_box.toggled.connect(self.set_show_all)
         self.simulate_button.toggled.connect(self.set_simulating)
         self.simulation.stateChanged.connect(self.show_simulation_state)
+        self.simulation.machineToggled.connect(self.update_machine)
         for view in (self.xy, self.xz, self.view_3d):
             self.simulation.pathToggled.connect(view.set_path_visible)
 
@@ -166,6 +173,7 @@ class VisualizationPanel(UserNoInteractWidget):
         for view in (self.xy, self.xz, self.view_3d):
             view.set_timeline(None)
         self.show_simulation_state(None)
+        self.update_machine()
 
     def calculate_simulation(self):
         self.simulation_timer.stop()
@@ -175,6 +183,7 @@ class VisualizationPanel(UserNoInteractWidget):
         restart = program is not self.simulated_program
         if not restart and timeline.same_moves(self.simulated_moves) and (
                 stock is self.simulated_stock or stock is not None and stock.same_block(self.simulated_stock)):
+            self.update_machine() # the model may have changed
             return # e.g. only another cycle selected, the stock stays cut
         self.simulated_program, self.simulated_moves, self.simulated_stock = program, timeline, stock
         for view in (self.xy, self.xz, self.view_3d):
@@ -189,12 +198,54 @@ class VisualizationPanel(UserNoInteractWidget):
             return (cycle.inner if cycle.pattern else cycle).color
 
         self.simulation.set_timeline(timeline, program.label, color, restart)
+        self.update_machine()
+
+    def update_machine(self):
+        # the machine model for the simulated moves, after a change of them, of the model or of its checkbox
+        parts = self.machine_parts is not None and bool(self.machine_model.parts)
+        self.simulation.set_machine_available(parts)
+        self.kinematics = None
+        if self.simulating() and parts and self.simulation.machine_box.isChecked() and self.simulated_moves is not None:
+            self.kinematics = MachineKinematics(self.machine_model, self.simulated_stock)
+            if self.kinematics.problem is None:
+                program = self.simulated_program
+                self.simulation.set_machine_errors([(program.label(row), reason) for row, reason
+                                                    in self.kinematics.check(self.simulated_moves)])
+        self.show_machine()
+
+    def show_machine(self):
+        # the machine at the time of the simulation
+        state, kinematics = self.simulated_state, self.kinematics
+        pose = None
+        if kinematics is not None and kinematics.problem is None and state is not None:
+            pose = kinematics.pose(state.part, state.run)
+        if kinematics is None:
+            self.simulation.show_machine_position(None)
+        elif kinematics.problem is not None:
+            self.simulation.show_machine_position({}, [], kinematics.problem)
+        elif pose is not None:
+            self.simulation.show_machine_position(pose.values, kinematics.past_travel(pose.values),
+                                                  "" if kinematics.can_turn(state.run) else
+                                                  tr("the rotary axes of the machine model can't turn like this"))
+        else:
+            self.simulation.show_machine_position({})
+        if self.stack.currentWidget() is not self.view_3d and pose is not None:
+            return # its files are read when the 3D view is shown
+        if pose is not None:
+            self.machine_parts.load()
+        # with the machine the tool reaches up to the spindle
+        self.view_3d.tool_length = state.run.length if pose is not None and state.run.length > 0 else TOOL_LENGTH
+        self.view_3d.set_machine(pose)
+        self.view_3d.set_tool(None if state is None else (state.part, state.axis, state.radius))
 
     def show_simulation_state(self, state):
         # the State of the Timeline in all views, None: no tool and no running cycle
+        self.simulated_state = state
         self.set_tool(None if state is None else (state.part, state.axis, state.radius))
         for view in (self.xy, self.xz, self.view_3d):
             view.set_simulation_state(state)
+        if self.kinematics is not None:
+            self.show_machine()
         row = -1 if state is None else state.row
         if row != self.simulated_row:
             self.simulated_row = row
@@ -205,6 +256,8 @@ class VisualizationPanel(UserNoInteractWidget):
         self.stack.setCurrentWidget(self.view_3d if show_3d else self.stack.widget(0))
         self.grid_box.setVisible(show_3d)
         self.refresh()
+        if show_3d and self.kinematics is not None:
+            self.show_machine()
 
     def set_show_all(self, show_all):
         self.handler.show_all_cycles = show_all

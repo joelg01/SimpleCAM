@@ -1,61 +1,18 @@
-import math
-
 import numpy as np
 from OpenGL import GL
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QVector3D
-import pyqtgraph as pg
+from PySide6.QtGui import QColor
 import pyqtgraph.opengl as gl
 
-from Backend.machineModel import DIRECTIONS, ROTARY, rotation_about
-from Backend.stlFile import StlError, read_stl
+from Backend.machineModel import DIRECTIONS, ROTARY, TOOL, WORKPIECE, rotation_about
 from Frontend.colors import AXIS_COLORS
-from Frontend.CustomElements.view3D import AMBIENT, COLOR_ACTIVE, LIGHT, View3D, ray_hit
+from Frontend.CustomElements.machineParts import MachineParts
+from Frontend.CustomElements.view3D import TOOL_COLOR, View3D
 
 CLICK_DISTANCE = 4 # px the mouse may move between press and release of a click
 ARC_ANGLE = 270 # degrees of the arrow around a rotary axis
-
-
-class PartMesh:
-    """The triangles of an STL file and how they are drawn"""
-    def __init__(self, triangles):
-        self.corners = triangles
-        normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
-        self.normals = normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
-        points = triangles.reshape(-1, 3)
-        self.low, self.high = points.min(axis=0), points.max(axis=0)
-        self.matrix = np.identity(4) # from the file to the machine as shown
-        self.look = None # color and rotation the vertex colors were made for
-        self.item = gl.GLMeshItem(vertexes=points.astype(np.float32), vertexColors=self.shades(np.ones(3)),
-                                  faces=np.arange(len(points), dtype=np.uint32).reshape(-1, 3),
-                                  smooth=True, computeNormals=False, glOptions=View3D.solid_options())
-
-    def shades(self, color):
-        # the light stays where it is while the part turns
-        light = self.matrix[:3, :3].T @ (LIGHT / np.linalg.norm(LIGHT))
-        shade = AMBIENT + (1 - AMBIENT) * (0.5 + 0.5 * self.normals @ light)
-        return View3D.rgba(np.repeat(shade, 3)[:, np.newaxis] * color)
-
-    def show(self, matrix, color, visible):
-        self.matrix = matrix
-        self.item.setTransform(pg.Transform3D(*matrix.flatten()))
-        look = np.concatenate((color, matrix[:3, :3].flatten()))
-        if self.look is None or not np.allclose(look, self.look):
-            self.look = look
-            self.item.opts["meshdata"].setVertexColors(self.shades(color))
-            self.item.meshDataChanged()
-        self.item.setVisible(visible)
-
-    def box(self):
-        # the corners of its bounding box on the machine
-        corners = np.array([(x, y, z) for x in (self.low[0], self.high[0]) for y in (self.low[1], self.high[1])
-                            for z in (self.low[2], self.high[2])])
-        return corners @ self.matrix[:3, :3].T + self.matrix[:3, 3]
-
-    def ray_hit(self, origin, direction):
-        # the rotation keeps lengths, so the distance is the same in the coordinates of the file
-        rotation = self.matrix[:3, :3]
-        return ray_hit(rotation.T @ (origin - self.matrix[:3, 3]), rotation.T @ direction, self.corners)
+MOUNT_COLORS = {TOOL: (*TOOL_COLOR[:3], 1.0), WORKPIECE: (0.65, 0.1, 0.75, 1.0)} # of the crosses where they are mounted
+MOUNT_SIZE = 0.04 # of the whole machine, half the size of such a cross
 
 
 class MachineModelView(View3D):
@@ -68,63 +25,64 @@ class MachineModelView(View3D):
         self.model = model
         self.values = {} # axis: value shown
         self.selected = None
-        self.meshes = {} # part id: PartMesh
-        self.files = {} # part id: the file its mesh was read from
-        self.file_errors = {} # part id: why its file can't be shown
+        self.parts = MachineParts(self, model)
+        self.file_errors = self.parts.errors # part id: why its file can't be shown
         self.press = None
         self.fitted = False # the page fits the camera to the first parts and after an import
         self.arrow = gl.GLLinePlotItem(width=3, mode="lines", glOptions={GL.GL_DEPTH_TEST: False, GL.GL_BLEND: False})
         self.arrow.setDepthValue(9) # drawn over the parts
         self.arrow.hide()
         self.addItem(self.arrow)
+        self.mounts = gl.GLLinePlotItem(width=3, mode="lines", glOptions={GL.GL_DEPTH_TEST: False, GL.GL_BLEND: False})
+        self.mounts.setDepthValue(9)
+        self.mounts.hide()
+        self.addItem(self.mounts)
 
     def load_parts(self):
-        # reads the files of new parts and removes the meshes of deleted ones
-        files = {part.id: part.file for part in self.model.parts}
-        for id in [id for id, file in self.files.items() if files.get(id) != file]:
-            del self.files[id]
-            self.file_errors.pop(id, None)
-            if id in self.meshes:
-                self.removeItem(self.meshes.pop(id).item)
-        for part in self.model.parts:
-            if part.id in self.files:
-                continue
-            self.files[part.id] = part.file
-            try:
-                self.meshes[part.id] = PartMesh(read_stl(self.model.stl_path(part)))
-            except StlError as error:
-                self.file_errors[part.id] = str(error)
-                continue
-            self.addItem(self.meshes[part.id].item)
+        self.parts.load()
         self.refresh()
 
     def refresh(self):
         transforms = self.model.transforms(self.values)
-        for part in self.model.parts:
-            mesh = self.meshes.get(part.id)
-            if mesh is not None:
-                color = COLOR_ACTIVE if part is self.selected else np.array(QColor(part.color).getRgbF()[:3])
-                mesh.show(transforms[part.id] @ part.placement(), color, part.visible)
+        self.parts.show(transforms, selected=self.selected)
         self.show_arrow(transforms)
+        self.show_mounts(transforms)
         self.update()
 
     def fit(self):
-        boxes = [self.meshes[part.id].box() for part in self.model.parts if part.visible and part.id in self.meshes]
-        if not boxes:
-            return
-        points = np.vstack(boxes)
+        corners = self.parts.corners()
+        if corners is not None:
+            self.show_axes(self.fit_points(corners))
+            self.fitted = True
+
+    def show_mounts(self, transforms):
+        # a cross where the tool and the workpiece are mounted
+        corners = self.parts.corners()
+        size = MOUNT_SIZE * float(np.linalg.norm(np.ptp(corners, axis=0))) if corners is not None else 10.0
+        points, colors = [], []
+        for kind, color in MOUNT_COLORS.items():
+            part = self.model.carrier(kind)
+            if part is not None:
+                cross = np.kron(np.identity(3), [[size], [-size]]) + part.mount
+                points.append(cross @ transforms[part.id][:3, :3].T + transforms[part.id][:3, 3])
+                colors += [color] * len(cross)
+        if points:
+            self.mounts.setData(pos=np.vstack(points), color=np.array(colors, dtype=np.float32))
+        self.mounts.setVisible(bool(points))
+
+    def default_mount(self, part, kind):
+        # a likely place for the tool (the middle below the part) or the workpiece (the middle on top of it)
+        mesh = self.parts.meshes.get(part.id)
+        if mesh is None:
+            return [0.0, 0.0, 0.0]
+        points = mesh.corners.reshape(-1, 3) @ part.placement()[:3, :3].T + part.placement()[:3, 3]
         low, high = points.min(axis=0), points.max(axis=0)
-        size = max(float(np.linalg.norm(high - low)), 1.0)
-        # the field of view is the one across the width, the sphere around the parts has to fit the height as well
-        half_angle = math.atan(math.tan(math.radians(self.opts["fov"] / 2)) * min(self.height() / max(self.width(), 1), 1))
-        self.setCameraPosition(pos=QVector3D(*((low + high) / 2)), distance=0.5 * size / math.sin(half_angle))
-        self.show_axes(size)
-        self.fitted = True
+        return [round(float(value), 3) for value in (*((low + high) / 2)[:2], low[2] if kind == TOOL else high[2])]
 
     def show_arrow(self, transforms):
         # along the movement of a linear axis from the middle of the part, around the axis of a rotary one
         part = self.selected
-        mesh = self.meshes.get(part.id) if part is not None else None
+        mesh = self.parts.meshes.get(part.id) if part is not None else None
         if part is None or not part.axis:
             self.arrow.hide()
             return
@@ -157,21 +115,7 @@ class MachineModelView(View3D):
 
     def hit(self, position):
         # (distance, part id) of the nearest part under a point of the widget, None for none
-        origin, direction = self.cursor_ray(position)
-        hits = []
-        for id, mesh in self.meshes.items():
-            distance = mesh.ray_hit(origin, direction) if mesh.item.visible() else None
-            if distance is not None:
-                hits.append((distance, id))
-        return min(hits, default=None)
-
-    def point_under(self, position):
-        # zooming goes to the part under the cursor
-        hit = self.hit(position)
-        if hit is None:
-            return super().point_under(position)
-        origin, direction = self.cursor_ray(position)
-        return origin + hit[0] * direction
+        return self.parts.hit(*self.cursor_ray(position))
 
     def mousePressEvent(self, event):
         self.press = event.position() if event.button() == Qt.LeftButton else None

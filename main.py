@@ -18,6 +18,7 @@ from Frontend.machinePage import MachinePage
 from Frontend.mainPage import MainPage
 from Frontend.preparePage import PreparePage
 from Frontend.settingsPage import SettingsPage
+from Backend.machineModel import MachineModel
 from Backend.toolLibrary import ToolLibrary
 
 
@@ -47,7 +48,8 @@ class MainWindow(QMainWindow):
 
         # Create pages
         self.library = ToolLibrary() # one tool library for all pages
-        self.main_page = MainPage(self.library)
+        self.machine_model = MachineModel()
+        self.main_page = MainPage(self.library, self.machine_model) # simulates the program on the machine model
         self.machine_page = MachinePage(self.main_page, self.library) # runs the program of the main page
         self.prepare_page = PreparePage(self.library) # tools, DXF import
         self.about_page = HelpPage()
@@ -59,7 +61,7 @@ class MainWindow(QMainWindow):
         for page in self.pages.values():
             self.stack.addWidget(page)
         # the editor of the machine model is seldom needed, it opens from the settings page and has no page button
-        self.model_page = MachineModelPage()
+        self.model_page = MachineModelPage(self.machine_model)
         self.stack.addWidget(self.model_page)
         self.settings_page.machineModelRequested.connect(self.show_model_page)
         self.model_page.back_button.clicked.connect(lambda: self.show_page("Settings"))

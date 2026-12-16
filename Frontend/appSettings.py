@@ -11,6 +11,8 @@ GRID_KEY = "grid"
 VIEWS = ("2d", "3d")
 PERSPECTIVE_KEY = "perspective" # of the 3D views, as it was chosen last in one of them
 
+MACHINE_KEY = "simulated_machine" # whether the simulation shows the machine model
+
 
 def saved_language():
     return settings().value(LANGUAGE_KEY, i18n.DEFAULT)
@@ -35,6 +37,14 @@ def saved_perspective():
 
 def save_perspective(perspective):
     settings().setValue(PERSPECTIVE_KEY, perspective)
+
+
+def saved_machine():
+    return settings().value(MACHINE_KEY, True, type=bool)
+
+
+def save_machine(shown):
+    settings().setValue(MACHINE_KEY, shown)
 
 
 def save(language, theme, view, grid):

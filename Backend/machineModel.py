@@ -20,6 +20,7 @@ DIRECTIONS = {"+X": (1, 0, 0), "-X": (-1, 0, 0), "+Y": (0, 1, 0), "-Y": (0, -1, 
 DEFAULT_DIRECTION = {"X": "+X", "Y": "+Y", "Z": "+Z", "A": "+X", "B": "+Y", "C": "+Z"}
 DEFAULT_LIMITS = {"X": (0.0, 235.0), "Y": (0.0, 235.0), "Z": (0.0, 152.0), # like Macros/printer.cfg
                   "A": (-180.0, 180.0), "B": (-180.0, 180.0), "C": (-180.0, 180.0)}
+TOOL, WORKPIECE = "tool", "workpiece" # what a part can carry
 COLORS = ("#8c96a0", "#5b8fc7", "#6fae7c", "#d0a24c", "#b57bb8", "#c9705f", "#58b0b0")
 
 
@@ -56,10 +57,13 @@ class MachinePart:
         self.pivot = [0.0, 0.0, 0.0] # a point on the axis of a rotary axis
         self.position = [0.0, 0.0, 0.0] # places the STL, for files with another origin
         self.rotation = [0.0, 0.0, 0.0] # degrees around X, then Y, then Z of the machine
+        self.carries = "" # TOOL or WORKPIECE on the one part that carries it, for the simulation
+        self.mount = [0.0, 0.0, 0.0] # where: the spindle nose, or the point under the middle of the stock
         self.color = COLORS[0]
         self.visible = True
 
-    KEYS = ("id", "name", "file", "parent", "axis", "direction", "pivot", "position", "rotation", "color", "visible")
+    KEYS = ("id", "name", "file", "parent", "axis", "direction", "pivot", "position", "rotation", "carries", "mount",
+            "color", "visible")
 
     def to_dict(self):
         return {key: getattr(self, key) for key in self.KEYS}
@@ -70,7 +74,7 @@ class MachinePart:
         for key in cls.KEYS[1:]:
             if key in data:
                 setattr(part, key, data[key])
-        for key in ("pivot", "position", "rotation"):
+        for key in ("pivot", "position", "rotation", "mount"):
             values = [float(value) for value in getattr(part, key)]
             if len(values) != 3 or not np.isfinite(values).all():
                 raise ValueError(key)
@@ -79,6 +83,8 @@ class MachinePart:
         part.file = os.path.basename(part.file) # only files of the folder
         if part.axis not in AXES:
             part.axis = ""
+        if part.carries not in (TOOL, WORKPIECE):
+            part.carries = ""
         if part.direction not in DIRECTIONS:
             part.direction = DEFAULT_DIRECTION.get(part.axis, "+X")
         return part
@@ -226,6 +232,17 @@ class MachineModel:
     def possible_parents(self, part):
         # not itself and nothing that hangs on it
         return [other for other in self.parts if other is not part and part not in self.ancestors(other)]
+
+    def carrier(self, kind):
+        # the part that carries the TOOL or the WORKPIECE, None if none is chosen
+        return next((part for part in self.parts if part.carries == kind), None)
+
+    def set_carrier(self, part, kind, mount):
+        # kind "" for nothing; only one part carries the tool and one the workpiece
+        for other in self.parts:
+            if kind and other.carries == kind:
+                other.carries = ""
+        part.carries, part.mount = kind, [float(value) for value in mount]
 
     def used_axes(self):
         return [axis for axis in AXES if any(part.axis == axis for part in self.parts)]

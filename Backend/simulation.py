@@ -17,13 +17,13 @@ ARC_TOLERANCE = 0.01 # mm, how far the lines that show an arc may be away from i
 ARC_MAX_STEP = math.radians(30)
 
 # a cycle with moves: its row, start and end in s, the radius and corner radius of its tool, the direction up the tool
-# on the part and the rotation of its Frame (program to part)
-Run = namedtuple("Run", ["row", "start", "end", "radius", "corner", "axis", "rotation"])
+# on the part and the rotation of its Frame (program to part), the length of the tool and the angles (A, B, C)
+Run = namedtuple("Run", ["row", "start", "end", "radius", "corner", "length", "angles", "axis", "rotation"])
 # a cycle whose moves can't be calculated
 Skipped = namedtuple("Skipped", ["row", "reason"])
 # the simulation at one time. part: the tool tip on the part, axis: direction up the tool, segment: index of the running
-# segment (all before it are done), feed in mm/min (0 while the tool waits)
-State = namedtuple("State", ["row", "part", "axis", "radius", "segment", "feed"])
+# segment (all before it are done), feed in mm/min (0 while the tool waits), run: the Run of the cycle
+State = namedtuple("State", ["row", "part", "axis", "radius", "segment", "feed", "run"])
 
 
 def arc_points(start, end, center, ccw):
@@ -71,8 +71,8 @@ class Timeline:
                         parts.append(np.array(points[first:], dtype=float) @ frame.rotation.T + frame.point)
                     tool = program.library_tool(row, library)
                     radius = program.tool_radius(row, library)
-                    self.runs.append(Run(row, begin, self._time, radius, min(tool.corner_radius, radius), frame.tool_axis(),
-                                         frame.rotation))
+                    self.runs.append(Run(row, begin, self._time, radius, min(tool.corner_radius, radius), tool.values["length"],
+                                         (frame.a, frame.b, frame.c), frame.tool_axis(), frame.rotation))
             elif cycles[row].makes_toolpath():
                 self.skipped.append(Skipped(row, entry.split('MSG="', 1)[-1].rstrip('"')))
                 position = unknown
@@ -152,4 +152,4 @@ class Timeline:
         feed = self._feeds[segment]
         if time >= self.duration:
             segment, feed = len(self.kinds), 0 # everything is done
-        return State(run.row, point, run.axis, run.radius, segment, feed)
+        return State(run.row, point, run.axis, run.radius, segment, feed, run)

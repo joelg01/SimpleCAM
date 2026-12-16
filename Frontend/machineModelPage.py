@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog, QGridLayo
 
 from Backend.expression import evaluate
 from Backend.i18n import tr
-from Backend.machineModel import AXES, ConfigurationError, DEFAULT_DIRECTION, DIRECTIONS, MachineModel, ROTARY
+from Backend.machineModel import AXES, ConfigurationError, DEFAULT_DIRECTION, DIRECTIONS, ROTARY, TOOL, WORKPIECE
 from Frontend.colors import Colors, selected_item_style
 from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.hintBar import HintBar
@@ -45,6 +45,11 @@ HINTS = {
                 "The position along the axis doesn't matter. The line in the view shows the axis."),
     "limits": tr("**Travel**: the smallest and largest value of this axis, the range of its slider. It belongs to the axis, so "
                  "it is the same for every part the axis moves."),
+    "carries": tr("**Carries**: for the simulation, choose the part that holds the **tool** (the spindle) and the one the "
+                  "**workpiece** is on (the table). Each is on one part only. The crosses in the view show where."),
+    "mount": tr("**Tool / Workpiece**: the point in machine coordinates with every axis at 0. For the tool the **spindle "
+                "nose**, where the length of a tool is 0. For the workpiece the point on the table **under the middle of "
+                "the stock**."),
     "position": tr("**Position**: moves the STL file, for a file that wasn't exported from the zero of the machine. 0 for the "
                    "others."),
     "rotation": tr("**Rotation**: turns the STL file around its own zero by degrees around X, then Y, then Z, e.g. X = 90 for "
@@ -59,10 +64,10 @@ class MachineModelPage(QWidget):
     Editor of the machine model (Backend/machineModel.py), opened from the settings page: the tree of the parts, the
     parameters of the selected one and the machine in 3D with a slider per axis. Every change is saved right away.
     """
-    def __init__(self):
+    def __init__(self, model):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
-        self.model = MachineModel()
+        self.model = model # shared with the simulation
         self.active = None
         self.loaded = False # the STL files are read when the page is shown the first time
         self.param_widgets = {} # (key, index): input row
@@ -356,6 +361,10 @@ class MachineModelPage(QWidget):
                 self.add_numbers("pivot", [tr("Pivot {axis}").format(axis=axis) for axis in "XYZ"], part.pivot)
             self.add_numbers("limits", [tr("{axis} Minimum").format(axis=part.axis), tr("{axis} Maximum").format(axis=part.axis)],
                              self.model.limits[part.axis])
+        self.add_choice("carries", tr("Carries"), [(tr("(nothing)"), ""), (tr("Tool"), TOOL), (tr("Workpiece"), WORKPIECE)])
+        if part.carries:
+            name = tr("Spindle Nose {axis}") if part.carries == TOOL else tr("Workpiece {axis}")
+            self.add_numbers("mount", [name.format(axis=axis) for axis in "XYZ"], part.mount)
         self.add_numbers("position", [tr("Position {axis}").format(axis=axis) for axis in "XYZ"], part.position)
         self.add_numbers("rotation", [tr("Rotation {axis}").format(axis=axis) for axis in "XYZ"], part.rotation)
 
@@ -406,6 +415,8 @@ class MachineModelPage(QWidget):
         part = self.active
         if key == "axis" and value:
             part.direction = DEFAULT_DIRECTION[value]
+        if key == "carries":
+            self.model.set_carrier(part, value, self.view.default_mount(part, value) if value else part.mount)
         self.set_value(key, value)
         if key != "direction":
             # other rows and another tree; later, the dropdown that sent this would be deleted

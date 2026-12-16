@@ -46,7 +46,7 @@ PROGRAM_FILTER = tr("SimpleCAM Programs (*{extension});;All Files (*)").format(e
 class MainPage(QWidget):
     CYCLES_MIN_WIDTH = 150 # px, the cycle list grows for longer names
 
-    def __init__(self, library):
+    def __init__(self, library, machine_model = None):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
         self.handler = MainPageHandler()
@@ -89,7 +89,7 @@ class MainPage(QWidget):
         param_box.addWidget(self.param_list)
 
         # Visualization Box
-        self.visualization = VisualizationPanel(self.handler, self.library)
+        self.visualization = VisualizationPanel(self.handler, self.library, machine_model=machine_model)
         visu_widget = self.visualization
         self.xy_visualization, self.xz_visualization = self.visualization.views_2d()
 

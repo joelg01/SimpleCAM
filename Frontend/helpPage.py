@@ -109,7 +109,8 @@ The **3D** tab shows the part after the selected cycle (or all cycles), with the
 - The player below the views has play and pause, the cycle before and after, the time and the speed (1x is as fast as the machine). Click or drag the time to go there. The markers in the color of the cycles show **when each cycle starts**: the tooltip of the mark below names the cycle, a click on it goes there.
 - The colors show **cutting**, **plunging** and **travel** moves. Only the moves that have run are shown, not the ones ahead. The running cycle is green in the list, and **the 3D view cuts the stock as the tool moves**: what is left in corners or cut beside the shape of a cycle shows up there.
 - **Path** shows or hides the lines of the moves, without them the cut surface is easier to see.
-- It also cuts the cycles after **Rotate Axes**, from up to 8 directions. The part stays still and the tool tilts. Collisions of the head, the holder or the table aren't shown.
+- It also cuts the cycles after **Rotate Axes**, from up to 8 directions. The part stays still and the tool tilts. Collisions of the head, the holder or the table aren't detected.
+- With a **machine model** (Settings > Edit Machine Model) the 3D view shows the machine too: it stands still, and the workpiece moves with its table. The row below shows the positions of its axes, **red past their travel**, and "Doesn't fit on the machine" counts the cycles that go past it. The workpiece is where the model has it, **the real machine uses its own zero**. **Machine** shows or hides it, a part that hides the view can be turned off in the editor (Visible).
 - **A cycle needs a tool with cutting data** for the material of the Stock, else its moves can't be calculated. "Not simulated" counts those cycles, its tooltip says why.
 - The time comes from the feeds at 100 %. Acceleration, tool changes and turning the rotary axes aren't in it, **the machine takes longer**. Custom G-code isn't simulated.
 """)),
@@ -178,7 +179,7 @@ The **Settings** page chooses the language of the app, its color theme and how t
 - Programs and the tool database are saved the same way in every language, a program can be opened in either.
 """)),
     (N_("Machine Model"), tr("""
-**Settings > Edit Machine Model** puts a 3D model of the machine together from STL files. So far the model is only shown there, the simulation doesn't use it yet.
+**Settings > Edit Machine Model** puts a 3D model of the machine together from STL files. The simulation shows it, see below.
 
 - Export **one STL file per part that moves as one piece** (frame, carriages, head, table), in mm, Z up, all from the same zero and with every axis at 0. Then they fit together without placing them.
 - **Add STL** copies the files into the folder Machine of the app. **Modify** (or a right-click on a part) replaces the file of a part or deletes the part.
@@ -186,6 +187,7 @@ The **Settings** page chooses the language of the app, its color theme and how t
 - **Moved by** is the axis that moves it against that part, **Direction** where it goes when the axis value gets larger. **A table moves the opposite way of its axis**, choose the minus direction there.
 - A, B and C turn the part around a line through the **Pivot**.
 - **Position** and **Rotation** place a file that was exported from another zero.
+- **Carries** says which part holds the **tool** and which one the **workpiece** is on, each with a point: the spindle nose (where the length of a tool is 0) and the point on the table under the middle of the stock. **The simulation needs both.**
 - **Configuration** saves the whole model with its STL files in one .zip file, as a backup or for another computer, and imports such a file. **The import replaces the current model**, it asks to save it first.
 - **The sliders** below the view move the axes to check the model. Click a part in the view to select it, its arrow shows the movement. The buttons in the corner look straight at a plane and turn the perspective off, like in the other 3D views.
 """)),

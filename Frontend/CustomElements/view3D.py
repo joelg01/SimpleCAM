@@ -172,6 +172,7 @@ class View3D(gl.GLViewWidget):
         self.axes = []
         self.setCameraPosition(distance=800, elevation=40, azimuth=-65) # the grid, until there is a part to fit to
         self.perspective = appSettings.saved_perspective()
+        self.placement = np.identity(4) # from the part, the coordinates of all items, to where it is seen (Pose.placement)
         self.grid_size, self.grid_step, self.grid_plane = self.needed_grid()
         self.grid = gl.GLLinePlotItem(pos=grid_lines(self.grid_size, self.grid_step, self.grid_plane), color=GRID_COLOR, width=GRID_WIDTH,
                                       mode="lines", glOptions=line_options())
@@ -190,6 +191,9 @@ class View3D(gl.GLViewWidget):
         # the stock of the simulation, cut by the moves that have run, instead of the mesh of the finished shapes
         self.removal = None
         self.height_map = None
+        self.machine = None # MachineParts, when the view can show the machine model
+        self.machine_shown = False # by the simulation, the workpiece moves with its table
+        self.tool_length = TOOL_LENGTH
         self.removal_timer = QTimer(self)
         self.removal_timer.setSingleShot(True)
         self.removal_timer.timeout.connect(self.remove_material)
@@ -213,6 +217,37 @@ class View3D(gl.GLViewWidget):
         self.perspective = perspective
         self.update()
 
+    def viewMatrix(self):
+        # the camera stands beside the machine, the part can move with the table
+        return super().viewMatrix() * QMatrix4x4(*self.placement.flatten().tolist())
+
+    def set_machine(self, pose):
+        # the machine model at a Pose (Backend/machineKinematics.py), None hides it: the part stays still again
+        self.placement = np.identity(4) if pose is None else pose.placement
+        if pose is not None:
+            self.machine.show(pose.transforms, pose.machine, pose.placement)
+        elif self.machine is not None:
+            self.machine.hide()
+        shown, self.machine_shown = self.machine_shown, pose is not None
+        if self.machine_shown != shown:
+            # the whole machine, or the part again
+            corners = self.machine.corners() if self.machine_shown else None
+            if corners is not None:
+                self.fit_points(corners @ self.placement[:3, :3].T + self.placement[:3, 3])
+            elif self.fitted_stock is not None:
+                self.fit_camera(self.fitted_stock)
+        self.update()
+
+    def fit_points(self, points):
+        # the camera at a distance that shows all these points (as they are seen), from where it looks now. Returns
+        # the size of their box
+        low, high = points.min(axis=0), points.max(axis=0)
+        size = max(float(np.linalg.norm(high - low)), 1.0)
+        # the field of view is the one across the width, the sphere around the points has to fit the height as well
+        half_angle = math.atan(math.tan(math.radians(self.opts["fov"] / 2)) * min(self.height() / max(self.width(), 1), 1))
+        self.setCameraPosition(pos=QVector3D(*((low + high) / 2)), distance=0.5 * size / math.sin(half_angle))
+        return size
+
     def projectionMatrix(self, region, viewport):
         if self.perspective:
             return super().projectionMatrix(region, viewport)
@@ -230,7 +265,7 @@ class View3D(gl.GLViewWidget):
 
     def facing_plane(self):
         # the plane a parallel view looks straight at: the grids of the others are lines there and would cover the axes
-        if not self.perspective:
+        if not self.perspective and np.allclose(self.placement[:3, :3], np.identity(3)): # a turned part turns its grid
             for plane, angles in PLANE_VIEWS.items():
                 if angles == (self.opts["elevation"], self.opts["azimuth"]):
                     return plane
@@ -255,14 +290,14 @@ class View3D(gl.GLViewWidget):
             super().wheelEvent(event)
             return
         factor = ZOOM_PER_DEGREE ** delta
-        anchor = self.point_under(event.position())
+        anchor = self.placement[:3, :3] @ self.point_under(event.position()) + self.placement[:3, 3]
         center = np.array(self.opts["center"].toTuple())
         self.opts["center"] = QVector3D(*(anchor + (center - anchor) * factor))
         self.opts["distance"] *= factor
         self.update()
 
     def cursor_ray(self, position):
-        # camera position and direction of the line of sight through a point of the widget
+        # camera position and direction of the line of sight through a point of the widget, in the coordinates of the part
         viewport = self.getViewport()
         matrix, _ = (self.projectionMatrix(viewport, viewport) * self.viewMatrix()).inverted()
         x = 2 * position.x() / max(self.width(), 1) - 1
@@ -274,18 +309,22 @@ class View3D(gl.GLViewWidget):
 
     def point_under(self, position):
         origin, direction = self.cursor_ray(position)
+        distances = []
         if self.removal is not None:
-            distance = self.removal.ray_hit(origin, direction)
-            if distance is not None:
-                return origin + distance * direction
-        if self.triangles is not None and self.mesh is not None and self.mesh.visible():
-            distance = ray_hit(origin, direction, self.triangles)
-            if distance is not None:
-                return origin + distance * direction
+            distances.append(self.removal.ray_hit(origin, direction))
+        elif self.triangles is not None and self.mesh is not None and self.mesh.visible():
+            distances.append(ray_hit(origin, direction, self.triangles))
+        if self.machine is not None:
+            hit = self.machine.hit(origin, direction)
+            distances.append(None if hit is None else hit[0])
+        distance = min((distance for distance in distances if distance is not None), default=None)
+        if distance is not None:
+            return origin + distance * direction
         # the plane through the orbit center, facing the camera
         center = np.array(self.opts["center"].toTuple())
         view = center - np.array(self.cameraPosition().toTuple())
-        view /= np.linalg.norm(view)
+        view = self.placement[:3, :3].T @ view / np.linalg.norm(view)
+        center = self.placement[:3, :3].T @ (center - self.placement[:3, 3])
         return origin + direction * ((center - origin) @ view) / (direction @ view)
 
     def paintGL(self):
@@ -338,7 +377,7 @@ class View3D(gl.GLViewWidget):
         side /= np.linalg.norm(side)
         other = np.cross(axis, side)
         matrix = np.identity(4)
-        matrix[:3, 0], matrix[:3, 1], matrix[:3, 2], matrix[:3, 3] = side * radius, other * radius, axis * TOOL_LENGTH, tip
+        matrix[:3, 0], matrix[:3, 1], matrix[:3, 2], matrix[:3, 3] = side * radius, other * radius, axis * self.tool_length, tip
         self.tool.setTransform(pg.Transform3D(*matrix.flatten()))
         self.tool.show()
 
@@ -464,6 +503,9 @@ class View3D(gl.GLViewWidget):
         center = QVector3D(stock.x_min + stock.x_size / 2, stock.y_min + stock.y_size / 2,
                            (stock.z_top + stock.z_bottom) / 2)
         size = float(np.linalg.norm((stock.x_size, stock.y_size, stock.z_top - stock.z_bottom)))
+        if self.machine_shown:
+            self.show_axes(size) # the camera keeps showing the machine
+            return
         self.setCameraPosition(pos=center, distance=2.3 * size, elevation=40, azimuth=-65)
         self.show_axes(size)
 
