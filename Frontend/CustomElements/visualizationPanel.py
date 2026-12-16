@@ -24,13 +24,15 @@ class VisualizationPanel(UserNoInteractWidget):
     The box with the views of a program: the top view (XY) above the side view (XZ), or the 3D view, switched by the
     2D / 3D tabs of its header. The program page and the machine page each have one, both show the program of the
     handler. editable: the selected cycle has handles to drag in the 2D views, and the program can be simulated (the
-    machine page shows the real tool instead). machine_model: the MachineModel the simulation shows in 3D, None without
+    machine page shows the real tool instead). machine_model: the MachineModel shown in 3D, at the time of the simulation
+    or, on the machine page, at the position of the real machine. None without
     """
     cycleSimulated = Signal(int) # row of the cycle the simulation runs, -1 without one
 
     def __init__(self, handler, library, title = None, editable = True, machine_model = None):
         super().__init__()
         self.handler = handler
+        self.editable = editable
         self.library = library
         self.xy = VisualizationView(scene_class=XYVisualizationScene)
         self.xz = VisualizationView(scene_class=XZVisualizationScene)
@@ -50,6 +52,7 @@ class VisualizationPanel(UserNoInteractWidget):
         self.machine_parts = None if machine_model is None else MachineParts(self.view_3d, machine_model)
         self.kinematics = None # of the model with the simulated stock, None while the machine isn't simulated
         self.simulated_state = None # the State shown
+        self.live = None # (ToolPosition, tool radius) of the real machine, None while it isn't known
         self.stack = QStackedWidget()
         self.stack.addWidget(splitter)
         self.stack.addWidget(self.view_3d)
@@ -69,7 +72,11 @@ class VisualizationPanel(UserNoInteractWidget):
         self.show_all_box = QCheckBox(tr("Show all cycles"))
         self.show_all_box.setToolTip(tr("Ticked: the views show the whole program. "
                                         "Not ticked: only the cycles up to the selected one, to step through the program"))
-        for box in (self.show_all_box, self.grid_box):
+        # the machine model on the machine page, the simulation has its own checkbox in the player
+        self.machine_box = QCheckBox(tr("Machine"))
+        self.machine_box.setChecked(appSettings.saved_machine())
+        self.machine_box.hide() # until there is a model
+        for box in (self.show_all_box, self.grid_box, self.machine_box):
             box.setStyleSheet(f"QCheckBox {{ background-color: {Colors.background_button}; color: {Colors.text}; "
                               f"font-weight: bold; padding: 0px 8px; }}")
         header = QHBoxLayout()
@@ -93,6 +100,7 @@ class VisualizationPanel(UserNoInteractWidget):
         self.simulation_timer.setInterval(SIMULATION_DELAY)
         self.simulation_timer.timeout.connect(self.calculate_simulation)
         header.addWidget(self.simulate_button)
+        header.addWidget(self.machine_box)
         header.addWidget(self.grid_box)
         header.addWidget(self.show_all_box)
         header.addWidget(self.tab_2d)
@@ -120,6 +128,8 @@ class VisualizationPanel(UserNoInteractWidget):
         self.show_all_box.toggled.connect(self.set_show_all)
         self.simulate_button.toggled.connect(self.set_simulating)
         self.simulation.stateChanged.connect(self.show_simulation_state)
+        self.machine_box.toggled.connect(appSettings.save_machine)
+        self.machine_box.toggled.connect(self.update_live_machine)
         self.simulation.machineToggled.connect(self.update_machine)
         for view in (self.xy, self.xz, self.view_3d):
             self.simulation.pathToggled.connect(view.set_path_visible)
@@ -145,6 +155,8 @@ class VisualizationPanel(UserNoInteractWidget):
             else:
                 self.simulation_timer.start()
         self.refresh_3d()
+        if not self.editable:
+            self.update_live_machine()
 
     def refresh_3d(self):
         # while simulating the 3D view cuts the stock itself (MaterialRemoval). Where that isn't possible, with
@@ -253,11 +265,49 @@ class VisualizationPanel(UserNoInteractWidget):
             self.cycleSimulated.emit(row)
             self.refresh_3d()
 
+    ############################### the real machine
+
+    def set_live(self, live):
+        # the (ToolPosition, tool radius) of the real machine, None while it isn't known
+        self.live = live
+        self.set_tool(None if live is None else (live[0].part, live[0].axis, live[1]))
+        if self.isVisible():
+            self.show_live_machine()
+
+    def update_live_machine(self):
+        # after a change of the model (its editor is another page), of its checkbox or of the view
+        parts = self.machine_parts is not None and bool(self.machine_model.parts)
+        show_3d = self.stack.currentWidget() is self.view_3d
+        self.machine_box.setVisible(parts and show_3d)
+        self.kinematics = None
+        if parts and show_3d:
+            kinematics = MachineKinematics(self.machine_model, (0, 0, 0)) # the machine gives the zero
+            self.machine_box.setEnabled(kinematics.problem is None)
+            self.machine_box.setToolTip(kinematics.problem or
+                                        tr("Ticked: the 3D view shows the machine model at the position of the machine, "
+                                           "with the part at its active work zero"))
+            if kinematics.problem is None and self.machine_box.isChecked():
+                self.machine_parts.load()
+                self.kinematics = kinematics
+        self.show_live_machine()
+
+    def show_live_machine(self):
+        pose = None
+        if self.kinematics is not None and self.live is not None:
+            position = self.live[0]
+            self.kinematics.set_machine_zero(position.zero)
+            pose = self.kinematics.pose_at((position.frame.a, position.frame.b, position.frame.c), position.machine)
+        # with the machine the tool reaches up to the spindle
+        self.view_3d.tool_length = self.live[0].length if pose is not None and self.live[0].length > 0 else TOOL_LENGTH
+        self.view_3d.set_machine(pose)
+        if self.live is not None:
+            self.view_3d.set_tool((self.live[0].part, self.live[0].axis, self.live[1]))
+
     def set_3d_view(self, show_3d):
         self.stack.setCurrentWidget(self.view_3d if show_3d else self.stack.widget(0))
         self.grid_box.setVisible(show_3d)
         self.refresh()
-        if show_3d and self.kinematics is not None:
+        if self.editable and show_3d and self.kinematics is not None:
             self.show_machine()
 
     def set_show_all(self, show_all):

@@ -160,6 +160,7 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - **Send Selected** runs only the selected cycles, **Start from Selected** the program from the first selected cycle to the end. Both first set **the tool and the rotary position the program has there**, so they run like inside the program.
 - Every start asks first. Cycles with errors are refused, correct them on the Program page.
 - The views show **the tool of the machine in green** where it is now, on the turned part too, and the right column its position in program and machine coordinates.
+- With a **machine model** (Settings > Edit Machine Model) the 3D view shows the machine as it stands now, **Machine** shows or hides it. The part lies at **the work zero that is active on the machine**, not at the datum of the Stock. The zero and the travel of the model have to match the real machine for that.
 - While a job of this program runs, its **current cycle is marked green** in the list and named in the top bar. The machine reads the job a little ahead, so the mark can switch a moment before the tool gets there.
 - **Pause**, **Resume** and **Cancel** control the running job. Pause turns the laser off, goes up to the highest Z, turns the spindle off and parks at the highest Y in the middle of X. Resume goes back over the paused point, turns the spindle on again, moves down and turns the laser on again if it was on (only with the laser safety closed). The feed override stays on the potentiometer.
 - The machine uses **the work zero it has now**, set it before starting.

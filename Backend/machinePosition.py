@@ -9,8 +9,10 @@ import numpy as np
 from Backend.rotaryFrame import IDENTITY, Frame, rotation_y
 
 # program: tool tip in program coordinates (what G-code would move to), frame: the rotary position of the machine as a
-# Frame of the views, part: the tool tip on the part (what the views draw), axis: direction from the tip up the tool
-ToolPosition = namedtuple("ToolPosition", ["program", "machine", "frame", "part", "axis"])
+# Frame of the views, part: the tool tip on the part (what the views draw), axis: direction from the tip up the tool,
+# zero: machine coordinates of the active work zero with all axes at 0, without the tool length (like the datums),
+# length: the tool length the machine uses
+ToolPosition = namedtuple("ToolPosition", ["program", "machine", "frame", "part", "axis", "zero", "length"])
 
 
 def xyz(values):
@@ -50,9 +52,11 @@ def tool_position(status):
         reported = rotary["position"]
         offset = xyz(toolhead) - matrix @ xyz((reported["x"], reported["y"], reported["z"]))
         rotated = matrix.T @ (machine - offset)
-    program = rotated - (xyz(move["position"]) - xyz(move["gcode_position"]))
+    work_offset = xyz(move["position"]) - xyz(move["gcode_position"]) # G92 and the tool length, the same while turned
+    program = rotated - work_offset
     part = frame.point + frame.rotation @ program
-    return ToolPosition(program, machine, frame, part, frame.tool_axis())
+    length = float((move.get("homing_origin") or [0, 0, 0])[2]) # SET_GCODE_OFFSET Z of M6
+    return ToolPosition(program, machine, frame, part, frame.tool_axis(), work_offset - (0, 0, length), length)
 
 
 def active_tool(status):

@@ -39,6 +39,13 @@ class MachineKinematics:
             self.problem = tr("X, Y and Z of the machine model have to move the tool against the workpiece, each in "
                               "another direction")
 
+    def set_machine_zero(self, position):
+        # the workpiece zero where the spindle nose is at these axis positions: the work offset of the real machine
+        transforms = self.transforms((0, 0, 0), position)
+        nose, work = transforms[self.tool.id], transforms[self.work.id]
+        self.zero = work[:3, :3].T @ (nose[:3, :3] @ self.tool.mount + nose[:3, 3] - work[:3, 3])
+        self.solutions.clear() # they are for the zero before
+
     def transforms(self, angles, position):
         return self.model.transforms({**dict(zip(("A", "B", "C"), angles)), **dict(zip(LINEAR, position))})
 

@@ -157,7 +157,8 @@ class MachinePage(QWidget):
         cycles_box.addWidget(self.left_stack)
 
         # the views above the messages of the machine
-        self.visualization = VisualizationPanel(self.handler, library, editable=False)
+        self.visualization = VisualizationPanel(self.handler, library, editable=False,
+                                                machine_model=self.handler.machine_model)
         self.messages = MessagesPanel(self.client)
         center = QSplitter(Qt.Vertical)
         center.setChildrenCollapsible(False)
@@ -507,7 +508,7 @@ class MachinePage(QWidget):
         status = self.client.status if self.client.ready() else {}
         position = tool_position(status)
         if position is None:
-            self.visualization.set_tool(None)
+            self.visualization.set_live(None)
             self.position_label.setText("")
             return
         number = active_tool(status)
@@ -516,7 +517,7 @@ class MachinePage(QWidget):
         radius = machine_tool_radius(status, number)
         if radius is None and number is not None and self.library.geometry(number) is not None:
             radius = self.library.geometry(number).values["diameter"] / 2
-        self.visualization.set_tool((position.part, position.axis, radius or TOOL_RADIUS))
+        self.visualization.set_live((position, radius or TOOL_RADIUS))
         frame = position.frame
         rows = [(tr("Program"), position.program), (tr("Machine"), position.machine)]
         text = "<table cellspacing='4'><tr><td></td>" + "".join(f"<td align='right'>{axis_letter(a)}</td>" for a in "XYZ")
