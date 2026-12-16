@@ -16,16 +16,16 @@ TOLERANCE = 1e-3 # mm or degrees an axis may be past its travel
 
 # the machine at one moment. values: axis -> position, transforms: part id -> matrix like MachineModel.transforms,
 # placement: from the part coordinates of the program to the view, where the machine stands still and the workpiece
-# moves with the table (the identity with all axes at 0), machine: from the machine to the view
+# moves with the table, machine: from the machine to the view (its zero is the workpiece point of the model)
 Pose = namedtuple("Pose", ["values", "transforms", "placement", "machine"])
 
 
 class MachineKinematics:
     """
-    problem: why the model can't be used, None if it can. stock: the block of the program, its underside lies with the
-    middle on the workpiece point of the model
+    problem: why the model can't be used, None if it can. datum: the workpiece zero, measured from the workpiece point of
+    the model with all axes at 0
     """
-    def __init__(self, model, stock):
+    def __init__(self, model, datum):
         self.model = model = copy.deepcopy(model) # as it is now, the editor can change it in between
         self.problem = None
         self.solutions = {} # (angles, tool length): the equations, they are the same for a whole cycle
@@ -34,9 +34,7 @@ class MachineKinematics:
             self.problem = tr("Choose in the machine model which part carries the tool and which one the workpiece")
             return
         # the workpiece zero on the machine with all axes at 0
-        self.zero = np.array(self.work.mount)
-        if stock is not None:
-            self.zero = self.zero - (stock.x_min + stock.x_size / 2, stock.y_min + stock.y_size / 2, stock.z_bottom)
+        self.zero = np.array(self.work.mount) + datum
         if self.equations((0, 0, 0), 0) is None:
             self.problem = tr("X, Y and Z of the machine model have to move the tool against the workpiece, each in "
                               "another direction")
@@ -65,6 +63,11 @@ class MachineKinematics:
                 self.solutions[key] = np.linalg.inv(matrix), offset, rotation, axis
         return self.solutions[key]
 
+    def machine_zero(self):
+        # the axis positions with the spindle nose (tool length 0) on the workpiece zero, like the datums of the machine
+        inverse, offset, _, _ = self.equations((0, 0, 0), 0)
+        return -inverse @ offset
+
     def positions(self, points, run):
         # X, Y, Z of the machine for points (n, 3) on the part in a Run of the Timeline, None if it can't get there
         solution = self.equations(run.angles, run.length)
@@ -83,11 +86,19 @@ class MachineKinematics:
         positions = self.positions([point], run)
         if positions is None:
             return None
-        transforms = self.transforms(run.angles, positions[0])
-        values = {**dict(zip(LINEAR, positions[0].tolist())), **dict(zip(("A", "B", "C"), run.angles))}
-        to_zero = transform(translation=-self.zero)
-        placement = to_zero @ transforms[self.work.id] @ transform(translation=self.zero)
-        return Pose({axis: values[axis] for axis in AXES if axis in self.model.used_axes()}, transforms, placement, to_zero)
+        return self.pose_at(run.angles, positions[0])
+
+    def pose_at(self, angles, position):
+        transforms = self.transforms(angles, position)
+        values = {**dict(zip(LINEAR, map(float, position))), **dict(zip(("A", "B", "C"), angles))}
+        to_view = transform(translation=-np.array(self.work.mount)) # not from the zero, a new datum moves only the part
+        placement = to_view @ transforms[self.work.id] @ transform(translation=self.zero)
+        return Pose({axis: values[axis] for axis in AXES if axis in self.model.used_axes()}, transforms, placement, to_view)
+
+    def rest(self):
+        # the Pose without a move: above the workpiece zero, Z at the end of its travel
+        x, y, _ = self.machine_zero()
+        return self.pose_at((0, 0, 0), (x, y, self.model.limits["Z"][1]))
 
     def past_travel(self, values):
         # the axes whose position (a number or an array of them) is outside of their travel

@@ -7,6 +7,7 @@ from Backend.Cycles.cycleStock import CycleStock
 from Backend.Cycles.cycleResetRotation import CycleResetRotation
 from Backend.Cycles.cycleRotateAxes import CycleRotateAxes
 from Backend.Cycles.cycleToolChange import CycleToolChange
+from Backend.machineKinematics import MachineKinematics
 from Backend.rotaryFrame import IDENTITY
 from Backend.stock import Stock
 from Backend.i18n import tr
@@ -41,12 +42,19 @@ class Program:
         cycle = self.program_array[index]
         return cycle.name if cycle.pinned else f"{index}: {cycle.name}"
 
-    def sync_stock(self, library):
+    def sync_stock(self, library, machine_model = None):
         # updates the block the views show, while the size comes from the cycles the parameters show it too
         block = self.stock_block(self.cuts(library))
         self.stock_cycle.block = block
         if self.stock_cycle.auto() and block is not None:
             self.stock_cycle.set_block(block)
+        if self.stock_cycle.centered():
+            self.stock_cycle.center_datum()
+        self.stock_cycle.machine_zero = None
+        if machine_model is not None:
+            kinematics = MachineKinematics(machine_model, self.stock_cycle.datum())
+            if kinematics.problem is None:
+                self.stock_cycle.machine_zero = [round(float(value), 3) + 0.0 for value in kinematics.machine_zero()]
 
     def frames(self):
         # per cycle the rotary position it runs in, all axes are at 0 when the program starts
@@ -134,8 +142,7 @@ class Program:
             f.write(json.dumps(self.to_data(), indent=2, ensure_ascii=False) + "\n")
 
     def to_data(self):
-        stock = {key: value[1] for key, value in self.stock_cycle.params.items()}
-        return {"version": VERSION, "stock": stock, "cycles": self.cycles_data(self.program_array[1:])}
+        return {"version": VERSION, "stock": self.stock_cycle.to_data()["params"], "cycles": self.cycles_data(self.program_array[1:])}
 
     @staticmethod
     def cycles_data(cycles):

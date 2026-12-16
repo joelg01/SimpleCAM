@@ -16,6 +16,7 @@ class MainPageHandler:
     def __init__(self):
         super().__init__()
         self.active_program = Program()
+        self.machine_model = None # the MachineModel the part is placed on, None without
         self.active_cycle = Cycle()
         self.active_cycle_index = -1
         self.history = History() # undo, redo and unsaved changes of active_program

@@ -261,6 +261,10 @@ class Cycle:
     def update_parameter(self, key, value):
         self.params[key][1] = value
 
+    def derived_params(self):
+        # the parameters that are calculated at the moment, their inputs follow a change of the others
+        return []
+
     def value(self, key):
         return float(self.params[key][1])
 

@@ -50,6 +50,7 @@ class MainPage(QWidget):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
         self.handler = MainPageHandler()
+        self.handler.machine_model = machine_model
         self.library = library # shared with the tools page
 
 
@@ -564,7 +565,7 @@ class MainPage(QWidget):
 
     def update_params_list(self, cycle):
         self.param_list.clear()
-        self.handler.active_program.sync_stock(self.library)
+        self.handler.active_program.sync_stock(self.library, self.handler.machine_model)
         self.param_label.setText(self.active_label())
         self.parameter_widgets = {} # key: widget, to mark the parameters of errors
         para = cycle.params
@@ -683,15 +684,16 @@ class MainPage(QWidget):
         cycle = self.handler.active_cycle
         if not cycle.bool_params:
             return
-        if changed_key in cycle.bool_params:
-            self.handler.active_program.sync_stock(self.library)
+        if changed_key in cycle.bool_params or cycle.derived_params():
+            self.handler.active_program.sync_stock(self.library, self.handler.machine_model)
+        derived = cycle.derived_params()
         for key, widget in self.parameter_widgets.items():
             if key in cycle.material_params:
                 continue # a dropdown, only changed by itself
             widget.input.blockSignals(True)
             if key in cycle.bool_params:
                 widget.input.setChecked(bool(cycle.params[key][1]))
-            elif changed_key in cycle.bool_params and key not in cycle.text_params:
+            elif (changed_key in cycle.bool_params or key in derived) and key not in cycle.text_params:
                 widget.input.setText(str(cycle.params[key][1]))
             widget.input.blockSignals(False)
 

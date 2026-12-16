@@ -136,7 +136,7 @@ class VisualizationPanel(UserNoInteractWidget):
 
     def refresh(self):
         # draws the program again, the 3D view only while it is shown (carving takes time)
-        self.handler.active_program.sync_stock(self.library)
+        self.handler.active_program.sync_stock(self.library, self.handler.machine_model)
         self.xy.update_visu(self.handler, self.library)
         self.xz.update_visu(self.handler, self.library)
         if self.simulating():
@@ -206,7 +206,7 @@ class VisualizationPanel(UserNoInteractWidget):
         self.simulation.set_machine_available(parts)
         self.kinematics = None
         if self.simulating() and parts and self.simulation.machine_box.isChecked() and self.simulated_moves is not None:
-            self.kinematics = MachineKinematics(self.machine_model, self.simulated_stock)
+            self.kinematics = MachineKinematics(self.machine_model, self.simulated_program.stock_cycle.datum())
             if self.kinematics.problem is None:
                 program = self.simulated_program
                 self.simulation.set_machine_errors([(program.label(row), reason) for row, reason
@@ -217,15 +217,16 @@ class VisualizationPanel(UserNoInteractWidget):
         # the machine at the time of the simulation
         state, kinematics = self.simulated_state, self.kinematics
         pose = None
-        if kinematics is not None and kinematics.problem is None and state is not None:
-            pose = kinematics.pose(state.part, state.run)
+        if kinematics is not None and kinematics.problem is None:
+            # without moves the spindle waits above the zero, so that the part can be placed
+            pose = kinematics.rest() if state is None else kinematics.pose(state.part, state.run)
         if kinematics is None:
             self.simulation.show_machine_position(None)
         elif kinematics.problem is not None:
             self.simulation.show_machine_position({}, [], kinematics.problem)
         elif pose is not None:
             self.simulation.show_machine_position(pose.values, kinematics.past_travel(pose.values),
-                                                  "" if kinematics.can_turn(state.run) else
+                                                  "" if state is None or kinematics.can_turn(state.run) else
                                                   tr("the rotary axes of the machine model can't turn like this"))
         else:
             self.simulation.show_machine_position({})
@@ -234,7 +235,7 @@ class VisualizationPanel(UserNoInteractWidget):
         if pose is not None:
             self.machine_parts.load()
         # with the machine the tool reaches up to the spindle
-        self.view_3d.tool_length = state.run.length if pose is not None and state.run.length > 0 else TOOL_LENGTH
+        self.view_3d.tool_length = state.run.length if pose is not None and state is not None and state.run.length > 0 else TOOL_LENGTH
         self.view_3d.set_machine(pose)
         self.view_3d.set_tool(None if state is None else (state.part, state.axis, state.radius))
 

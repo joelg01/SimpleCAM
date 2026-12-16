@@ -15,7 +15,8 @@ class CycleStock(Cycle):
     code = "Stock"
     color = (150, 160, 175) # gray, like the 3D view
     pinned = True
-    bool_params = ["AUTO"]
+    bool_params = ["AUTO", "DATUM_AUTO"]
+    DATUM = ("DATUM_X", "DATUM_Y", "DATUM_Z")
     material_params = ["MATERIAL"]
     _default_params = {
         "MATERIAL": [tr("Material"), ""],
@@ -26,6 +27,10 @@ class CycleStock(Cycle):
         "Y_SIZE": [tr("Y Size"), 100.0],
         "Z_TOP": [tr("Z Top"), 0.0],
         "Z_BOTTOM": [tr("Z Bottom"), -20.0],
+        "DATUM_AUTO": [tr("Center on Table"), 1],
+        "DATUM_X": [tr("Datum X"), 0.0],
+        "DATUM_Y": [tr("Datum Y"), 0.0],
+        "DATUM_Z": [tr("Datum Z"), 0.0],
     }
     description = (tr('The raw material shown in the 3D view, always the first entry of the program. **It doesn\'t move the '
                    'machine.** Add the machining with "Add Cycle". A defined stock is kept in the file by "Save Program".'))
@@ -42,15 +47,20 @@ class CycleStock(Cycle):
         "Z_TOP": tr("Z Top: height of the top of the stock. With the zero on top of the stock it is 0."),
         "Z_BOTTOM": tr("Z Bottom: height of the bottom of the stock, negative with the zero on top. "
                     "A cut that reaches it leaves a hole through the stock in the 3D view."),
+        "DATUM_AUTO": tr("Center on Table: the stock stands **with the middle of its underside on the workpiece point** of the machine model (Settings > Edit Machine Model), Datum X, Y and Z show where the zero is then. **Typing a datum switches it off** and places the part there. Only for the simulation."),
+        "DATUM_X": tr("Datum X: where the **workpiece zero** is on the machine, measured in X **from the workpiece point of the machine model** on the table. Only for the simulation, **it isn't sent to the machine**."),
+        "DATUM_Y": tr("Datum Y: where the **workpiece zero** is on the machine, measured in Y **from the workpiece point of the machine model** on the table. Only for the simulation, **it isn't sent to the machine**."),
+        "DATUM_Z": tr("Datum Z: height of the **workpiece zero above the workpiece point of the machine model**, usually the table. **With the zero on top of the stock it is the thickness of the stock** (plus what lies under it), 0 puts the zero on the table. Only for the simulation, **it isn't sent to the machine**."),
     }
 
     block = None # the Stock the views show, set by Program.sync_stock. None: there is no stock to show
+    machine_zero = None # the axis positions of the machine model for the datum, set there too. None without a model
 
     def sketch_xy(self):
         return [sketch.Line([(-4, 0), (100, 0)], "axis"), sketch.Line([(0, -4), (0, 66)], "axis"),
                 sketch.Text((105, 0), "X"), sketch.Text((0, 71), "Y"),
                 sketch.Area([(10, 10), (90, 10), (90, 60), (10, 60)], "stock", ("AUTO",)),
-                sketch.Point((10, 10), ("X_MIN", "Y_MIN")),
+                sketch.Point((10, 10), ("X_MIN", "Y_MIN")), sketch.Point((0, 0), ("DATUM_X", "DATUM_Y")),
                 sketch.Dim((10, 10), (90, 10), ("X_SIZE",), -6),
                 sketch.Dim((90, 10), (90, 60), ("Y_SIZE",), -6)]
 
@@ -59,7 +69,7 @@ class CycleStock(Cycle):
                 sketch.Line([(-4, 0), (100, 0)], "axis"), sketch.Text((2, 7), "Z0"),
                 sketch.Line([(10, 0), (90, 0)], "edge", ("Z_TOP",)),
                 sketch.Line([(10, -30), (90, -30)], "edge", ("Z_BOTTOM",)),
-                sketch.Dim((96, 0), (96, -30), ("Z_BOTTOM",))]
+                sketch.Dim((96, 0), (96, -30), ("Z_BOTTOM",)), sketch.Point((0, 0), ("DATUM_Z",))]
 
     def paint_rect(self, scene, x, y, width, height, highlight):
         pen = QPen(Qt.black)
@@ -91,8 +101,37 @@ class CycleStock(Cycle):
 
     def update_parameter(self, key, value):
         super().update_parameter(key, value)
-        if key not in ("AUTO", "MATERIAL"):
+        if key in self.DATUM:
+            self.params["DATUM_AUTO"][1] = 0 # a typed datum places the part
+        elif key not in ("AUTO", "DATUM_AUTO", "MATERIAL"):
             self.params["AUTO"][1] = 0 # a typed value means a defined stock
+
+    def derived_params(self):
+        size = [key for _, key, _ in Stock.fields] if self.auto() else []
+        return size + (list(self.DATUM) if self.centered() else [])
+
+    def centered(self):
+        return bool(self.params["DATUM_AUTO"][1])
+
+    def datum(self):
+        # the workpiece zero, measured from the workpiece point of the machine model
+        return [self.value(key) for key in self.DATUM]
+
+    def center_datum(self):
+        # puts the middle of the underside of the block on the workpiece point
+        block = self.block
+        values = (0, 0, 0) if block is None else (-block.x_min - block.x_size / 2, -block.y_min - block.y_size / 2,
+                                                  -block.z_bottom)
+        for key, value in zip(self.DATUM, values):
+            self.params[key][1] = round(float(value), 3) + 0.0 # no -0.0
+
+    def hint(self, key):
+        text = super().hint(key)
+        if key in self.DATUM and self.machine_zero is not None:
+            x, y, z = self.machine_zero
+            text += "\n" + tr("On the machine model this is the machine coordinate X {x}, Y {y}, Z {z} (without the length of "
+                              "the tool).").format(x=f"{x:g}", y=f"{y:g}", z=f"{z:g}")
+        return text
 
     def material(self):
         return str(self.params["MATERIAL"][1])
