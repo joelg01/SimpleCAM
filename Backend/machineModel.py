@@ -13,7 +13,7 @@ from Backend.rotaryFrame import rotation_x, rotation_y, rotation_z
 
 DEFAULT_FOLDER = os.path.abspath(os.path.join(os.path.dirname(__file__), "../Machine"))
 FILE_NAME = "machine.json"
-VERSION = 1
+VERSION = 2 # 1: position, pivot and mount in machine coordinates instead of from the zero of the parent
 AXES = ("X", "Y", "Z", "A", "B", "C")
 ROTARY = ("A", "B", "C")
 DIRECTIONS = {"+X": (1, 0, 0), "-X": (-1, 0, 0), "+Y": (0, 1, 0), "-Y": (0, -1, 0), "+Z": (0, 0, 1), "-Z": (0, 0, -1)}
@@ -45,7 +45,8 @@ def rotation_about(direction, degrees):
 class MachinePart:
     """
     A part of the machine that moves as one piece: its STL file, the part it is attached to and the axis that moves
-    it against that part. All positions are in machine coordinates with every axis at 0.
+    it against that part. Its points (position, pivot, mount) are measured from the zero of that part (its position,
+    the machine zero for a part attached to nothing) along the machine axes, with every axis at 0.
     """
     def __init__(self, id, name = "", file = ""):
         self.id = id
@@ -55,7 +56,7 @@ class MachinePart:
         self.axis = "" # one of AXES, "" is fixed to its parent
         self.direction = "+X" # where it moves, or the axis it turns around, for a positive axis value
         self.pivot = [0.0, 0.0, 0.0] # a point on the axis of a rotary axis
-        self.position = [0.0, 0.0, 0.0] # places the STL, for files with another origin
+        self.position = [0.0, 0.0, 0.0] # the zero of the STL, the parts attached to it are measured from there
         self.rotation = [0.0, 0.0, 0.0] # degrees around X, then Y, then Z of the machine
         self.carries = "" # TOOL or WORKPIECE on the one part that carries it, for the simulation
         self.mount = [0.0, 0.0, 0.0] # where: the spindle nose, or the point under the middle of the stock
@@ -89,16 +90,16 @@ class MachinePart:
             part.direction = DEFAULT_DIRECTION.get(part.axis, "+X")
         return part
 
-    def placement(self):
-        # from the STL file to the machine with all axes at 0
+    def placement(self, origin = (0, 0, 0)):
+        # from the STL file to the machine with all axes at 0, origin: the zero of the parent (MachineModel.origin)
         x, y, z = self.rotation
-        return transform(rotation_z(z) @ rotation_y(y) @ rotation_x(x), self.position)
+        return transform(rotation_z(z) @ rotation_y(y) @ rotation_x(x), np.add(origin, self.position))
 
-    def motion(self, value):
+    def motion(self, value, origin = (0, 0, 0)):
         # what the axis at this value does to the part, seen from its parent
         direction = np.array(DIRECTIONS[self.direction], dtype=float)
         if self.axis in ROTARY:
-            rotation, pivot = rotation_about(direction, value), np.array(self.pivot)
+            rotation, pivot = rotation_about(direction, value), np.add(origin, self.pivot)
             return transform(rotation, pivot - rotation @ pivot)
         return transform(translation=direction * value if self.axis else (0, 0, 0))
 
@@ -158,6 +159,11 @@ class MachineModel:
         for part in parts: # a parent that is missing or a circle would lose the part
             if find(parts, part.parent) is None or part in ancestors(parts, part):
                 part.parent = None
+        if data.get("version", 1) < 2: # the same machine, its points now measured from the zero of the parent
+            zeros = {part.id: np.array(part.position) for part in parts}
+            for part in parts:
+                origin = zeros[part.parent] if part.parent is not None else np.zeros(3)
+                MachineModel.move_points(part, -origin)
         return parts, limits
 
     def text(self):
@@ -229,6 +235,33 @@ class MachineModel:
     def ancestors(self, part):
         return ancestors(self.parts, part)
 
+    def origin(self, part):
+        # the zero of the part it is attached to in machine coordinates with every axis at 0, its points start there
+        return sum((np.array(other.position, dtype=float) for other in self.ancestors(part)), np.zeros(3))
+
+    def placement(self, part):
+        return part.placement(self.origin(part))
+
+    def mount(self, part):
+        # where it carries the tool or the workpiece in machine coordinates with every axis at 0
+        return self.origin(part) + part.mount
+
+    def pivot(self, part):
+        return self.origin(part) + part.pivot
+
+    def set_parent(self, part, parent):
+        # parent: an id or None. The part stays where it is, its points are measured from the new zero
+        shift = self.origin(part)
+        part.parent = parent
+        self.move_points(part, shift - self.origin(part))
+
+    @staticmethod
+    def move_points(part, shift):
+        # the points a part uses, the others stay as they are
+        keys = ["position"] + ["pivot"] * (part.axis in ROTARY) + ["mount"] * bool(part.carries)
+        for key in keys:
+            setattr(part, key, [round(float(value), 6) for value in np.add(getattr(part, key), shift)])
+
     def possible_parents(self, part):
         # not itself and nothing that hangs on it
         return [other for other in self.parts if other is not part and part not in self.ancestors(other)]
@@ -262,9 +295,9 @@ class MachineModel:
         return old
 
     def delete(self, part):
-        # what hangs on it goes to its parent
+        # what hangs on it goes to its parent and stays where it is
         for child in self.children(part):
-            child.parent = part.parent
+            self.set_parent(child, part.parent)
         self.parts.remove(part)
 
     ############################### Files
@@ -298,7 +331,7 @@ class MachineModel:
 
         def walk(parent, matrix):
             for part in self.children(parent):
-                result[part.id] = matrix @ part.motion(values.get(part.axis, 0.0))
+                result[part.id] = matrix @ part.motion(values.get(part.axis, 0.0), self.origin(part))
                 walk(part, result[part.id])
         walk(None, np.identity(4))
         return result

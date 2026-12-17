@@ -93,7 +93,7 @@ class MachineParts:
         for part in self.model.parts:
             mesh = self.meshes.get(part.id)
             if mesh is not None and part.id in transforms:
-                matrix = transforms[part.id] @ part.placement()
+                matrix = transforms[part.id] @ self.model.placement(part)
                 color = COLOR_ACTIVE if part is selected else np.array(QColor(part.color).getRgbF()[:3])
                 mesh.show(to_items @ matrix, color, part.visible, matrix[:3, :3])
 

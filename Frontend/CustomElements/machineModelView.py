@@ -63,7 +63,7 @@ class MachineModelView(View3D):
         for kind, color in MOUNT_COLORS.items():
             part = self.model.carrier(kind)
             if part is not None:
-                cross = np.kron(np.identity(3), [[size], [-size]]) + part.mount
+                cross = np.kron(np.identity(3), [[size], [-size]]) + self.model.mount(part)
                 points.append(cross @ transforms[part.id][:3, :3].T + transforms[part.id][:3, 3])
                 colors += [color] * len(cross)
         if points:
@@ -71,13 +71,16 @@ class MachineModelView(View3D):
         self.mounts.setVisible(bool(points))
 
     def default_mount(self, part, kind):
-        # a likely place for the tool (the middle below the part) or the workpiece (the middle on top of it)
+        # a likely place for the tool (the middle below the part) or the workpiece (the middle on top of it), measured
+        # from the zero of the part it is attached to like MachinePart.mount
         mesh = self.parts.meshes.get(part.id)
         if mesh is None:
             return [0.0, 0.0, 0.0]
-        points = mesh.corners.reshape(-1, 3) @ part.placement()[:3, :3].T + part.placement()[:3, 3]
+        placement = self.model.placement(part)
+        points = mesh.corners.reshape(-1, 3) @ placement[:3, :3].T + placement[:3, 3]
         low, high = points.min(axis=0), points.max(axis=0)
-        return [round(float(value), 3) for value in (*((low + high) / 2)[:2], low[2] if kind == TOOL else high[2])]
+        point = np.array((*((low + high) / 2)[:2], low[2] if kind == TOOL else high[2])) - self.model.origin(part)
+        return [round(float(value), 3) for value in point]
 
     def show_arrow(self, transforms):
         # along the movement of a linear axis from the middle of the part, around the axis of a rotary one
@@ -91,7 +94,7 @@ class MachineModelView(View3D):
         side = np.roll(np.abs(direction), 1)
         parent = transforms.get(part.parent, np.identity(4)) # it carries the axis, the arrow is in its coordinates
         if part.axis in ROTARY:
-            start = np.array(part.pivot)
+            start = self.model.pivot(part)
             radius = 0.25 * size
             ring = np.array([rotation_about(direction, angle) @ side * radius for angle in range(0, ARC_ANGLE + 1, 10)])
             tangent = np.cross(direction, ring[-1] / radius)

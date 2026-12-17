@@ -41,17 +41,20 @@ HINTS = {
     "direction": tr("**Direction**: where the part moves when the axis value gets larger, or the axis it turns around by the "
                     "right hand rule. The arrow in the view shows it. **A table moves the opposite way of its axis**: if Y "
                     "moves the table, choose -Y, for a table turned by A choose -X, by C -Z."),
-    "pivot": tr("**Pivot**: a point on the axis the part turns around, in machine coordinates with every axis at 0. "
-                "The position along the axis doesn't matter. The line in the view shows the axis."),
+    "pivot": tr("**Pivot**: a point on the axis the part turns around, measured from the zero of the part it is attached "
+                "to, with every axis at 0. The position along the axis doesn't matter. The line in the view shows the "
+                "axis."),
     "limits": tr("**Travel**: the smallest and largest value of this axis, the range of its slider. It belongs to the axis, so "
                  "it is the same for every part the axis moves."),
     "carries": tr("**Carries**: for the simulation, choose the part that holds the **tool** (the spindle) and the one the "
                   "**workpiece** is on (the table). Each is on one part only. The crosses in the view show where."),
-    "mount": tr("**Tool / Workpiece**: the point in machine coordinates with every axis at 0. For the tool the **spindle "
-                "nose**, where the length of a tool is 0. For the workpiece the point on the table **under the middle of "
+    "mount": tr("**Tool / Workpiece**: the point measured from the zero of the part it is attached to, with every axis at "
+                "0. For the tool the **spindle nose**, where the length of a tool is 0. For the workpiece the point on the table **under the middle of "
                 "the stock**."),
-    "position": tr("**Position**: moves the STL file, for a file that wasn't exported from the zero of the machine. 0 for the "
-                   "others."),
+    "position": tr("**Position**: where the zero of the STL file is, measured from the zero of the part it is attached to "
+                   "(from the machine zero if it isn't attached), with every axis at 0. The parts attached to this one "
+                   "are measured from here and move along. 0 for files exported from the same zero. Another part to "
+                   "attach it to keeps it in place and changes the numbers."),
     "rotation": tr("**Rotation**: turns the STL file around its own zero by degrees around X, then Y, then Z, e.g. X = 90 for "
                    "a file with Y up."),
     "color": tr("**Color** of the part in the view. The selected part is orange."),
@@ -417,6 +420,8 @@ class MachineModelPage(QWidget):
             part.direction = DEFAULT_DIRECTION[value]
         if key == "carries":
             self.model.set_carrier(part, value, self.view.default_mount(part, value) if value else part.mount)
+        if key == "parent":
+            self.model.set_parent(part, value) # stays where it is, its points get measured from the new zero
         self.set_value(key, value)
         if key != "direction":
             # other rows and another tree; later, the dropdown that sent this would be deleted

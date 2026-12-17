@@ -33,8 +33,10 @@ class MachineKinematics:
         if self.tool is None or self.work is None:
             self.problem = tr("Choose in the machine model which part carries the tool and which one the workpiece")
             return
+        # the spindle nose and the workpiece point in machine coordinates with all axes at 0
+        self.nose, self.mount = model.mount(self.tool), model.mount(self.work)
         # the workpiece zero on the machine with all axes at 0
-        self.zero = np.array(self.work.mount) + datum
+        self.zero = self.mount + datum
         if self.equations((0, 0, 0), 0) is None:
             self.problem = tr("X, Y and Z of the machine model have to move the tool against the workpiece, each in "
                               "another direction")
@@ -43,7 +45,7 @@ class MachineKinematics:
         # the workpiece zero where the spindle nose is at these axis positions: the work offset of the real machine
         transforms = self.transforms((0, 0, 0), position)
         nose, work = transforms[self.tool.id], transforms[self.work.id]
-        self.zero = work[:3, :3].T @ (nose[:3, :3] @ self.tool.mount + nose[:3, 3] - work[:3, 3])
+        self.zero = work[:3, :3].T @ (nose[:3, :3] @ self.nose + nose[:3, 3] - work[:3, 3])
         self.solutions.clear() # they are for the zero before
 
     def transforms(self, angles, position):
@@ -57,7 +59,7 @@ class MachineKinematics:
                 # from the workpiece zero to the tool tip
                 transforms = self.transforms(angles, position)
                 tool, work = transforms[self.tool.id], transforms[self.work.id]
-                tip = np.array(self.tool.mount) - (0, 0, length)
+                tip = self.nose - (0, 0, length)
                 return tool[:3, :3] @ tip + tool[:3, 3] - work[:3, :3] @ self.zero - work[:3, 3]
             offset = way((0, 0, 0))
             matrix = np.column_stack([way(unit) - offset for unit in np.identity(3)])
@@ -98,7 +100,7 @@ class MachineKinematics:
     def pose_at(self, angles, position):
         transforms = self.transforms(angles, position)
         values = {**dict(zip(LINEAR, map(float, position))), **dict(zip(("A", "B", "C"), angles))}
-        to_view = transform(translation=-np.array(self.work.mount)) # not from the zero, a new datum moves only the part
+        to_view = transform(translation=-self.mount) # not from the zero, a new datum moves only the part
         placement = to_view @ transforms[self.work.id] @ transform(translation=self.zero)
         return Pose({axis: values[axis] for axis in AXES if axis in self.model.used_axes()}, transforms, placement, to_view)
 

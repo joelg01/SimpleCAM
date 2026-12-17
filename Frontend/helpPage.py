@@ -187,7 +187,7 @@ The **Settings** page chooses the language of the app, its color theme and how t
 - **Attached to** is the part that carries it: the part goes along with every movement of that one.
 - **Moved by** is the axis that moves it against that part, **Direction** where it goes when the axis value gets larger. **A table moves the opposite way of its axis**, choose the minus direction there.
 - A, B and C turn the part around a line through the **Pivot**.
-- **Position** and **Rotation** place a file that was exported from another zero.
+- **Position** and **Rotation** place a file that was exported from another zero. Position, Pivot and the points of Carries are measured from the zero of the part it is attached to, so moving a part takes the parts attached to it along.
 - **Carries** says which part holds the **tool** and which one the **workpiece** is on, each with a point: the spindle nose (where the length of a tool is 0) and the point on the table under the middle of the stock. **The simulation needs both.**
 - **Configuration** saves the whole model with its STL files in one .zip file, as a backup or for another computer, and imports such a file. **The import replaces the current model**, it asks to save it first.
 - **The sliders** below the view move the axes to check the model. Click a part in the view to select it, its arrow shows the movement. The buttons in the corner look straight at a plane and turn the perspective off, like in the other 3D views.
