@@ -17,8 +17,10 @@ ARC_TOLERANCE = 0.01 # mm, how far the lines that show an arc may be away from i
 ARC_MAX_STEP = math.radians(30)
 
 # a cycle with moves: its row, start and end in s, the radius and corner radius of its tool, the direction up the tool
-# on the part and the rotation of its Frame (program to part), the length of the tool and the angles (A, B, C)
-Run = namedtuple("Run", ["row", "start", "end", "radius", "corner", "length", "angles", "axis", "rotation"])
+# on the part and the rotation of its Frame (program to part), the length of the tool from the spindle nose, the length of
+# its cutting edges and the radius of its shank above them, and the angles (A, B, C)
+Run = namedtuple("Run", ["row", "start", "end", "radius", "corner", "length", "cutter", "shank", "angles", "axis",
+                         "rotation"])
 # a cycle whose moves can't be calculated
 Skipped = namedtuple("Skipped", ["row", "reason"])
 # the simulation at one time. part: the tool tip on the part, axis: direction up the tool, segment: index of the running
@@ -71,8 +73,10 @@ class Timeline:
                         parts.append(np.array(points[first:], dtype=float) @ frame.rotation.T + frame.point)
                     tool = program.library_tool(row, library)
                     radius = program.tool_radius(row, library)
+                    shank = tool.shank_diameter / 2 if tool.shank_diameter else radius
                     self.runs.append(Run(row, begin, self._time, radius, min(tool.corner_radius, radius), tool.values["length"],
-                                         (frame.a, frame.b, frame.c), frame.tool_axis(), frame.rotation))
+                                         tool.values["cutter_length"], shank, (frame.a, frame.b, frame.c),
+                                         frame.tool_axis(), frame.rotation))
             elif cycles[row].makes_toolpath():
                 self.skipped.append(Skipped(row, entry.split('MSG="', 1)[-1].rstrip('"')))
                 position = unknown

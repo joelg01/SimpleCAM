@@ -32,6 +32,7 @@ GRID_COLOR = QColor(Colors.grid).getRgbF() # like the 2D grid
 GRID_WIDTH = 0.75
 AXIS_COLOR = QColor(Colors.axis).getRgbF()
 TOOL_COLOR = (0.08, 0.59, 0.24, 0.75) # the tool of the machine at its live position (machine page) or of the simulation
+COLOR_CRASH = np.array([0.88, 0.12, 0.12]) # the tool and the parts of the machine while they collide in the simulation
 REMOVAL_TIME = 0.015 # s per picture for removing material, after a jump in time the rest follows in the next pictures
 PATH_WIDTH = 1.5 # px of the moves of the simulation
 TOOL_LENGTH = 30 # mm of the tool drawn above its tip
@@ -193,6 +194,8 @@ class View3D(gl.GLViewWidget):
         self.height_map = None
         self.machine = None # MachineParts, when the view can show the machine model
         self.machine_shown = False # by the simulation, the workpiece moves with its table
+        self.crashed = set() # ids of the parts of the machine drawn red, they collide (Backend/collisions.py)
+        self.tool_crashed = False
         self.tool_length = TOOL_LENGTH
         self.removal_timer = QTimer(self)
         self.removal_timer.setSingleShot(True)
@@ -225,7 +228,7 @@ class View3D(gl.GLViewWidget):
         # the machine model at a Pose (Backend/machineKinematics.py), None hides it: the part stays still again
         self.placement = np.identity(4) if pose is None else pose.placement
         if pose is not None:
-            self.machine.show(pose.transforms, pose.machine, pose.placement)
+            self.machine.show(pose.transforms, pose.machine, pose.placement, crashed=self.crashed)
         elif self.machine is not None:
             self.machine.hide()
         shown, self.machine_shown = self.machine_shown, pose is not None
@@ -369,7 +372,8 @@ class View3D(gl.GLViewWidget):
         if self.tool is None:
             # a unit cylinder from z 0 to 1, placed and sized by its transform; translucent so the cut stays visible
             data = gl.MeshData.cylinder(rows=1, cols=24, radius=[1.0, 1.0], length=1.0)
-            self.tool = gl.GLMeshItem(meshdata=data, color=TOOL_COLOR, smooth=True, shader="shaded", glOptions="translucent")
+            self.tool = gl.GLMeshItem(meshdata=data, color=self.tool_color(), smooth=True, shader="shaded",
+                                      glOptions="translucent")
             self.tool.setDepthValue(5) # after the part
             self.addItem(self.tool)
         # columns: two directions across the tool (radius), the axis (length), the tip
@@ -380,6 +384,17 @@ class View3D(gl.GLViewWidget):
         matrix[:3, 0], matrix[:3, 1], matrix[:3, 2], matrix[:3, 3] = side * radius, other * radius, axis * self.tool_length, tip
         self.tool.setTransform(pg.Transform3D(*matrix.flatten()))
         self.tool.show()
+
+    def tool_color(self):
+        return (*COLOR_CRASH, TOOL_COLOR[3]) if self.tool_crashed else TOOL_COLOR
+
+    def set_tool_crashed(self, crashed):
+        # the tool red while it collides
+        if crashed != self.tool_crashed:
+            self.tool_crashed = crashed
+            if self.tool is not None:
+                self.tool.setColor(self.tool_color())
+                self.update()
 
     def set_timeline(self, timeline):
         # the moves of the simulation (Backend/simulation.py), None hides them

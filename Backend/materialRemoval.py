@@ -76,25 +76,75 @@ class HeightMap:
     def sweep(self, start, end, radius, corner):
         # lowers the surface to the tool tip along a straight move. At each point the tool covers on the way its lowest
         # height counts: on a ramp that is at the last moment it covers the point going down, the first going up
-        (x0, y0, z0), (x1, y1, z1) = start, end
-        if min(z0, z1) >= self.top:
+        cover = self.cover(start, end, radius, corner)
+        if cover is None:
             return
+        j0, j1, i0, i1, distance, height = cover
+        area = self.heights[j0:j1, i0:i1]
+        np.minimum(area, np.maximum(height, self.bottom).astype(np.float32) if np.ndim(height) else height, out=area,
+                   where=distance <= radius * radius)
+        self.stored = None
+        self.changed = [min(self.changed[0], j0), max(self.changed[1], j1)] if self.changed else [j0, j1]
+
+    def block_limits(self, low, high):
+        # (enter, leave): the heights at which the line up the tool through each point enters and leaves the stock block
+        # (low, high in part coordinates), leave <= enter where it misses it. The map starts full up to its top
+        # everywhere, also beside the block of a turned direction; standing() is only asked inside the block
+        x, y = self.xs[None, :].astype(float), self.ys[:, None].astype(float)
+        enter = np.full(self.heights.shape, -np.inf)
+        leave = np.full(self.heights.shape, np.inf)
+        for axis in range(3):
+            along = self.rotation[axis, 0] * x + self.rotation[axis, 1] * y # where the line is at height 0
+            step = self.rotation[axis, 2]
+            if abs(step) < 1e-12:
+                leave = np.where((along < low[axis]) | (along > high[axis]), -np.inf, leave)
+            else:
+                a, b = (low[axis] - along) / step, (high[axis] - along) / step
+                enter, leave = np.maximum(enter, np.minimum(a, b)), np.minimum(leave, np.maximum(a, b))
+        return enter, leave
+
+    def material_over(self, start, end, radius, corner, lift, first = False, limits = None):
+        # the points within the radius of a straight move where material reaches above the tool tip + lift, as
+        # (xs, ys, bottoms, tops) in map coordinates: from where the material above that height begins up to its top.
+        # None if there is none. The height of the tip over a point is its lowest while the tool covers it, first: the
+        # one when the tool reaches it (for the shank: the cutting edges below it have cut the point only from then on).
+        # limits: block_limits(), only the material inside the block counts
+        cover = self.cover(start, end, radius, corner, first, lift)
+        if cover is None:
+            return None
+        j0, j1, i0, i1, distance, height = cover
+        tops = self.heights[j0:j1, i0:i1]
+        bottoms = np.broadcast_to(np.asarray(height, dtype=float) + lift, tops.shape)
+        if limits is not None:
+            enter, leave = (limit[j0:j1, i0:i1] for limit in limits)
+            tops = np.minimum(tops, leave)
+            bottoms = np.maximum(bottoms, enter)
+        rows, columns = np.nonzero((distance <= radius * radius) & (tops > bottoms))
+        if not len(rows):
+            return None
+        return (self.xs[i0 + columns], self.ys[j0 + rows], bottoms[rows, columns], tops[rows, columns])
+
+    def cover(self, start, end, radius, corner, first = False, lift = 0.0):
+        # (j0, j1, i0, i1, distance, height): the area of the grid around a move, the squared distance of each point from
+        # the path of the tool center and the height of the tip over it. None if nothing is left there above the tip + lift
+        (x0, y0, z0), (x1, y1, z1) = start, end
+        if min(z0, z1) + lift >= self.top:
+            return None
         xs, ys = self.xs, self.ys
         i0, i1 = np.searchsorted(xs, (min(x0, x1) - radius, max(x0, x1) + radius)).tolist()
         j0, j1 = np.searchsorted(ys, (min(y0, y1) - radius, max(y0, y1) + radius)).tolist()
         if i0 >= i1 or j0 >= j1:
-            return # beside the stock
-        area = self.heights[j0:j1, i0:i1]
+            return None # beside the stock
         low = max(min(z0, z1), self.bottom)
-        if area.max() <= low:
-            return # nothing left there
+        if self.heights[j0:j1, i0:i1].max() <= low + lift:
+            return None # nothing left there
         x = xs[i0:i1] - x0
         y = (ys[j0:j1] - y0)[:, None]
         dx, dy, dz = x1 - x0, y1 - y0, z1 - z0
         square = dx * dx + dy * dy
         if square < 1e-12: # straight up or down
             distance = x * x + y * y
-            height = low
+            height = z0 if first else low
         else:
             along = (x * dx + y * dy) / square
             nearest = np.clip(along, 0, 1)
@@ -105,20 +155,19 @@ class HeightMap:
                 # the part of the move during which the tool covers the point
                 across = (x * dy - y * dx) ** 2 / square
                 reach = np.sqrt(np.maximum(radius * radius - across, 0) / square)
-                first, last = np.maximum(along - reach, 0), np.minimum(along + reach, 1)
-                if corner > 0:
+                first_t, last_t = np.maximum(along - reach, 0), np.minimum(along + reach, 1)
+                if first:
+                    height = z0 + dz * first_t
+                elif corner > 0:
                     # the rounded edge is lowest somewhere in between
                     height = np.min([self.rounded(z0 + dz * t, (x - t * dx) ** 2 + (y - t * dy) ** 2, radius, corner)
-                                     for t in (first + (last - first) * k / CORNER_STEPS for k in range(CORNER_STEPS + 1))],
-                                    axis=0)
+                                     for t in (first_t + (last_t - first_t) * k / CORNER_STEPS
+                                               for k in range(CORNER_STEPS + 1))], axis=0)
                 else:
-                    height = z0 + dz * (last if dz < 0 else first)
-        if corner > 0 and (square < 1e-12 or abs(dz) < 1e-9):
+                    height = z0 + dz * (last_t if dz < 0 else first_t)
+        if corner > 0 and not first and (square < 1e-12 or abs(dz) < 1e-9):
             height = self.rounded(height, distance, radius, corner)
-        np.minimum(area, np.maximum(height, self.bottom).astype(np.float32) if np.ndim(height) else height, out=area,
-                   where=distance <= radius * radius)
-        self.stored = None
-        self.changed = [min(self.changed[0], j0), max(self.changed[1], j1)] if self.changed else [j0, j1]
+        return j0, j1, i0, i1, distance, height
 
     @staticmethod
     def rounded(height, distance, radius, corner):

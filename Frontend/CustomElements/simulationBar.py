@@ -13,6 +13,7 @@ FRAME_MS = 33 # between two pictures while it plays
 SPEEDS = (0.2, 1, 2, 5, 10, 20, 50, 100) # times the speed of the machine
 START_SPEED = 10
 BACK_TO_PREVIOUS = 1.0 # s of playing: "previous" this soon after the start of a cycle goes to the one before
+MAX_COLLISION_LINES = 15 # in the tooltip of the collisions
 
 
 def time_text(seconds):
@@ -55,6 +56,7 @@ class TimeSlider(QSlider):
     def __init__(self):
         super().__init__(Qt.Horizontal)
         self.marks = [] # (start in s, name, color) of the cycles
+        self.collisions = [] # (start, end) in s, a red line over the slider
 
     def x_of(self, time):
         # where the middle of the handle is at a time
@@ -74,6 +76,12 @@ class TimeSlider(QSlider):
             painter.setPen(color.darker(160))
             painter.setBrush(color)
             painter.drawRect(round(self.x_of(start)) - self.MARKER // 2, 1, self.MARKER, self.height() - 2)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(Colors.error))
+        for start, end in self.collisions:
+            # at least as wide as a marker, over the bottom half
+            left, right = round(self.x_of(start)), round(self.x_of(end))
+            painter.drawRect(left - 1, self.height() // 2, max(right - left, 1) + 2, self.height() // 2 - 1)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
@@ -219,9 +227,16 @@ class SimulationBar(QWidget):
 
         # the running cycle on the left, cut off if it is too long, what the colors mean on the right
         self.cycle_label = QLabel()
+        self.cycle_label.setTextFormat(Qt.RichText) # a collision in red after it
         self.cycle_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.skipped_label = QLabel()
         self.skipped_label.setStyleSheet(f"color: {Colors.error};")
+        # the collisions the check has found, a click goes to the next one
+        self.collisions = []
+        self.collision_label = QLabel()
+        self.collision_label.setTextFormat(Qt.RichText)
+        self.collision_label.linkActivated.connect(lambda _: self.next_collision())
+        self.collision_label.hide()
         legend = QLabel("&nbsp; ".join(
             f'<span style="color: {color};">&#9644;</span> {html.escape(text)}'
             for color, text in ((Colors.path_cut, tr("Cutting")), (Colors.path_plunge, tr("Plunging")),
@@ -232,6 +247,7 @@ class SimulationBar(QWidget):
         info.setSpacing(4)
         info.addWidget(self.cycle_label, 1)
         info.addWidget(self.skipped_label)
+        info.addWidget(self.collision_label)
         info.addWidget(legend)
         # where the axes of the machine model are, and the cycles that don't fit on the machine
         self.machine_row = QWidget()
@@ -304,9 +320,50 @@ class SimulationBar(QWidget):
             text = self.timeline.skipped[0].reason # usually the same one for all
         else:
             text = tr("The program has no moves to simulate")
-        self.cycle_label.setText(text)
-        self.cycle_label.setToolTip(text)
+        active = self.active_collisions()
+        self.cycle_label.setText(html.escape(text) + "".join(f'  -  <span style="color: {Colors.error};">'
+                                                             f'{html.escape(collision.text)}</span>' for collision in active[:2]))
+        self.cycle_label.setToolTip("\n".join([text, *(collision.text for collision in active)]))
         self.stateChanged.emit(state)
+
+    ############################### collisions
+
+    def set_collisions(self, collisions, checking):
+        # the Collisions of Backend/collisions.py, checking: a check is still running
+        self.collisions = collisions
+        self.slider.collisions = [(collision.start, collision.end) for collision in collisions]
+        self.slider.update()
+        # one line per cycle and kind of collision
+        found = {}
+        for collision in collisions:
+            found.setdefault((collision.row, collision.text), collision)
+        lines = [f"{time_text(collision.start)}  {self.label(collision.row)}: {collision.text}"
+                 for collision in list(found.values())[:MAX_COLLISION_LINES]]
+        if len(found) > MAX_COLLISION_LINES:
+            lines.append(tr("and {count} more").format(count=len(found) - MAX_COLLISION_LINES))
+        if found:
+            text = tr("Collisions: {count}").format(count=len(found))
+            self.collision_label.setText(f'<a href="next" style="color: {Colors.error}; text-decoration: none;">'
+                                         f'{html.escape(text)}</a>' + ("&nbsp;…" if checking else ""))
+            self.collision_label.setToolTip("\n".join([tr("Click: the next collision"), *lines]))
+        elif checking:
+            self.collision_label.setText(html.escape(tr("Checking for collisions…")))
+            self.collision_label.setToolTip(tr("The moves are checked for collisions of the tool with the material and of "
+                                               "the parts of the machine model"))
+        self.collision_label.setVisible(bool(found) or checking)
+        self.set_time(self.time)
+
+    def active_collisions(self):
+        # the Collisions at the time shown; one that only lasts a moment within the time of a picture
+        margin = max(FRAME_MS / 1000 * self.speed_box.currentData(), 1e-3)
+        return [collision for collision in self.collisions if collision.start - margin <= self.time <= collision.end + margin]
+
+    def next_collision(self):
+        # to the start of the next collision, after the last one to the first again
+        later = [collision.start for collision in self.collisions if collision.start > self.time + 1e-3]
+        if self.collisions:
+            self.pause()
+            self.set_time(later[0] if later else self.collisions[0].start)
 
     ############################### machine model
 

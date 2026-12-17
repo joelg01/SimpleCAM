@@ -6,7 +6,7 @@ import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 
 from Backend.stlFile import StlError, read_stl
-from Frontend.CustomElements.view3D import AMBIENT, COLOR_ACTIVE, LIGHT, View3D, ray_hit
+from Frontend.CustomElements.view3D import AMBIENT, COLOR_ACTIVE, COLOR_CRASH, LIGHT, View3D, ray_hit
 
 
 class PartMesh:
@@ -86,15 +86,16 @@ class MachineParts:
                 continue
             self.view.addItem(self.meshes[part.id].item)
 
-    def show(self, transforms, machine = None, placement = None, selected = None):
+    def show(self, transforms, machine = None, placement = None, selected = None, crashed = ()):
         # transforms: of MachineModel.transforms. machine and placement: of a Pose, where the items of the view are
-        # in the coordinates of the part; None: they are in those of the machine
+        # in the coordinates of the part; None: they are in those of the machine. crashed: ids of parts drawn red
         to_items = np.identity(4) if machine is None else np.linalg.inv(placement) @ machine
         for part in self.model.parts:
             mesh = self.meshes.get(part.id)
             if mesh is not None and part.id in transforms:
                 matrix = transforms[part.id] @ self.model.placement(part)
-                color = COLOR_ACTIVE if part is selected else np.array(QColor(part.color).getRgbF()[:3])
+                color = (COLOR_CRASH if part.id in crashed else COLOR_ACTIVE if part is selected
+                         else np.array(QColor(part.color).getRgbF()[:3]))
                 mesh.show(to_items @ matrix, color, part.visible, matrix[:3, :3])
 
     def hide(self):

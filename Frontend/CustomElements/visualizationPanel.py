@@ -1,6 +1,13 @@
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import QButtonGroup, QCheckBox, QHBoxLayout, QPushButton, QSplitter, QStackedWidget, QVBoxLayout
+import os
+import pickle
+import subprocess
+import sys
+import threading
 
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtWidgets import QApplication, QButtonGroup, QCheckBox, QHBoxLayout, QPushButton, QSplitter, QStackedWidget, QVBoxLayout
+
+from Backend import collisions, i18n
 from Backend.i18n import tr
 from Backend.machineKinematics import MachineKinematics
 from Backend.materialRemoval import MaterialRemoval, supported
@@ -28,6 +35,7 @@ class VisualizationPanel(UserNoInteractWidget):
     or, on the machine page, at the position of the real machine. None without
     """
     cycleSimulated = Signal(int) # row of the cycle the simulation runs, -1 without one
+    collisionsFound = Signal(str, int, object) # from the thread that waits for a check: its kind, its number, the Collisions
 
     def __init__(self, handler, library, title = None, editable = True, machine_model = None):
         super().__init__()
@@ -99,6 +107,15 @@ class VisualizationPanel(UserNoInteractWidget):
         self.simulation_timer.setSingleShot(True)
         self.simulation_timer.setInterval(SIMULATION_DELAY)
         self.simulation_timer.timeout.connect(self.calculate_simulation)
+        # the collision checks run in processes of their own (Backend/collisionWorker.py), one per kind. A newer check
+        # of a kind stops the older one
+        self.collision_inputs = {"tool": None, "machine": None} # what the results are for
+        self.collision_numbers = {"tool": 0, "machine": 0} # of the newest check of each kind
+        self.collision_processes = {} # kind: the process of the running check
+        self.collision_results = {"tool": [], "machine": []}
+        self.collisions_running = set()
+        self.collisionsFound.connect(self.collisions_found)
+        QApplication.instance().aboutToQuit.connect(lambda: self.stop_collision_checks())
         header.addWidget(self.simulate_button)
         header.addWidget(self.machine_box)
         header.addWidget(self.grid_box)
@@ -181,6 +198,7 @@ class VisualizationPanel(UserNoInteractWidget):
             return
         self.simulation_timer.stop()
         self.simulated_program = self.simulated_moves = None # it starts at the beginning the next time
+        self.stop_collision_checks()
         self.view_3d.set_removal(None)
         for view in (self.xy, self.xz, self.view_3d):
             view.set_timeline(None)
@@ -223,7 +241,95 @@ class VisualizationPanel(UserNoInteractWidget):
                 program = self.simulated_program
                 self.simulation.set_machine_errors([(program.label(row), reason) for row, reason
                                                     in self.kinematics.check(self.simulated_moves)])
+        self.check_collisions()
         self.show_machine()
+
+    ############################### collisions
+
+    def check_collisions(self):
+        # starts the checks whose inputs changed: the tool against the material, the machine model against itself
+        moves, stock = self.simulated_moves, self.simulated_stock
+        inputs = {"tool": None, "machine": None}
+        if self.simulating() and moves is not None and moves.runs and stock is not None:
+            if supported(moves):
+                inputs["tool"] = (moves, stock)
+            kinematics = self.kinematics
+            if kinematics is not None and kinematics.problem is None and collisions.available():
+                inputs["machine"] = (moves, stock, self.machine_model.text(), tuple(kinematics.zero.tolist()))
+        for kind, new in inputs.items():
+            old = self.collision_inputs[kind]
+            if new is not None and old is not None and all(a is b or a == b for a, b in zip(new, old)):
+                continue # the same as before, the results stay
+            self.collision_inputs[kind] = new
+            self.stop_collision_check(kind)
+            self.collision_results[kind] = []
+            if new is None:
+                continue
+            if kind == "tool":
+                arguments = (collisions.moves(moves), stock)
+            else:
+                arguments = (self.kinematics, stock, collisions.moves(moves))
+            data = pickle.dumps((i18n.language(), kind, arguments))
+            root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            process = subprocess.Popen([sys.executable, "-m", "Backend.collisionWorker"], cwd=root, stdin=subprocess.PIPE,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            self.collision_processes[kind] = process
+            self.collisions_running.add(kind)
+            threading.Thread(target=self.wait_for_collisions, args=(kind, self.collision_numbers[kind], process, data),
+                             daemon=True).start()
+        self.show_collisions()
+
+    def wait_for_collisions(self, kind, number, process, data):
+        # in a thread, it only waits for the process
+        try:
+            output, errors = process.communicate(data)
+        except OSError:
+            return # killed by a newer check
+        if number != self.collision_numbers[kind]:
+            return
+        try:
+            result = pickle.loads(output) if process.returncode == 0 else None
+        except (pickle.UnpicklingError, EOFError, AttributeError, ImportError):
+            result = None
+        if result is None:
+            print(errors.decode(errors="replace"), file=sys.stderr)
+            result = [] # the player doesn't wait for it forever
+        self.collisionsFound.emit(kind, number, result)
+
+    def stop_collision_check(self, kind):
+        self.collision_numbers[kind] += 1
+        self.collisions_running.discard(kind)
+        process = self.collision_processes.pop(kind, None)
+        if process is not None and process.poll() is None:
+            process.kill()
+
+    def collisions_found(self, kind, number, result):
+        if number != self.collision_numbers[kind]:
+            return # an older check
+        self.collision_results[kind] = result
+        self.collisions_running.discard(kind)
+        self.show_collisions()
+
+    def stop_collision_checks(self):
+        for kind in self.collision_numbers:
+            self.stop_collision_check(kind)
+            self.collision_inputs[kind] = None
+            self.collision_results[kind] = []
+        self.simulation.set_collisions([], False)
+
+    def show_collisions(self):
+        found = sorted(self.collision_results["tool"] + self.collision_results["machine"], key=lambda c: c.start)
+        self.simulation.set_collisions(found, bool(self.collisions_running))
+        if self.kinematics is not None:
+            self.show_machine()
+        else:
+            self.show_tool_collision()
+
+    def show_tool_collision(self):
+        # the tool red while it collides
+        active = self.simulation.active_collisions()
+        self.view_3d.set_tool_crashed(any(collisions.TOOL_ID in collision.parts for collision in active))
 
     def show_machine(self):
         # the machine at the time of the simulation
@@ -248,8 +354,11 @@ class VisualizationPanel(UserNoInteractWidget):
             self.machine_parts.load()
         # with the machine the tool reaches up to the spindle
         self.view_3d.tool_length = state.run.length if pose is not None and state is not None and state.run.length > 0 else TOOL_LENGTH
+        # the parts that collide now in red
+        self.view_3d.crashed = {id for collision in self.simulation.active_collisions() for id in collision.parts}
         self.view_3d.set_machine(pose)
         self.view_3d.set_tool(None if state is None else (state.part, state.axis, state.radius))
+        self.show_tool_collision()
 
     def show_simulation_state(self, state):
         # the State of the Timeline in all views, None: no tool and no running cycle
@@ -259,6 +368,8 @@ class VisualizationPanel(UserNoInteractWidget):
             view.set_simulation_state(state)
         if self.kinematics is not None:
             self.show_machine()
+        else:
+            self.show_tool_collision()
         row = -1 if state is None else state.row
         if row != self.simulated_row:
             self.simulated_row = row

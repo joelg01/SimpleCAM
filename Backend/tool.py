@@ -46,8 +46,8 @@ class Tool:
                          "and floor. Only in the CAM, the machine doesn't use it."),
         "shank_diameter": tr("Shank Diameter in mm: the part of the cutter above the cutter length, clamped in the "
                           "collet. The same as the diameter unless you change it (smaller for a necked cutter, "
-                          "larger for a small cutter on a 3 or 6 mm shank). Only for the drawing, the machine "
-                          "doesn't use it."),
+                          "larger for a small cutter on a 3 or 6 mm shank). For the drawing and the collision check "
+                          "of the simulation, the machine doesn't use it."),
         "feed_per_tooth_finish": tr("Finishing Feed per Tooth in mm, for the finishing passes (the last pass along a "
                                  "finished wall or floor). Usually smaller than the feed per tooth."),
         "feed_per_tooth_plunge": tr("Plunge Feed per Tooth in mm, for moves down into the material: helix entries of the "
