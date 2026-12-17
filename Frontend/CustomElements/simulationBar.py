@@ -10,7 +10,7 @@ from Frontend import appSettings
 from Frontend.colors import Colors
 
 FRAME_MS = 33 # between two pictures while it plays
-SPEEDS = (1, 2, 5, 10, 20, 50, 100) # times the speed of the machine
+SPEEDS = (0.2, 1, 2, 5, 10, 20, 50, 100) # times the speed of the machine
 START_SPEED = 10
 BACK_TO_PREVIOUS = 1.0 # s of playing: "previous" this soon after the start of a cycle goes to the one before
 
@@ -22,7 +22,7 @@ def time_text(seconds):
 
 
 def player_icon(shape, pixel_ratio):
-    # "play", "pause", "previous" or "next" in the text color of the theme
+    # "play", "back" (play backwards), "pause", "previous" or "next" in the text color of the theme
     size = 16
     pixmap = QPixmap(QSize(size, size) * pixel_ratio)
     pixmap.setDevicePixelRatio(pixel_ratio)
@@ -31,7 +31,7 @@ def player_icon(shape, pixel_ratio):
     painter.setRenderHint(QPainter.Antialiasing)
     painter.setPen(Qt.NoPen)
     painter.setBrush(QColor(Colors.text))
-    if shape == "previous": # the mirrored "next"
+    if shape in ("previous", "back"): # the mirrored "next" and "play"
         painter.translate(size, 0)
         painter.scale(-1, 1)
     if shape == "pause":
@@ -39,7 +39,7 @@ def player_icon(shape, pixel_ratio):
         painter.drawRect(QRectF(9.5, 2, 3.5, 12))
     else:
         painter.drawPolygon(QPolygonF([QPointF(3, 2), QPointF(13, 8), QPointF(3, 14)]))
-        if shape != "play":
+        if shape not in ("play", "back"):
             painter.drawRect(QRectF(12, 2, 2, 12))
     painter.end()
     return QIcon(pixmap)
@@ -161,15 +161,17 @@ class SimulationBar(QWidget):
         self.timeline = None
         self.time = 0.0 # s of the machine
         self.label = str # function row -> text
+        self.direction = 1 # while it plays: 1 forwards, -1 backwards
         self.clock = QElapsedTimer()
         self.timer = QTimer(self)
         self.timer.setInterval(FRAME_MS)
         self.timer.timeout.connect(self.advance)
 
         ratio = self.devicePixelRatioF()
-        self.icons = {shape: player_icon(shape, ratio) for shape in ("play", "pause", "previous", "next")}
+        self.icons = {shape: player_icon(shape, ratio) for shape in ("play", "back", "pause", "previous", "next")}
         self.previous_button = self.button("previous", tr("Start of the cycle, or the cycle before"), self.previous_cycle)
-        self.play_button = self.button("play", tr("Play or pause"), self.toggle)
+        self.back_button = self.button("back", tr("Play backwards or pause"), lambda: self.toggle(-1))
+        self.play_button = self.button("play", tr("Play or pause"), lambda: self.toggle(1))
         self.next_button = self.button("next", tr("Next cycle"), self.next_cycle)
         self.slider = TimeSlider()
         self.slider.setMinimumWidth(60)
@@ -183,12 +185,12 @@ class SimulationBar(QWidget):
         self.speed_box.setStyleSheet(f"background-color: {Colors.background_button};")
         self.speed_box.setToolTip(tr("Speed of the simulation, 1x is as fast as the machine"))
         for speed in SPEEDS:
-            self.speed_box.addItem(f"{speed}x", speed)
+            self.speed_box.addItem(f"{speed:g}x", speed)
         self.speed_box.setCurrentIndex(SPEEDS.index(START_SPEED))
         controls = QHBoxLayout()
         controls.setContentsMargins(4, 2, 4, 0)
         controls.setSpacing(4)
-        for widget in (self.previous_button, self.play_button, self.next_button):
+        for widget in (self.previous_button, self.back_button, self.play_button, self.next_button):
             controls.addWidget(widget)
         timeline_box = QVBoxLayout()
         timeline_box.setContentsMargins(0, 0, 0, 0)
@@ -255,7 +257,7 @@ class SimulationBar(QWidget):
     def button(self, shape, tooltip, action):
         button = QPushButton()
         button.setIcon(self.icons[shape])
-        button.setFixedSize(34, 26)
+        button.setFixedSize(28, 26)
         button.setStyleSheet(f"background-color: {Colors.background_button};")
         button.setToolTip(tooltip)
         button.clicked.connect(action)
@@ -274,7 +276,7 @@ class SimulationBar(QWidget):
             self.pause()
         if restart:
             self.time = 0.0
-        for widget in (self.previous_button, self.play_button, self.next_button, self.slider):
+        for widget in (self.previous_button, self.back_button, self.play_button, self.next_button, self.slider):
             widget.setEnabled(bool(timeline.runs))
         self.slider.blockSignals(True)
         self.slider.setMaximum(round(timeline.duration * 1000))
@@ -336,32 +338,39 @@ class SimulationBar(QWidget):
 
     ############################### playing
 
-    def toggle(self):
-        if self.timer.isActive():
+    def toggle(self, direction):
+        # the button of the direction that plays pauses, the other one turns around
+        if self.timer.isActive() and direction == self.direction:
             self.pause()
         else:
-            self.play()
+            self.play(direction)
 
-    def play(self):
+    def play(self, direction = 1):
         if self.timeline is None or not self.timeline.runs:
             return
-        if self.time >= self.timeline.duration:
+        if direction < 0 and self.time <= 0.0:
+            self.set_time(self.timeline.duration) # again from the end
+        elif direction > 0 and self.time >= self.timeline.duration:
             self.set_time(0.0) # again from the start
-        self.clock.start()
-        self.timer.start()
-        self.play_button.setIcon(self.icons["pause"])
+        self.direction = direction
+        if not self.timer.isActive():
+            self.clock.start()
+            self.timer.start()
+        self.play_button.setIcon(self.icons["pause" if direction > 0 else "play"])
+        self.back_button.setIcon(self.icons["pause" if direction < 0 else "back"])
 
     def pause(self):
         self.timer.stop()
         self.play_button.setIcon(self.icons["play"])
+        self.back_button.setIcon(self.icons["back"])
 
     def advance(self):
         # by the time that really passed, so a slow picture doesn't slow the simulation down
         passed = self.clock.restart() / 1000
         if self.slider.isSliderDown():
             return # the mouse holds the time
-        self.set_time(self.time + passed * self.speed_box.currentData())
-        if self.time >= self.timeline.duration:
+        self.set_time(self.time + self.direction * passed * self.speed_box.currentData())
+        if self.time <= 0.0 if self.direction < 0 else self.time >= self.timeline.duration:
             self.pause()
 
     def previous_cycle(self):
