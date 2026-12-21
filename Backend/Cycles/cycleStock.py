@@ -2,7 +2,7 @@ from PySide6.QtGui import QBrush, QColor, QPen, Qt
 
 from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
-from Backend.stock import Stock
+from Backend.stock import SHAPES, Stock, cross_axes
 from Backend.i18n import tr
 
 
@@ -18,8 +18,12 @@ class CycleStock(Cycle):
     bool_params = ["AUTO", "DATUM_AUTO"]
     DATUM = ("DATUM_X", "DATUM_Y", "DATUM_Z")
     material_params = ["MATERIAL"]
+    choice_params = {"SHAPE": [(tr("Block"), "BLOCK"), (tr("Cylinder along X"), "CYLINDER_X"),
+                               (tr("Cylinder along Y"), "CYLINDER_Y"), (tr("Cylinder along Z"), "CYLINDER_Z")]}
+    SIZE_KEYS = (("X_MIN", "X_SIZE"), ("Y_MIN", "Y_SIZE"), None) # per axis (start, size), Z has top and bottom
     _default_params = {
         "MATERIAL": [tr("Material"), ""],
+        "SHAPE": [tr("Shape"), "BLOCK"],
         "AUTO": [tr("Size from Cycles"), 1],
         "X_MIN": [tr("X Start"), 0.0],
         "Y_MIN": [tr("Y Start"), 0.0],
@@ -38,6 +42,9 @@ class CycleStock(Cycle):
         "MATERIAL": tr("Material: what the program cuts, one of the materials of the tool database (Prepare). **Every tool "
                     "change writes the cutting data of its tool in this material** into the program, so the program "
                     "doesn't depend on the tool data stored on the machine."),
+        "SHAPE": tr("Shape: a block, or a round bar along X, Y or Z. **A cylinder fills the box of the values below**: "
+                    "its diameter is the size across its axis, the two sizes across it change together, and its length "
+                    "is the size along it. With Size from Cycles the cylinder goes around the box of the cycles."),
         "AUTO": tr("Size from Cycles: the block around all cycles with a margin of 5 mm, cycles after a Rotate Axes don't count. "
                 "**Typing a value below switches it off** and defines the stock."),
         "X_MIN": tr("X Start: X position of the corner of the stock, in workpiece coordinates."),
@@ -71,11 +78,12 @@ class CycleStock(Cycle):
                 sketch.Line([(10, -30), (90, -30)], "edge", ("Z_BOTTOM",)),
                 sketch.Dim((96, 0), (96, -30), ("Z_BOTTOM",)), sketch.Point((0, 0), ("DATUM_Z",))]
 
-    def paint_rect(self, scene, x, y, width, height, highlight):
+    def paint_rect(self, scene, x, y, width, height, highlight, round_shape = False):
+        # round_shape: the end of a cylinder, the ellipse in the rectangle
         pen = QPen(Qt.black)
         pen.setCosmetic(True)
         brush = QBrush(QColor(*self.color, self.helper.set_transparency(highlight)))
-        scene.addRect(x, y, width, height, pen, brush)
+        (scene.addEllipse if round_shape else scene.addRect)(x, y, width, height, pen, brush)
 
     def paint_icon(self, painter):
         # a block: front, top and side face
@@ -89,12 +97,55 @@ class CycleStock(Cycle):
     def paint_xy(self, scene, tool_radius, highlight = False):
         if self.block is not None:
             self.paint_rect(scene, self.block.x_min, -(self.block.y_min + self.block.y_size),
-                            self.block.x_size, self.block.y_size, highlight)
+                            self.block.x_size, self.block.y_size, highlight, self.block.shape == "CYLINDER_Z")
 
     def paint_xz(self, scene, tool_radius, highlight = False):
         if self.block is not None:
             self.paint_rect(scene, self.block.x_min, -self.block.z_top, self.block.x_size,
-                            self.block.z_top - self.block.z_bottom, highlight)
+                            self.block.z_top - self.block.z_bottom, highlight, self.block.shape == "CYLINDER_Y")
+
+    def shape(self):
+        shape = str(self.params["SHAPE"][1])
+        return shape if shape in SHAPES else "BLOCK"
+
+    def cross_keys(self):
+        # the (start, size) keys of the two axes across a cylinder, empty for a block (Z has no size of its own)
+        axis = Stock(shape=self.shape()).axis()
+        return [] if axis is None else [self.SIZE_KEYS[i] for i in cross_axes(axis)]
+
+    def round_off(self, changed):
+        # a cylinder stays round: the other size across it becomes the changed one, from its start (a typed start
+        # stays). changed None: after the shape changed, both become the smaller one around the middle of the block
+        keys = self.cross_keys()
+        sizes = []
+        for pair in keys:
+            if pair is None:
+                sizes.append(self.value("Z_TOP") - self.value("Z_BOTTOM"))
+            else:
+                sizes.append(self.value(pair[1]))
+        if len(keys) != 2:
+            return
+        if changed is None:
+            size = min(sizes)
+        else:
+            size = next((sizes[i] for i, pair in enumerate(keys) if pair is not None and changed in pair[1:]), None)
+            if size is None and changed in ("Z_TOP", "Z_BOTTOM") and None in keys:
+                size = sizes[keys.index(None)]
+            if size is None:
+                return
+        for pair, old in zip(keys, sizes):
+            if old == size:
+                continue
+            if pair is None: # Z keeps its top (the zero is usually on it) unless the bottom was typed
+                if changed == "Z_BOTTOM":
+                    self.params["Z_TOP"][1] = round(self.value("Z_BOTTOM") + size, 3)
+                else:
+                    self.params["Z_BOTTOM"][1] = round(self.value("Z_TOP") - size, 3)
+            else:
+                start, length = pair
+                if changed is None: # a new shape: inside the old block, around its middle
+                    self.params[start][1] = round(self.value(start) + (old - size) / 2, 3)
+                self.params[length][1] = round(size, 3)
 
     def auto(self):
         return bool(self.params["AUTO"][1])
@@ -103,12 +154,19 @@ class CycleStock(Cycle):
         super().update_parameter(key, value)
         if key in self.DATUM:
             self.params["DATUM_AUTO"][1] = 0 # a typed datum places the part
-        elif key not in ("AUTO", "DATUM_AUTO", "MATERIAL"):
+        elif key not in ("AUTO", "DATUM_AUTO", "MATERIAL", "SHAPE"):
             self.params["AUTO"][1] = 0 # a typed value means a defined stock
+        if key == "SHAPE" or key in [k for _, k, _ in Stock.fields]:
+            try:
+                self.round_off(None if key == "SHAPE" else key)
+            except (TypeError, ValueError):
+                pass # an unreadable value, its error shows
 
     def derived_params(self):
         size = [key for _, key, _ in Stock.fields] if self.auto() else []
-        return size + (list(self.DATUM) if self.centered() else [])
+        # the sizes across a cylinder follow each other
+        across = [key for pair in self.cross_keys() for key in (pair or ("Z_TOP", "Z_BOTTOM"))]
+        return size + [key for key in across if key not in size] + (list(self.DATUM) if self.centered() else [])
 
     def centered(self):
         return bool(self.params["DATUM_AUTO"][1])
@@ -140,7 +198,7 @@ class CycleStock(Cycle):
         # the defined Stock, None while the size comes from the cycles
         if self.auto():
             return None
-        return Stock(*(self.value(key) for _, key, _ in Stock.fields))
+        return Stock(*(self.value(key) for _, key, _ in Stock.fields), shape=self.shape())
 
     def set_block(self, stock):
         # shows the values of stock in the parameters, doesn't change whether it is defined
@@ -151,6 +209,8 @@ class CycleStock(Cycle):
         if self.auto():
             return []
         errors = []
+        if str(self.params["SHAPE"][1]) not in SHAPES:
+            errors.append(CycleError(tr("The shape must be one of the list."), "SHAPE"))
         for key in ("X_SIZE", "Y_SIZE"):
             if self.value(key) <= 0:
                 errors.append(CycleError(tr("{parameter} ({value}) must be larger than 0.").format(

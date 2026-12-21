@@ -7,28 +7,29 @@ from PySide6.QtGui import QOpenGLContext
 from pyqtgraph.opengl.GLGraphicsItem import GLGraphicsItem
 
 # The graphics card moves flat grids to the heights of the maps, which are textures: while the simulation plays only the
-# rows that changed are sent to it. The part is what all maps leave standing: the surface of each map and the six faces of
-# the block are drawn, every pixel that another map has cut is left out.
+# rows that changed are sent to it. The part is what all maps leave standing: the surface of each map and the outside of
+# the stock (Stock.surface(), a block or a cylinder) are drawn, every pixel that another map has cut is left out.
 # A vertex of a surface is (column, row), one strip of triangles between two rows drawn once per row (gl_InstanceID). A
-# vertex of the block is a corner, 0 or 1 per axis.
+# vertex of the stock is its point in the part, with its normal.
 VERTEX_SHADER = """#version 140
 uniform mat4 u_mvp;
-uniform bool u_block; // a face of the block, else the surface of a map
-uniform vec3 u_low;   // corners of the block
-uniform vec3 u_high;
+uniform bool u_block; // the outside of the stock, else the surface of a map
 uniform sampler2D u_heights;
 uniform mat3 u_rotation; // from the map to the part
 uniform vec2 u_origin;
 uniform vec2 u_cell;
 in vec3 a_node;
+in vec3 a_normal;
 out vec3 v_part;
+out vec3 v_normal;
 out vec2 v_place;
 out float v_height;
 void main() {
     v_place = vec2(0.0);
     v_height = 0.0;
+    v_normal = a_normal;
     if (u_block) {
-        v_part = mix(u_low, u_high, a_node);
+        v_part = a_node;
     } else {
         ivec2 node = ivec2(int(a_node.x), int(a_node.y) + gl_InstanceID);
         v_place = vec2(node);
@@ -45,8 +46,11 @@ FRAGMENT_SHADER = """#version 140
 uniform bool u_block;
 uniform vec3 u_low;
 uniform vec3 u_high;
-uniform vec3 u_normal; // of the face of the block
-uniform int u_map;     // the map of the surface, -1 for the block
+uniform int u_axis;    // of a cylinder, -1 for a block
+uniform ivec2 u_across; // the axes across it
+uniform vec2 u_center; // its middle and radii along them
+uniform vec2 u_radii;
+uniform int u_map;     // the map of the surface, -1 for the stock
 uniform sampler2D u_heights;
 uniform mat3 u_rotation;
 uniform float u_top;
@@ -59,6 +63,7 @@ uniform float u_ambient;
 uniform vec3 u_color_top;
 uniform vec3 u_color_deep;
 in vec3 v_part;
+in vec3 v_normal;
 in vec2 v_place;
 in float v_height;
 out vec4 color;
@@ -86,12 +91,16 @@ bool cut_by(sampler2D heights, mat3 rotation, vec4 grid) {
 }
 
 void main() {
-    vec3 normal = u_normal;
+    vec3 normal = normalize(v_normal);
     float depth = 0.0;
     if (!u_block) {
-        // not cut yet, cut through, or beside the block
+        // not cut yet, cut through, or beside the stock
         if (v_height >= u_top - SURFACE || v_height <= u_bottom + SURFACE) discard;
         if (any(lessThan(v_part, u_low - SURFACE)) || any(greaterThan(v_part, u_high + SURFACE))) discard;
+        if (u_axis >= 0) {
+            vec2 across = (vec2(v_part[u_across.x], v_part[u_across.y]) - u_center) / (u_radii + SURFACE);
+            if (dot(across, across) > 1.0) discard;
+        }
     }
 @CUT@
     if (!u_block) {
@@ -108,7 +117,7 @@ void main() {
                 normal = vec3(-normalize(slope) * sqrt(max(1.0 - normal.z * normal.z, 0.0)), normal.z);
         }
         normal = u_rotation * normal;
-        // how deep below the block along the tool, like view3D.depth_along
+        // how deep below the box of the stock along the tool, like view3D.depth_along
         vec3 axis = u_rotation[2];
         float distance = 1e9;
         for (int i = 0; i < 3; i++)
@@ -120,19 +129,6 @@ void main() {
     color = vec4(mix(u_color_top, u_color_deep, depth) * shade, 1.0);
 }
 """
-
-
-def block_faces():
-    # two triangles per face, corners as 0 or 1, and the normal of each face
-    vertices, normals = [], []
-    for axis in range(3):
-        for side in (0, 1):
-            for a, b in ((0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)):
-                corner = [0, 0, 0]
-                corner[axis], corner[(axis + 1) % 3], corner[(axis + 2) % 3] = side, a, b
-                vertices.append(corner)
-            normals.append([0.0 if i != axis else 2.0 * side - 1 for i in range(3)])
-    return np.array(vertices, dtype=np.float32), normals
 
 
 class HeightMapItem(GLGraphicsItem):
@@ -149,7 +145,7 @@ class HeightMapItem(GLGraphicsItem):
         self.textures = []
         self.buffer = None
         self.strips = [] # per map the first vertex and the number of vertices of a row of its surface
-        self.faces, self.normals = block_faces() # the first vertices of the buffer
+        self.surface_count = 0 # the first vertices of the buffer: the outside of the stock
 
     def set_removal(self, removal):
         self.removal = removal
@@ -165,6 +161,7 @@ class HeightMapItem(GLGraphicsItem):
             for text, kind in ((VERTEX_SHADER, GL.GL_VERTEX_SHADER), (source, GL.GL_FRAGMENT_SHADER)):
                 GL.glAttachShader(program, shaders.compileShader(text, kind))
             GL.glBindAttribLocation(program, 0, "a_node")
+            GL.glBindAttribLocation(program, 1, "a_normal")
             GL.glLinkProgram(program)
             if not GL.glGetProgramiv(program, GL.GL_LINK_STATUS):
                 raise RuntimeError(GL.glGetProgramInfoLog(program))
@@ -196,12 +193,15 @@ class HeightMapItem(GLGraphicsItem):
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self.buffer)
         if self.new_grids:
             self.new_grids = False
-            vertices = [self.faces]
+            # per vertex its point and its normal
+            triangles, normals = self.removal.stock.surface()
+            vertices = [np.hstack((triangles.reshape(-1, 3), normals.reshape(-1, 3))).astype(np.float32)]
+            self.surface_count = len(vertices[0])
             self.strips = []
-            first = len(self.faces)
+            first = self.surface_count
             for height_map in maps:
                 columns = len(height_map.xs)
-                strip = np.zeros((2 * columns, 3), dtype=np.float32)
+                strip = np.zeros((2 * columns, 6), dtype=np.float32)
                 strip[0::2, 0] = strip[1::2, 0] = np.arange(columns)
                 strip[0::2, 1] = 1
                 vertices.append(strip)
@@ -227,6 +227,15 @@ class HeightMapItem(GLGraphicsItem):
         GL.glUniformMatrix4fv(place("u_mvp"), 1, False, np.array(self.mvpMatrix().data(), dtype=np.float32))
         GL.glUniform3f(place("u_low"), *removal.low.tolist())
         GL.glUniform3f(place("u_high"), *removal.high.tolist())
+        stock = removal.stock
+        if stock.axis() is None:
+            GL.glUniform1i(place("u_axis"), -1)
+        else:
+            axis, across, center, radii = stock.ellipse()
+            GL.glUniform1i(place("u_axis"), axis)
+            GL.glUniform2i(place("u_across"), *across)
+            GL.glUniform2f(place("u_center"), *map(float, center))
+            GL.glUniform2f(place("u_radii"), *map(float, radii))
         GL.glUniform1f(place("u_ambient"), self.ambient)
         for name, value in self.look.items():
             GL.glUniform3f(place(name), *map(float, value))
@@ -237,20 +246,20 @@ class HeightMapItem(GLGraphicsItem):
             GL.glUniform1i(place(f"u_maps[{k}]"), k)
             GL.glUniformMatrix3fv(place(f"u_rotations[{k}]"), 1, True, height_map.rotation.astype(np.float32))
             GL.glUniform4f(place(f"u_grids[{k}]"), *grids[-1])
-        GL.glVertexAttribPointer(0, 3, GL.GL_FLOAT, False, 0, ctypes.c_void_p(0))
+        GL.glVertexAttribPointer(0, 3, GL.GL_FLOAT, False, 24, ctypes.c_void_p(0))
+        GL.glVertexAttribPointer(1, 3, GL.GL_FLOAT, False, 24, ctypes.c_void_p(12))
         GL.glEnableVertexAttribArray(0)
+        GL.glEnableVertexAttribArray(1)
         # the edges between the maps come from the pixels left out: checked per sample, else they would be jagged
         smooth = QOpenGLContext.currentContext().format().version() >= (4, 0)
         if smooth:
             GL.glEnable(GL.GL_SAMPLE_SHADING)
             GL.glMinSampleShading(1.0)
-        # the block
+        # the outside of the stock
         GL.glUniform1i(place("u_block"), 1)
         GL.glUniform1i(place("u_map"), -1)
         GL.glUniform1i(place("u_heights"), 0)
-        for face, normal in enumerate(self.normals):
-            GL.glUniform3f(place("u_normal"), *normal)
-            GL.glDrawArrays(GL.GL_TRIANGLES, 6 * face, 6)
+        GL.glDrawArrays(GL.GL_TRIANGLES, 0, self.surface_count)
         # the surface of each map
         GL.glUniform1i(place("u_block"), 0)
         for k, height_map in enumerate(maps):
@@ -267,6 +276,7 @@ class HeightMapItem(GLGraphicsItem):
         if smooth:
             GL.glDisable(GL.GL_SAMPLE_SHADING)
         GL.glDisableVertexAttribArray(0)
+        GL.glDisableVertexAttribArray(1)
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, 0)
         for unit in reversed(range(len(maps))):
             GL.glActiveTexture(GL.GL_TEXTURE0 + unit)

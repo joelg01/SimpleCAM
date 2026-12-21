@@ -86,22 +86,13 @@ class HeightMap:
         self.stored = None
         self.changed = [min(self.changed[0], j0), max(self.changed[1], j1)] if self.changed else [j0, j1]
 
-    def block_limits(self, low, high):
-        # (enter, leave): the heights at which the line up the tool through each point enters and leaves the stock block
-        # (low, high in part coordinates), leave <= enter where it misses it. The map starts full up to its top
-        # everywhere, also beside the block of a turned direction; standing() is only asked inside the block
+    def block_limits(self, stock):
+        # (enter, leave): the heights at which the line up the tool through each point enters and leaves the Stock,
+        # leave <= enter where it misses it. The map starts full up to its top everywhere, also beside the stock;
+        # standing() is only asked inside it
         x, y = self.xs[None, :].astype(float), self.ys[:, None].astype(float)
-        enter = np.full(self.heights.shape, -np.inf)
-        leave = np.full(self.heights.shape, np.inf)
-        for axis in range(3):
-            along = self.rotation[axis, 0] * x + self.rotation[axis, 1] * y # where the line is at height 0
-            step = self.rotation[axis, 2]
-            if abs(step) < 1e-12:
-                leave = np.where((along < low[axis]) | (along > high[axis]), -np.inf, leave)
-            else:
-                a, b = (low[axis] - along) / step, (high[axis] - along) / step
-                enter, leave = np.maximum(enter, np.minimum(a, b)), np.minimum(leave, np.maximum(a, b))
-        return enter, leave
+        origins = self.rotation[:, 0] * x[..., None] + self.rotation[:, 1] * y[..., None] # where the line is at height 0
+        return stock.line_limits(origins, self.rotation[:, 2])
 
     def material_over(self, start, end, radius, corner, lift, first = False, limits = None):
         # the points within the radius of a straight move where material reaches above the tool tip + lift, as
@@ -191,13 +182,13 @@ class HeightMap:
 
 class MaterialRemoval:
     """
-    The stock block cut by the moves, maps: one HeightMap per direction. go_to() sets how far the moves have run, work()
+    The stock cut by the moves, maps: one HeightMap per direction. go_to() sets how far the moves have run, work()
     calculates towards it for a limited time.
     """
     def __init__(self, timeline, stock):
         self.timeline = timeline
-        self.low = np.array([stock.x_min, stock.y_min, stock.z_bottom], dtype=float)
-        self.high = np.array([stock.x_min + stock.x_size, stock.y_min + stock.y_size, stock.z_top], dtype=float)
+        self.stock = stock
+        self.low, self.high = stock.low(), stock.high()
         corners = np.array([[(self.low, self.high)[k >> axis & 1][axis] for axis in range(3)] for k in range(8)])
         rotations, self.run_maps = directions(timeline)
         most = min(MAX_POINTS, MAX_POINTS_TOTAL // len(rotations))
@@ -266,8 +257,8 @@ class MaterialRemoval:
         return True
 
     def standing(self, points):
-        # which points (n, 3) inside the block are still there
-        return np.all([height_map.standing(points) for height_map in self.maps], axis=0)
+        # which points (n, 3) are still there
+        return np.all([height_map.standing(points) for height_map in self.maps], axis=0) & self.stock.inside(points)
 
     def ray_hit(self, origin, direction):
         # distance along a ray to the part, None if it passes it

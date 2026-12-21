@@ -65,7 +65,7 @@ def merged(events, gap = 1e-6):
 def tool_collisions(timeline, stock, stopped = lambda: False):
     # the Collisions of the tool with the material, None if stopped
     removal = MaterialRemoval(timeline, stock)
-    limits = [height_map.block_limits(removal.low, removal.high) for height_map in removal.maps]
+    limits = [height_map.block_limits(stock) for height_map in removal.maps]
     events = []
     for number, (run, first) in enumerate(zip(timeline.runs, removal.run_segments)):
         last = removal.run_segments[number + 1] if number + 1 < len(timeline.runs) else len(timeline.kinds)
@@ -74,7 +74,7 @@ def tool_collisions(timeline, stock, stopped = lambda: False):
         shank = run.cutter < run.length and run.shank > EDGE # the tool has a shank above the cutting edges
 
         def there(found):
-            # whether material over the tool is really there: inside the block (limits), and not cut by another direction
+            # whether material over the tool is really there: inside the stock (limits), and not cut by another direction
             if found is None:
                 return False
             if len(removal.maps) == 1:
@@ -114,13 +114,6 @@ def stl_triangles(path):
     if key not in _triangles:
         _triangles[key] = read_stl(path)
     return _triangles[key]
-
-
-def box_triangles(low, high):
-    corners = np.array([[(low, high)[k >> axis & 1][axis] for axis in range(3)] for k in range(8)], dtype=float)
-    faces = [(0, 2, 1), (1, 2, 3), (4, 5, 6), (5, 7, 6), (0, 1, 4), (1, 5, 4),
-             (2, 6, 3), (3, 6, 7), (0, 4, 2), (2, 4, 6), (1, 3, 5), (3, 7, 5)]
-    return corners[np.array(faces)]
 
 
 def cylinder_triangles(bottom, top, radius):
@@ -172,9 +165,7 @@ class MachineCheck:
             placement = model.placement(part)
             self.bodies[part.id] = Body(part.id, part.name, triangles @ placement[:3, :3].T + placement[:3, 3], part.id)
         if stock is not None:
-            low = np.array([stock.x_min, stock.y_min, stock.z_bottom]) + kinematics.zero
-            high = np.array([stock.x_min + stock.x_size, stock.y_min + stock.y_size, stock.z_top]) + kinematics.zero
-            self.bodies[STOCK_ID] = Body(STOCK_ID, tr("the stock"), box_triangles(low, high), kinematics.work.id)
+            self.bodies[STOCK_ID] = Body(STOCK_ID, tr("the stock"), stock.surface()[0] + kinematics.zero, kinematics.work.id)
         self.tools = {} # (length, radius): the Body of such a tool
         self.pairs = self.checked_pairs()
 

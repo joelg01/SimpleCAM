@@ -178,7 +178,7 @@ class Program:
     def stock_block(self, cuts):
         # the raw material of the 3D view: the defined stock if it is valid, else the block around the cuts (None without any)
         stock = self.stock_cycle.stock()
-        return stock if stock is not None and stock.valid() else Stock.from_cuts(cuts)
+        return stock if stock is not None and stock.valid() else Stock.from_cuts(cuts, self.stock_cycle.shape())
 
     def active_tool(self, index):
         # tool number selected by the last tool change up to cycle "index", None without a tool change

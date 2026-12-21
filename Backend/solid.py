@@ -3,6 +3,8 @@ from collections import namedtuple
 import numpy as np
 from manifold3d import CrossSection, FillRule, Manifold, OpType
 
+from Backend.stock import CYLINDER_SIDES, cross_axes
+
 
 # triangles of the part after carving: vertices (n, 3), triangles (m, 3) and per triangle the index of the cut that
 # made its surface, -1 for the untouched surface of the stock, and the index of its frame in Cut.frames()
@@ -35,11 +37,23 @@ def stock_corners(stock):
                      for y in (stock.y_min, stock.y_min + stock.y_size) for z in (stock.z_bottom, stock.z_top)], dtype=float)
 
 
+def stock_solid(stock):
+    # the Manifold of the raw material
+    low, high = stock.low(), stock.high()
+    if stock.axis() is None:
+        return Manifold.cube(tuple((high - low).tolist())).translate(tuple(low.tolist()))
+    axis, (a, b), center, radii = stock.ellipse()
+    # a unit cylinder along Z from 0 to 1, its X to a, Y to b and Z to the axis (right handed, no mirror)
+    matrix = np.zeros((3, 4))
+    matrix[a, 0], matrix[b, 1], matrix[axis, 2] = radii[0], radii[1], high[axis] - low[axis]
+    matrix[a, 3], matrix[b, 3], matrix[axis, 3] = center[0], center[1], low[axis]
+    return Manifold.cylinder(1.0, 1.0, circular_segments=CYLINDER_SIDES).transform(matrix.tolist())
+
+
 def carve(stock, cuts, active_index):
     # SolidMesh of the block after the cuts up to active_index (cuts: one Cut or None per cycle).
     # A cut removes everything from its floor towards the tool, as far as the block reaches
-    block = Manifold.cube((stock.x_size, stock.y_size, stock.z_top - stock.z_bottom)).translate(
-        (stock.x_min, stock.y_min, stock.z_bottom)).as_original()
+    block = stock_solid(stock).as_original()
     solids = [block]
     source = {block.original_id(): (-1, 0)} # id of a solid: index of its cut and of the frame
     corners = stock_corners(stock)

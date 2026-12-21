@@ -62,7 +62,7 @@ The program doesn't set the workpiece zero, the machine keeps its current one. S
     (N_("Program and Cycle List"), tr("""
 The buttons on the right of the bottom bar switch between the pages **Program**, **Machine**, **Prepare**, **Settings** and **Help**, the one shown is marked; left of them are the actions of the page. The boxes of a page can be made wider or narrower by dragging the gap between them.
 
-The left column lists the cycles in the order the machine runs them. The **Stock** at the top is the raw material, it doesn't move the machine.
+The left column lists the cycles in the order the machine runs them. The **Stock** at the top is the raw material, it doesn't move the machine. Its **Shape** is a block or a round bar along X, Y or Z.
 
 - **Add Cycle** and **Add Other** insert a new cycle below the selected one.
 - Drag a cycle in the list to move it, or right-click it to move, duplicate, shift, rotate, copy, cut, turn off or delete it.

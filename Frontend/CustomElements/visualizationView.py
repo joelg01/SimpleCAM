@@ -530,10 +530,7 @@ class VisualizationView(QGraphicsView):
         block = stock.block if stock is not None else None
         # not a stock sized from the cycles: it grows with the dragged point, snapping would push it further each move
         if block is not None and not stock.value("AUTO"):
-            for x in (block.x_min, block.x_min + block.x_size):
-                for y in (block.y_min, block.y_min + block.y_size):
-                    for z in (block.z_bottom, block.z_top):
-                        self._snap_points.append((np.array([x, y, z]), -1, None, -1))
+            self._snap_points += [(point, -1, None, -1) for point in block.snap_points()]
         for i in range(min(last_index + 1, len(cycles))):
             frame = cycles[i].handle_frame(frames[i])
             height = cycles[i].handle_height()
