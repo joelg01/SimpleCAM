@@ -1,6 +1,7 @@
 import copy
 import json
 import os
+from collections import namedtuple
 
 from Backend.cycle import Cycle, CycleError, ToolpathError
 from Backend.cyclehelper import TOOL_RADIUS
@@ -16,6 +17,12 @@ from Backend.i18n import tr
 
 EXTENSION = ".json" # program files: the cycles and their parameters, the G-code is only written for the machine
 VERSION = 2 # of the program file. 1: a pattern had one cycle ("inner") and its parameters among its own
+
+# what the job runs, in its order (Program.steps): a cycle (row) in the rotary position frame with its positions shifted
+# by offset. text: instead of the cycle the lines a rotary pattern (row) writes before a copy, turns: they turn the axes
+Step = namedtuple("Step", ["row", "frame", "offset", "text", "turns"], defaults=[(0, 0, 0), None, False])
+# a step of the job as it is written, entry: the Toolpath of a cycle with moves, else the text
+JobEntry = namedtuple("JobEntry", ["row", "frame", "entry"])
 
 
 class Program:
@@ -76,6 +83,17 @@ class Program:
                 level = self.program_array[row].level
                 parents.append(self.program_array[row])
         return parents
+
+    def rotary_pattern(self, row):
+        # the row of the rotary pattern a cycle is in (or is), None without one. It can't be in another pattern
+        while self.program_array[row].level > 0:
+            row -= 1
+        return row if self.program_array[row].turns else None
+
+    def copy_frames(self, row, frame):
+        # the frames of the copies a rotary pattern makes of a cycle, the first one is the given frame of the cycle
+        pattern = self.rotary_pattern(row)
+        return [frame] if pattern is None else self.program_array[pattern].turned_frames(frame)
 
     def last_head(self):
         # the last cycle that isn't in a pattern
@@ -150,9 +168,11 @@ class Program:
                 continue
             try:
                 cut = cycle.cut(self.tool_radius(index, library), self.parents(index))
+                if cut is not None:
+                    cut = cut._replace(frame=frame, copies=tuple(self.copy_frames(index, frame)[1:]))
             except (KeyError, ValueError, TypeError):
                 cut = None
-            cuts.append(None if cut is None else cut._replace(frame=frame))
+            cuts.append(cut)
         return cuts
 
     def stock_block(self, cuts):
@@ -214,10 +234,13 @@ class Program:
         return errors
 
     def rotation_problem(self, index):
-        # the axes would only turn once, not for every copy: refused so that nobody expects it, "" if it is fine
+        # the axes would only turn once, not for every copy: refused so that nobody expects it, "" if it is fine.
+        # A rotary pattern turns them itself, but only for the whole program part in it
         cycle = self.program_array[index]
         if cycle.level > 0 and isinstance(cycle, (CycleRotateAxes, CycleResetRotation)):
             return tr("The rotary axes can't be turned in a pattern, move this cycle out of it.")
+        if any(pattern.turns and pattern.level > 0 for pattern in [cycle, *self.parents(index)]):
+            return tr("A Rotary Pattern can't be in another pattern, move it out of it.")
         return ""
 
     def save(self):
@@ -265,15 +288,17 @@ class Program:
         return {"cycle": entry.get("cycle"), "params": {k: v for k, v in params.items() if k in own}, **switch,
                 "cycles": [inner]}
 
-    def gcode_text(self, library, rows = None):
+    def gcode_text(self, library, rows = None, continues = False):
         """
         The G-code job of the whole program for the machine, or with rows (sorted indices) a job of only those cycles
         that runs like they do in the program: the tool and the rotary position active before the first of them are
-        set first. Turned off cycles are left out. Returns the text and per row the byte offset of its first line in the UTF-8
-        text (the machine reports the position in the file it runs)
+        set first. continues: rows are the rest of the program from a cycle on; in a rotary pattern only the first copy
+        starts at that cycle. Turned off cycles are left out. Returns the text and a list of (row, byte offset of its
+        first line in the UTF-8 text) in the order they run, with every copy of a rotary pattern (the machine reports
+        the position in the file it runs)
         """
         lines = ["; " + self.job_name]
-        starts = {}
+        starts = []
         partial = rows is not None
         rows = [row for row in (rows if partial else range(1, len(self.program_array)))
                 if row > 0 and self.program_array[row].enabled]
@@ -281,49 +306,108 @@ class Program:
             lines[0] += f": cycles {self.label(rows[0]).split(':')[0]} to {self.label(rows[-1]).split(':')[0]}"
             lines += self.setup_lines(rows[0], library)
         offset = sum(len(line.encode("utf-8")) + 1 for line in lines)
-        for row, entry in zip(rows, self.job_entries(rows, library)):
+        for row, _, entry in self.job_entries(rows, library, continues):
             text = entry if isinstance(entry, str) else entry.text()
-            starts[row] = offset
+            starts.append((row, offset))
             lines.append(text)
             offset += len(text.encode("utf-8")) + 1
         lines += ["; End of Program", "Resting_Position"]
         return "\n".join(lines), starts
 
-    def job_entries(self, rows, library):
+    def steps(self, rows, library, continues = False):
         """
-        Per row the Toolpath of a cycle with moves, else its text. Where two cycles with moves follow each other with
-        the same tool and spindle speed, the spindle keeps running between them: the first leaves out the stop, the
-        second the spin-up. Anything else in between (a tool change, a rotation, G-code) stops it as before.
+        The Steps of a job of the rows (sorted, only enabled cycles): one per cycle, but the cycles of a rotary pattern
+        come once per copy, all of them before the axis turns on. Each copy starts with the tool the first one had, and
+        after the last one the axis turns back, so the cycles after the pattern run in the position before it.
+        """
+        steps = []
+        frames = self.frames()
+        rows = list(rows)
+        while rows:
+            pattern = self.rotary_pattern(rows[0])
+            if pattern is None:
+                row = rows.pop(0)
+                steps.append(Step(row, frames[row]))
+                continue
+            end = self.block_end(pattern)
+            chosen = [row for row in rows if row < end]
+            rows = rows[len(chosen):]
+            cycles = [row for row in chosen if row != pattern]
+            # those of the following copies
+            again = [row for row in range(pattern + 1, end) if self.program_array[row].enabled] if continues else cycles
+            copies = self.copy_frames(pattern, frames[pattern]) if again else [frames[pattern]]
+            for number, frame in enumerate(copies):
+                lines = []
+                if number == 0 and pattern in chosen:
+                    lines.append("; " + self.program_array[pattern].create_gcode())
+                if len(copies) > 1:
+                    lines.append(f"; Rotary copy {number + 1} of {len(copies)}")
+                if number > 0:
+                    lines.append(self.turn_line(frame))
+                    lines += self.tool_lines(cycles, again, library)
+                    cycles = again
+                if lines:
+                    steps.append(Step(pattern, frame.machine(), text="\n".join(lines), turns=number > 0))
+                steps += [Step(row, frame.machine(), frame.offset()) for row in cycles]
+            if len(copies) > 1:
+                steps.append(Step(pattern, frames[pattern], text="; Turn back\n" + self.turn_line(frames[pattern]),
+                                  turns=True))
+        return steps
+
+    @staticmethod
+    def turn_line(frame):
+        return CycleRotateAxes.frame_line(frame) if frame.turned() else CycleResetRotation.code
+
+    def tool_lines(self, before, rows, library):
+        # the tool change between two copies of a rotary pattern, if the first one (the rows before) ends with another
+        # tool than the next one (rows) starts with
+        wanted = self.active_tool(rows[0] - 1)
+        active = self.active_tool(before[0] - 1) if before else wanted
+        for row in before:
+            active = self.program_array[row].tool_after(active)
+        first = next((row for row in rows if not self.program_array[row].pattern), None)
+        if wanted is None or wanted == active or first is None or self.program_array[first].tool_params:
+            return []
+        return [CycleToolChange(f"M6 T{wanted}").program_gcode(library.resolve(wanted, self.material()))]
+
+    def job_entries(self, rows, library, continues = False):
+        """
+        The JobEntry of every step. Where two cycles with moves follow each other with the same tool and spindle speed,
+        the spindle keeps running between them: the first leaves out the stop, the second the spin-up. Anything else in
+        between (a tool change, a rotation, G-code) stops it as before.
         """
         entries = []
         previous = None # the last Toolpath
         running = None # (tool number, RPM) the last Toolpath ends with, None if the spindle stops
-        for row in rows:
+        for row, frame, offset, text, turns in self.steps(rows, library, continues):
             cycle = self.program_array[row]
-            tool = self.library_tool(row, library)
-            if cycle.pattern:
-                entries.append("; " + cycle.create_gcode()) # the cycles in it have the moves, the spindle keeps running
+            if text is not None or cycle.pattern:
+                # the cycles in a pattern have the moves, the spindle only stops if the axes turn
+                entries.append(JobEntry(row, frame, "; " + cycle.create_gcode() if text is None else text))
+                if turns:
+                    running = None
                 continue
+            tool = self.library_tool(row, library)
             problem = self.rotation_problem(row)
             if problem:
-                entries.append(cycle.error_line(ToolpathError(problem)))
+                entries.append(JobEntry(row, frame, cycle.error_line(ToolpathError(problem))))
                 running = None
                 continue
             if not cycle.makes_toolpath() or tool is None:
-                entries.append(cycle.program_gcode(tool, self.parents(row)))
+                entries.append(JobEntry(row, frame, cycle.program_gcode(tool, self.parents(row))))
                 running = None
                 continue
             rpm = tool.speed_and_feed()[0]
             keeps = running == (tool.number, rpm)
             try:
-                path = cycle.toolpath(tool, rpm if keeps else None, self.parents(row))
+                path = cycle.toolpath(tool, rpm if keeps else None, self.parents(row), offset)
             except ToolpathError as error:
-                entries.append(cycle.error_line(error))
+                entries.append(JobEntry(row, frame, cycle.error_line(error)))
                 running = None
                 continue
             if keeps:
                 previous.keep_spindle = True # only now that this cycle's moves exist
-            entries.append(path)
+            entries.append(JobEntry(row, frame, path))
             previous = path
             running = (tool.number, rpm)
         return entries
@@ -337,8 +421,7 @@ class Program:
             lines.append(CycleToolChange(f"M6 T{tool_number}").program_gcode(self.library_tool(row - 1, library)))
         frame = self.frames()[row - 1]
         if frame.turned():
-            x, y, z = frame.point
-            lines.append(f"{CycleRotateAxes.code} A={frame.a:g} B={frame.b:g} C={frame.c:g} X={x:g} Y={y:g} Z={z:g}")
+            lines.append(self.turn_line(frame))
         elif any(cycle.enabled and isinstance(cycle, (CycleRotateAxes, CycleResetRotation))
                  for cycle in self.program_array[1:row]):
             lines.append(CycleResetRotation.code)

@@ -234,8 +234,8 @@ class VisualizationPanel(UserNoInteractWidget):
             self.kinematics = MachineKinematics(self.machine_model, self.simulated_program.stock_cycle.datum())
             if self.kinematics.problem is None:
                 program = self.simulated_program
-                self.simulation.set_machine_errors([(program.label(row), reason) for row, reason
-                                                    in self.kinematics.check(self.simulated_moves)])
+                errors = dict.fromkeys(self.kinematics.check(self.simulated_moves)) # each once for all copies
+                self.simulation.set_machine_errors([(program.label(row), reason) for row, reason in errors])
         self.check_collisions()
         self.show_machine()
 

@@ -81,7 +81,8 @@ A **Grid**, **Circle** or **Mirror Pattern** repeats all cycles in it. They are 
 - **Patterns can be in patterns**: repeat a pattern like any other cycle, e.g. a circle of holes in a grid.
 - **Select a cycle in the pattern** to add or paste another one below it. With the pattern selected it goes below the whole pattern.
 - **Into Pattern above** and **Out of Pattern** in the right-click menu move a cycle in or out. When you drag a cycle below the last one of a pattern, move the mouse to the right to put it in, to the left to take it out.
-- **Each cycle mills all its copies before the next one starts.** So a tool change in a pattern runs only once: drill all holes, change the tool, mill all pockets. Custom G-code in a pattern runs once too. Rotate Axes can't be in a pattern.
+- In these patterns **each cycle mills all its copies before the next one starts.** So a tool change in a pattern runs only once: drill all holes, change the tool, mill all pockets. Custom G-code in a pattern runs once too. Rotate Axes can't be in a pattern.
+- The **Rotary Pattern** is different: it turns the axis A or C for each copy and **runs all its cycles there before it turns on**, tool changes too, e.g. to mill the same holes on 4 sides of a part. Put a Rotate Axes before it if the first side isn't the top. Its cycles describe the first copy, its center is a point on the line it turns around, in the original coordinates of the part. At the end the axis turns back. It can hold other patterns, but can't be in one itself.
 - Moving, copying, turning off and deleting a pattern also does it with the cycles in it.
 """)),
     (N_("Parameters"), tr("""

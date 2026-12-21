@@ -497,7 +497,7 @@ class VisualizationView(QGraphicsView):
             painted = set(self.scene.items())
             if frames[i].turned():
                 if cuts[i] is not None: # a tool change or similar has nothing to show
-                    self.paint_turned(cuts[i], cycles[i].helper.set_transparency(highlight))
+                    self.paint_turned(cuts[i], frames[i], cycles[i].helper.set_transparency(highlight))
             else:
                 for copy in cycles[i].copies(program.parents(i)): # in every place its patterns put it
                     match self.scene.Axes:
@@ -505,6 +505,8 @@ class VisualizationView(QGraphicsView):
                             copy.paint_xy(self.scene, tool_radius, highlight)
                         case "xz":
                             copy.paint_xz(self.scene, tool_radius, highlight)
+            for frame in cuts[i].copies if cuts[i] is not None else (): # the copies of a rotary pattern
+                self.paint_turned(cuts[i], frame, cycles[i].helper.set_transparency(highlight))
             if cycles[i].pinned:
                 continue # selecting the stock by a click would hide all cycles, it is drawn below them
             for item in set(self.scene.items()) - painted:
@@ -589,11 +591,11 @@ class VisualizationView(QGraphicsView):
             item.setToolTip(handle["tooltip"] + tr("    Alt: no snapping    Esc: cancel"))
             self.scene.addItem(item)
 
-    def paint_turned(self, cut, transparency):
+    def paint_turned(self, cut, frame, transparency):
         # the cut as it lies on the part, the cycles only know how to paint themselves in their own program coordinates
         path = QPainterPath()
         path.setFillRule(Qt.OddEvenFill)
-        for polygon in silhouette(cut, self.scene.Axes):
+        for polygon in silhouette(cut, self.scene.Axes, frame):
             path.addPolygon(QPolygonF([QPointF(a, -b) for a, b in polygon.tolist()])) # the scene is flipped
             path.closeSubpath()
         pen = QPen(Qt.black)

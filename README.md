@@ -71,13 +71,14 @@ python -m venv .venv
 | Grid Pattern | `Pattern_Grid` | Repeats the cycles in it in a rectangular grid |
 | Circle Pattern | `Pattern_Circle` | Repeats the cycles in it around a center, over the full circle or a segment |
 | Mirror Pattern | `Pattern_Mirror` | Repeats the cycles in it mirrored across a line |
+| Rotary Pattern | `Pattern_Rotary` | Repeats the cycles in it on several sides of the part, turning the rotary axis A or C between the copies |
 | Mill Profile | `Mill_Profile` | Mills along a path of `G1`/`G2`/`G3` lines, offset by the tool radius. A closed path is entered on a ramp and can be milled inside (up to the whole pocket) or outside |
 | Tool Change | `M6` | Selects a tool of the tools page (`M6 T<n>`, saved after a `Tool` line with its cutting data for the program's material), the following cycles use its data. Only switches the tool data and length offset, the machine doesn't stop for a manual change |
 | Rotate Axes | `Rotate_Axes` | Turns the rotary axes, the cycles after it are milled on the turned part (see Rotary axes below) |
 | Reset Rotation | `Reset_Rotation` | Turns all rotary axes back to 0 and restores the original zero |
 | Custom Gcode | (any) | One line of free G-code, e.g. `G4 P1000` |
 
-A pattern can hold several cycles, tool changes and other patterns (e.g. a circle of holes in a grid). They are indented below it in the cycle list: select cycles, right-click and choose **Repeat with Pattern**. Each cycle mills all its copies before the next one starts, so a tool change in a pattern runs only once.
+A pattern can hold several cycles, tool changes and other patterns (e.g. a circle of holes in a grid). They are indented below it in the cycle list: select cycles, right-click and choose **Repeat with Pattern**. Each cycle mills all its copies before the next one starts, so a tool change in a pattern runs only once. The Rotary Pattern is the exception: it turns the axis and runs all its cycles for one copy (tool changes too) before it turns on, and turns back at the end. It can hold other patterns, but can't be in one.
 
 Coordinates: `Z` is the floor of the cut and `STOCK_Z` is the material above it. With the workpiece zero on top of the stock, `Z` is usually negative.
 

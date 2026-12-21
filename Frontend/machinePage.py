@@ -392,10 +392,12 @@ class MachinePage(QWidget):
         if rows:
             program = self.handler.active_program
             later = list(range(rows[0], len(program.program_array)))
-            self.send(FROM_FILE, later, later, tr("the program from cycle {number} on").format(number=rows[0]))
+            self.send(FROM_FILE, later, later, tr("the program from cycle {number} on").format(number=rows[0]),
+                      continues=True)
 
-    def send(self, file_name, rows, job_rows, what):
-        # checks the cycles, asks and uploads the job. job_rows: the cycles of a partial job, None for the program
+    def send(self, file_name, rows, job_rows, what, continues = False):
+        # checks the cycles, asks and uploads the job. job_rows: the cycles of a partial job, None for the program,
+        # continues: they are the rest of the program (Program.gcode_text)
         program = self.handler.active_program
         if not self.can_send():
             return
@@ -407,7 +409,7 @@ class MachinePage(QWidget):
             return
         warnings = [warning for warning in program.save_warnings(self.library)
                     if any(warning.startswith(program.label(row) + ":") for row in rows)]
-        text, starts = program.gcode_text(self.library, job_rows)
+        text, starts = program.gcode_text(self.library, job_rows, continues)
         tool = program.active_tool(rows[0] - 1 if job_rows else 0)
         details = [tr("Starts with tool T{number}.").format(number=tool) if tool is not None else
                    tr("The program changes the tool itself.") if job_rows is None else
@@ -506,8 +508,8 @@ class MachinePage(QWidget):
         else:
             return -1
         position = client.value("virtual_sdcard", "file_position", 0) or 0
-        started = [row for row, offset in starts.items() if offset <= position]
-        return max(started) if started else -1
+        started = [row for row, offset in starts if offset <= position]
+        return started[-1] if started else -1
 
     def update_position(self):
         # the tool in the views and the positions in numbers

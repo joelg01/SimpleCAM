@@ -22,7 +22,10 @@ class ToolpathError(Exception):
 CycleError = namedtuple("CycleError", ["text", "key"], defaults=[None])
 # material a cycle removes: its area (Backend/cutShapes.py), the floor Z, the top of the material Z + STOCK_Z,
 # and the Frame that places these program coordinates on the part
-Cut = namedtuple("Cut", ["shape", "z", "top", "frame"], defaults=[IDENTITY])
+# copies: the frames a rotary pattern repeats it in besides that
+class Cut(namedtuple("Cut", ["shape", "z", "top", "frame", "copies"], defaults=[IDENTITY, ()])):
+    def frames(self):
+        return self.frame, *self.copies
 
 
 MAX_PREVIEW_COPIES = 400 # a typed count like 9999 must not freeze the views, the machine still gets the full count
@@ -63,6 +66,8 @@ class Cycle:
     pinned = False
     # True: repeats the cycles in it (Backend/Cycles/cyclePattern.py), its menu entry asks for the first one
     pattern = False
+    # True: a pattern that turns the rotary axes between its copies, so all cycles in it run once per copy (Program.steps)
+    turns = False
     # how many patterns the cycle is in. The cycles of a pattern follow it in the program with a higher level, until one
     # with the level of the pattern or less (Program.block_end)
     level = 0
@@ -70,6 +75,8 @@ class Cycle:
     mirror_keeps_direction = False
     # (start key, end key) of parameters that belong to Start and End, a mirrored copy swaps them with the points
     mirror_swapped_params = []
+    # parameters shown as a dropdown: key: [(shown text, value)]
+    choice_params = {}
     # parameters shown as a checkbox, their value is 1 or 0
     bool_params = []
     # text parameters with several lines (e.g. a path), shown as a text box
@@ -163,8 +170,10 @@ class Cycle:
         """
         The cycle at every position the patterns it is in (parents, the innermost first) put it, only itself without
         any. For the views at most MAX_PREVIEW_COPIES, for the job all of them in the order the machine runs them
-        (job_order of the patterns, the outermost one changes last), positions rounded to 4 decimals.
+        (job_order of the patterns, the outermost one changes last), positions rounded to 4 decimals. A rotary pattern
+        has no positions in the program, its copies are the frames of the Cut and the steps of the job.
         """
+        parents = [pattern for pattern in parents if not pattern.turns]
         result = [self]
         for pattern in parents:
             if job:
@@ -189,6 +198,14 @@ class Cycle:
             for start, end in [("X_START", "X_END"), ("Y_START", "Y_END")] + list(self.mirror_swapped_params):
                 self.params[start][1], self.params[end][1] = self.params[end][1], self.params[start][1]
 
+    def shifted(self, offset):
+        # a copy of the cycle at another place
+        moved = copy.deepcopy(self)
+        moved.shift(*offset)
+        moved.round_position()
+        moved.params["Z"][1] = round(moved.value("Z"), 4)
+        return moved
+
     def round_position(self):
         for key in [key for pair in self._points for key in pair] + ["ROTATION"] * ("ROTATION" in self.params):
             self.params[key][1] = round(self.value(key), 4)
@@ -208,10 +225,10 @@ class Cycle:
         text = error.text.replace('"', "'")
         return f'Cycle_Error MSG="{self.name}: {text}"'
 
-    def toolpath(self, tool, spindle_rpm = None, parents = ()):
+    def toolpath(self, tool, spindle_rpm = None, parents = (), offset = (0, 0, 0)):
         # the Toolpath of the job, raises ToolpathError if it can't be calculated. spindle_rpm: the spindle already
         # runs at this speed (Program.gcode_text, the previous cycle had the same tool). parents: the patterns it is in,
-        # the innermost first, the path then has the moves of every copy
+        # the innermost first, the path then has the moves of every copy. offset: shift of all moves (Frame.offset)
         problems = self.all_errors(tool) + [error for pattern in parents for error in pattern.errors(tool)]
         if problems:
             raise ToolpathError(" ".join(error.text for error in problems))
@@ -220,8 +237,10 @@ class Cycle:
             path.comment(line.lstrip("; "))
         try:
             copies = self.copies(parents, job=True)
+            if any(offset):
+                copies = [moved.shifted(offset) for moved in copies]
             for number, moved in enumerate(copies, 1):
-                if parents:
+                if not all(pattern.turns for pattern in parents):
                     path.comment(f"Copy {number} of {len(copies)}")
                 moved.write_toolpath(path, tool)
         except (ValueError, ZeroDivisionError, KeyError, TypeError) as error:

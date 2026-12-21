@@ -21,7 +21,8 @@ from Frontend.CustomElements.panelRow import panel_row
 from Frontend.CustomElements.visualizationPanel import VisualizationPanel
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget, \
-    ParameterToolWidget, ParameterCheckboxWidget, ParameterTextWidget, ParameterMaterialWidget
+    ParameterToolWidget, ParameterCheckboxWidget, ParameterTextWidget, ParameterMaterialWidget, \
+    ParameterChoiceWidget
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.colors import Colors
 from Frontend.mainPageHandler import MainPageHandler
@@ -619,6 +620,14 @@ class MainPage(QWidget):
                 widget.input.currentIndexChanged.connect(
                     lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
                 )
+            elif key in cycle.choice_params:
+                choices = list(cycle.choice_params[key])
+                if para[key][1] not in [value for _, value in choices]:
+                    choices.append((str(para[key][1]), para[key][1])) # written by hand, an error of the cycle
+                widget = ParameterChoiceWidget(para[key][0], choices, para[key][1])
+                widget.input.currentIndexChanged.connect(
+                    lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
+                )
             elif key in cycle.text_params:
                 widget = ParameterTextWidget(para[key][0], para[key][1])
                 widget.input.textChanged.connect(
@@ -695,7 +704,8 @@ class MainPage(QWidget):
         # parameters changed from the view: the inputs show them without each one being an undo step
         cycle = self.handler.active_cycle
         for key, widget in self.parameter_widgets.items():
-            if key in cycle.bool_params or key in cycle.tool_params or key in cycle.material_params:
+            if any(key in keys for keys in (cycle.bool_params, cycle.tool_params, cycle.material_params,
+                                            cycle.choice_params)):
                 continue
             value = str(cycle.params[key][1])
             widget.input.blockSignals(True)
@@ -726,7 +736,7 @@ class MainPage(QWidget):
             self.handler.active_program.sync_stock(self.library, self.handler.machine_model)
         derived = cycle.derived_params()
         for key, widget in self.parameter_widgets.items():
-            if key in cycle.material_params:
+            if key in cycle.material_params or key in cycle.choice_params:
                 continue # a dropdown, only changed by itself
             widget.input.blockSignals(True)
             if key in cycle.bool_params:

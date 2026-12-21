@@ -75,6 +75,15 @@ class CycleRotateAxes(Cycle):
                 del self.params[key]
         self.update_name()
 
+    @staticmethod
+    def frame_line(frame):
+        # the line of the job that turns the machine to a frame
+        def text(value):
+            return f"{value:.4f}".rstrip("0").rstrip(".")
+        x, y, z = frame.point
+        return (f"{CycleRotateAxes.code} A={text(frame.a)} B={text(frame.b)} C={text(frame.c)} "
+                f"X={text(x)} Y={text(y)} Z={text(z)}")
+
     def update_name(self):
         # shows the angles in the program list, e.g. "Rotate Axes: A0 B90 C0"
         angles = " ".join(f"{key}{self.params[key][1]:g}" for key in self.ANGLES if key in self.params)

@@ -108,11 +108,12 @@ def mesh_arrays(solid, cuts, selected, stock):
     shade = AMBIENT + (1 - AMBIENT) * (0.5 + 0.5 * normals @ light)
 
     points = corners.reshape(-1, 3)
-    source = np.repeat(solid.cut, 3)
+    source, copies = np.repeat(solid.cut, 3), np.repeat(solid.copy, 3)
     depth = np.zeros(len(points))
     for index in np.unique(solid.cut[solid.cut >= 0]):
-        where = source == index
-        depth[where] = depth_along(points[where], cuts[index].frame.tool_axis(), stock)
+        for number, frame in enumerate(cuts[index].frames()):
+            where = (source == index) & (copies == number)
+            depth[where] = depth_along(points[where], frame.tool_axis(), stock)
     colors = COLOR_TOP + (COLOR_DEEP - COLOR_TOP) * depth[..., np.newaxis]
     colors[np.isin(source, list(selected))] = COLOR_ACTIVE
     light = np.repeat(shade, 3)[..., np.newaxis]

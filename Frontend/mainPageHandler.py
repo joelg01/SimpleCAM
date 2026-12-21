@@ -210,8 +210,12 @@ class MainPageHandler:
         return self.movable(head) and all(cycle.rotatable() for cycle in program.program_array[head:program.block_end(head)])
 
     def shift_cycles(self, rows, shift):
-        for row in self.active_program.block_rows(rows):
-            self.active_program.program_array[row].shift(*shift)
+        program = self.active_program
+        frames = program.frames()
+        for row in program.block_rows(rows):
+            if program.program_array[row].turns and frames[row].turned():
+                continue # the cycles in it move on the turned part, the line they turn around stays
+            program.program_array[row].shift(*shift)
 
     def rotate_cycles(self, rows, angle, around_start):
         # around the zero, or each one around its own start, a pattern as a whole around its reference point
@@ -236,7 +240,7 @@ class MainPageHandler:
         # cycles on a turned part are measured from the rotation point, they follow when it shifts
         program = self.active_program
         for cycle, frame in zip(program.program_array, program.frames()):
-            if isinstance(cycle, CycleRotateAxes) or not frame.turned():
+            if isinstance(cycle, CycleRotateAxes) or cycle.turns or not frame.turned():
                 cycle.shift(val[0], val[1], val[2])
 
     def show_rotate_menu(self):

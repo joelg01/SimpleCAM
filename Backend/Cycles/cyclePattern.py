@@ -2,10 +2,11 @@ import copy
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF
-from PySide6.QtGui import Qt
+from PySide6.QtGui import QColor, Qt
 
 from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
+from Backend.rotaryFrame import IDENTITY
 from Backend.i18n import tr
 
 
@@ -193,7 +194,42 @@ class CyclePatternMirror(PatternMixin, Cycle):
         painter.drawLine(QPointF(c, 0), QPointF(c, 16))
 
 
-class CyclePatternCircle(PatternMixin, Cycle):
+class SegmentMixin(PatternMixin):
+    """A number of copies (COUNT) spread over an angle (SEGMENT)"""
+    def count(self):
+        return max(int(self.value("COUNT")), 1)
+
+    def copy_count(self):
+        return self.count()
+
+    def copy_angle(self, index):
+        segment = self.value("SEGMENT")
+        divisions = self.count() if abs(segment) >= 360 else self.count() - 1
+        return index * segment / max(divisions, 1)
+
+    def shown_angles(self):
+        # for the picture: the current segment, and the angles of the current count (2 to 8) of copies
+        segment = self.value("SEGMENT")
+        segment = min(max(segment, -360), 360) if segment else 360
+        count = min(max(self.count(), 2), 8)
+        divisions = count if abs(segment) >= 360 else count - 1
+        return segment, [i * segment / divisions for i in range(count)]
+
+    def pattern_errors(self):
+        errors = []
+        count = int(self.value("COUNT"))
+        segment = self.value("SEGMENT")
+        if count < 1:
+            errors.append(CycleError(tr("Count ({count}) must be at least 1.").format(count=count), "COUNT"))
+        if count > 1 and segment == 0:
+            errors.append(CycleError(tr("Segment Angle must not be 0 with more than one copy."), "SEGMENT"))
+        if abs(segment) > 360:
+            errors.append(CycleError(tr("Segment Angle ({angle}) must not be more than 360 degrees.").format(angle=f"{segment:g}"),
+                                     "SEGMENT"))
+        return errors
+
+
+class CyclePatternCircle(SegmentMixin, Cycle):
     name = tr("Circle Pattern")
     code = "Pattern_Circle"
     _points = [("CENTER_X", "CENTER_Y")]
@@ -214,32 +250,16 @@ class CyclePatternCircle(PatternMixin, Cycle):
                    'at the two ends of the segment, e.g. 3 copies over 90 are at 0, 45 and 90 degrees.'),
     }
 
-    def count(self):
-        return max(int(self.value("COUNT")), 1)
-
     def sketch_xy(self):
-        # the current count (2 to 8) and segment
-        segment = self.value("SEGMENT")
-        segment = min(max(segment, -360), 360) if segment else 360
-        count = min(max(self.count(), 2), 8)
-        divisions = count if abs(segment) >= 360 else count - 1
+        segment, angles = self.shown_angles()
         r = 25
-        copies = [(r * np.cos(np.deg2rad(i * segment / divisions)), r * np.sin(np.deg2rad(i * segment / divisions)))
-                  for i in range(count)]
+        copies = [(r * np.cos(a), r * np.sin(a)) for a in np.deg2rad(angles)]
         return [sketch.stock_rect(-r - 9, -r - 9, r + 9, r + 9),
                 sketch.Line(sketch.circle(0, 0, r), "axis"),
                 sketch.Line([(0, 0), copies[0]], "edge"), # to the first copy
                 sketch.angle(0, 0, r + 6, 0, segment, ("SEGMENT",)),
                 *[sketch.motif(x, y, ("COUNT",)) for x, y in copies],
                 sketch.Point((0, 0), ("CENTER_X", "CENTER_Y"))]
-
-    def copy_count(self):
-        return self.count()
-
-    def copy_angle(self, index):
-        segment = self.value("SEGMENT")
-        divisions = self.count() if abs(segment) >= 360 else self.count() - 1
-        return index * segment / max(divisions, 1)
 
     def move_rotation(self, rotation, index):
         return rotation + self.copy_angle(index)
@@ -253,19 +273,6 @@ class CyclePatternCircle(PatternMixin, Cycle):
         return (float(center_x + dx * np.cos(angle) - dy * np.sin(angle)),
                 float(center_y + dx * np.sin(angle) + dy * np.cos(angle)))
 
-    def pattern_errors(self):
-        errors = []
-        count = int(self.value("COUNT"))
-        segment = self.value("SEGMENT")
-        if count < 1:
-            errors.append(CycleError(tr("Count ({count}) must be at least 1.").format(count=count), "COUNT"))
-        if count > 1 and segment == 0:
-            errors.append(CycleError(tr("Segment Angle must not be 0 with more than one copy."), "SEGMENT"))
-        if abs(segment) > 360:
-            errors.append(CycleError(tr("Segment Angle ({angle}) must not be more than 360 degrees.").format(angle=f"{segment:g}"),
-                                     "SEGMENT"))
-        return errors
-
     def paint_icon(self, painter):
         # copies on a circle, turned with the pattern
         c = cycleIcon.CENTER
@@ -274,3 +281,92 @@ class CyclePatternCircle(PatternMixin, Cycle):
         painter.drawEllipse(QPointF(c, c), 5, 5)
         for angle in (90, 210, 330):
             self.paint_copy(painter, c + 5 * np.cos(np.deg2rad(angle)), c - 5 * np.sin(np.deg2rad(angle)), 4.5, angle)
+
+
+class CyclePatternRotary(SegmentMixin, Cycle):
+    """
+    Repeats its cycles around a rotary axis of the table: the job turns the axis between the copies and runs all cycles
+    in it before it turns on (Program.steps), unlike the other patterns. At the end it turns back.
+    """
+    name = tr("Rotary Pattern")
+    code = "Pattern_Rotary"
+    color = (190, 120, 255) # purple like the cycles milled turned in the 2D views
+    turns = True
+    MAX_COUNT = 100 # every copy turns the machine and is calculated on its own
+    _points = [("CENTER_X", "CENTER_Y")]
+    _default_params = {
+        "AXIS": [tr("Rotary Axis"), "C"],
+        "COUNT": [tr("Count"), 4],
+        "SEGMENT": [tr("Segment Angle"), 360],
+        "CENTER_X": [tr("Center X"), 0],
+        "CENTER_Y": [tr("Center Y"), 0],
+        "CENTER_Z": [tr("Center Z"), 0],
+    }
+    choice_params = {"AXIS": [(tr("A (around X)"), "A"), (tr("C (around Z)"), "C")]}
+    description = (tr('Repeats the cycles in it (indented below it in the list) on several sides of the part: **it turns the '
+                      'rotary axis for each copy and runs all cycles in it there** before it turns on, tool changes too. '
+                      '**They are the first copy**, in the position the part has before the pattern. At the end the axis '
+                      'turns back.'))
+    CENTER_HINT = tr('A point on the line the copies turn around, usually the middle of the part, **in the original work '
+                     'coordinates** (all axes at 0). C only uses X and Y of it, A only Y and Z.')
+    _hints = {
+        'AXIS': tr('Rotary Axis: the table axis that turns between the copies. **C turns around Z of the part, A around X** '
+                   '(with C turned before, around the direction the table then has along X).'),
+        'COUNT': tr('Count: number of copies **including the first one**, 1 to {maximum}.').format(maximum=MAX_COUNT),
+        'SEGMENT': tr('Segment Angle: part of the turn the copies are spread over, the angle of the axis increases from '
+                      'copy to copy, negative decreases it. **360 spreads them evenly over the full turn**, 4 copies are 90 '
+                      'degrees apart. Less puts the first and the last copy at the two ends of the segment, e.g. 3 '
+                      'copies over 90 are at 0, 45 and 90 degrees. **The axis has to reach these angles.**'),
+        'CENTER_X': CENTER_HINT,
+        'CENTER_Y': CENTER_HINT,
+        'CENTER_Z': CENTER_HINT,
+    }
+
+    def axis(self):
+        return str(self.params["AXIS"][1])
+
+    def turned_frames(self, frame):
+        # the frame of every copy, frame is the position before the pattern and that of the first one
+        if self.pattern_errors():
+            return [frame]
+        center = [self.value(key) for key in ("CENTER_X", "CENTER_Y", "CENTER_Z")]
+        return [frame] + [frame.turned_by(self.axis(), self.copy_angle(i), center) for i in range(1, self.count())]
+
+    def pattern_errors(self):
+        errors = super().pattern_errors()
+        if self.count() > self.MAX_COUNT:
+            errors.append(CycleError(tr("Count ({count}) must be at most {maximum}.").format(
+                count=self.count(), maximum=self.MAX_COUNT), "COUNT"))
+        if self.axis() not in ("A", "C"):
+            errors.append(CycleError(tr("The rotary axis must be A or C."), "AXIS"))
+        return errors
+
+    def rotatable(self):
+        return False # the direction of the axis is given by the machine
+
+    def shift(self, shift_x, shift_y, shift_z):
+        super().shift(shift_x, shift_y, shift_z)
+        self.params["CENTER_Z"][1] += shift_z
+
+    def handle_frame(self, frame):
+        return IDENTITY # the center is a point of the part in the original coordinates
+
+    def handle_height(self):
+        return self.value("CENTER_Z")
+
+    def sketch_xy(self):
+        # the part seen along the axis, from its positive end
+        segment, angles = self.shown_angles()
+        r = 25
+        right, up = ("Y", "Z") if self.axis() == "A" else ("X", "Y")
+        return [sketch.Area(sketch.circle(0, 0, r), "stock"),
+                *[sketch.motif((r - 4) * np.cos(a), (r - 4) * np.sin(a), ("COUNT",)) for a in np.deg2rad(angles)],
+                sketch.angle(0, 0, r + 6, 0, segment, ("SEGMENT",)),
+                sketch.Line([(0, 0), (14, 0)], "edge", ("AXIS",), True), sketch.Text((10, -5), right),
+                sketch.Line([(0, 0), (0, 14)], "edge", ("AXIS",), True), sketch.Text((-5, 10), up),
+                sketch.Point((0, 0), ("CENTER_X", "CENTER_Y", "CENTER_Z"))]
+
+    def paint_icon(self, painter):
+        # a copy with a turning arrow around it
+        cycleIcon.turn_arrow(painter, QColor(*self.color).darker(115))
+        self.paint_copy(painter, cycleIcon.CENTER, cycleIcon.CENTER, 4.5)

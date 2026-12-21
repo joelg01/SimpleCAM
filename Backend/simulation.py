@@ -10,6 +10,7 @@ from collections import namedtuple
 
 import numpy as np
 
+from Backend.rotaryFrame import IDENTITY
 from Backend.toolpath import TRAVEL_FEED, Toolpath, arc_sweep
 
 TRAVEL, CUT, PLUNGE = range(3) # kinds of a segment, the index of its color in the views
@@ -54,16 +55,15 @@ class Timeline:
         self._time = 0.0
         cycles = program.program_array
         rows = [row for row in range(1, len(cycles)) if cycles[row].enabled]
-        frames = program.frames()
         # the tool position in program coordinates, None where it isn't known: at the start of the program, after the
         # axes turned (they retract first) and after free G-code. The move to the first known position isn't shown
         unknown = [None, None, None]
         position = unknown
-        frame = frames[0] if frames else None
+        frame = IDENTITY
         starts, ends = [], []
-        for row, entry in zip(rows, program.job_entries(rows, library)):
-            if frames[row] is not frame:
-                frame = frames[row]
+        for row, step_frame, entry in program.job_entries(rows, library):
+            if step_frame is not frame:
+                frame = step_frame
                 position = unknown
             if isinstance(entry, Toolpath):
                 first, begin = len(self._kinds), self._time
@@ -80,7 +80,9 @@ class Timeline:
             elif cycles[row].pattern:
                 continue # the cycles in it have the moves
             elif cycles[row].makes_toolpath():
-                self.skipped.append(Skipped(row, entry.split('MSG="', 1)[-1].rstrip('"')))
+                skipped = Skipped(row, entry.split('MSG="', 1)[-1].rstrip('"'))
+                if skipped not in self.skipped: # once, not for every copy of a rotary pattern
+                    self.skipped.append(skipped)
                 position = unknown
             elif not cycles[row].tool_params:
                 position = unknown # free G-code can move the tool anywhere, a tool change doesn't move it

@@ -43,6 +43,27 @@ class Frame:
         # 3 x 4 matrix from program to part coordinates
         return np.column_stack((self.rotation, self.point))
 
+    def turned_by(self, axis, degrees, center):
+        """
+        The frame of the same program after the table axis A or C has turned on by an angle, with its point turned around
+        center (a point on that axis, in part coordinates): the cuts lie on the part turned around it.
+        With all angles back at 0 the machine uses the original zero, so the point of such a frame isn't 0 but where the
+        program would have to be: machine() is the frame to turn to and offset() what its positions have to be shifted by
+        """
+        angles = {"a": self.a, "b": self.b, "c": self.c}
+        angles[axis.lower()] = round(angles[axis.lower()] + degrees, 4) + 0.0
+        frame = Frame(**angles)
+        center = np.asarray(center, dtype=float)
+        frame.point = np.round(center + frame.rotation @ self.rotation.T @ (self.point - center), 4) + 0.0
+        return frame
+
+    def machine(self):
+        return self if self.turned() else IDENTITY
+
+    def offset(self):
+        # shift of the program positions in the frame machine()
+        return (0.0, 0.0, 0.0) if self.turned() else tuple(self.point.tolist())
+
     def to_program(self, points):
         # array of part coordinates to program coordinates
         return (np.asarray(points) - self.point) @ self.rotation
