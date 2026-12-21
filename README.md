@@ -59,12 +59,12 @@ python -m venv .venv
 | Cycle | Code | What it mills |
 |---|---|---|
 | Face Surface | `Mill_Face` | Faces a rectangular surface flat in a clockwise spiral from the edges to the middle (always climb milling, no lifting within a layer), as few layers as the tool allows |
-| Mill Line | `Mill_Line` | Faces material along a line, with the stock on the left side of the start → end direction, its floor can slope from Z to an end Z |
+| Mill Line | `Mill_Line` | Faces material along a line, with the stock on the left side of the start → end direction, its floor can slope from Z to an end Z, overtravels lengthen it beyond start and end |
 | Mill Arc | `Mill_Arc` | Faces material along an arc, e.g. a corner radius on the outside of a rectangle: the arc turns clockwise from start to end with the stock on its left, with an optional straight overtravel along the tangent before start and after end, the tool comes in and leaves along the tangents |
 | Open Rect Pocket | `Mill_Open_Rect_Pocket` | A pocket open on one side, with corner radius |
 | Rect Pocket | `Mill_Rect_Pocket` | A closed rectangular pocket with corner radius and a helix entry |
 | Circular Pocket | `Mill_Circular_Pocket` | A round pocket with a helix entry |
-| Mill Slot | `Mill_Slot` | A slot as wide as the tool, from start to end, its floor can slope from Z to an end Z |
+| Mill Slot | `Mill_Slot` | A slot as wide as the tool, from start to end, its floor can slope from Z to an end Z, overtravels lengthen it beyond start and end |
 | Drill Hole | `Drill_Hole` | A pecked hole at one position |
 | Circular Stem | `Mill_Circular_Stem` | Mills around a round stem so it remains standing |
 | Polygon Pocket | `Mill_Polygon_Pocket` | A regular polygon pocket (6 corners by default, size is the incircle diameter), the first corner at the rotation angle from X+ |

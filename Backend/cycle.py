@@ -3,7 +3,7 @@ from collections import namedtuple
 
 import numpy as np
 
-from Backend import sketch
+from Backend import cycleMoves, sketch
 from Backend.cutShapes import Union
 from Backend.cyclehelper import CycleHelper
 from Backend.i18n import tr
@@ -50,7 +50,8 @@ class SizeHandle(namedtuple("SizeHandle", ["key", "anchor", "direction", "scale"
 class EndZMixin:
     """
     A cycle whose floor can slope from Z at Start to Z_END at End, each pass parallel to it. Z_END follows Z while both are
-    equal, so it only differs once it was given a value of its own. Only a mixin: Cycle.__subclasses__() finds only
+    equal, so it only differs once it was given a value of its own. OVERTRAVEL_START/END lengthen the cut along the line
+    beyond Start and End, the floor continued at its slope (ends()). Only a mixin: Cycle.__subclasses__() finds only
     direct subclasses of Cycle
     """
     def hint(self, key):
@@ -58,7 +59,17 @@ class EndZMixin:
             return tr("Z End Position: height of the floor at End, it runs straight from Z Position at Start to it, each "
                       "pass parallel to it with Stock in Z above it everywhere. **It follows Z Position until you give it "
                       "another value**, then the floor is flat again only if both are equal.")
+        if key == "OVERTRAVEL_START":
+            return tr("Overtravel at Start: the cut begins this far **before Start**, on the line through Start and End, "
+                      "with the floor continued at its slope. 0: it begins at Start.")
+        if key == "OVERTRAVEL_END":
+            return tr("Overtravel at End: the cut goes on this far **past End**, on the line through Start and End, "
+                      "with the floor continued at its slope. 0: it ends at End.")
         return super().hint(key)
+
+    def ends(self):
+        # (x1, y1, z1, x2, y2, z2) of the cut: Start and End lengthened by the overtravels, the floor continued
+        return cycleMoves.overtravel_line(self.move_values())
 
     def set_values(self, values):
         super().set_values(values)
@@ -73,8 +84,9 @@ class EndZMixin:
             return False
 
     def floor(self):
-        # (Z at Start, Z at End)
-        return self.value("Z"), self.value("Z_END")
+        # (floor at the start of the cut, floor at its end), with the overtravels
+        ends = self.ends()
+        return ends[2], ends[5]
 
     def update_parameter(self, key, value):
         if key == "Z" and self.follows():

@@ -21,14 +21,16 @@ class CycleMillSlot(EndZMixin, Cycle):
         "Y_END": [tr("Y End Position"), 0],
         "Z": [tr("Z Position"), 5],
         "Z_END": [tr("Z End Position"), 5],
+        "OVERTRAVEL_START": [tr("Overtravel at Start"), 0],
+        "OVERTRAVEL_END": [tr("Overtravel at End"), 0],
         "STOCK_Z": [tr("Stock in Z"), 5]
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
     mirror_keeps_direction = True # the same on both sides, and a mirrored copy has to plunge at its mirrored Start
-    description = tr('Mills a slot **as wide as the tool**, with the tool center moving from Start to End. Each pass plunges at Start. The step down is limited further because the full tool width cuts. **The floor can slope** from Z Position at Start to Z End Position at End.')
+    description = tr('Mills a slot **as wide as the tool**, with the tool center moving from Start to End. Each pass plunges at Start, or before it by the overtravel, which lengthens the slot along its line. The step down is limited further because the full tool width cuts. **The floor can slope** from Z Position at Start to Z End Position at End.')
     _hints = {
-        'X_START': tr('Start of the slot (tool center). **The tool plunges here on every pass.**'),
-        'Y_START': tr('Start of the slot (tool center). **The tool plunges here on every pass.**'),
+        'X_START': tr('Start of the slot (tool center). **The tool plunges here on every pass**, before it with an overtravel at Start.'),
+        'Y_START': tr('Start of the slot (tool center). **The tool plunges here on every pass**, before it with an overtravel at Start.'),
         'X_END': tr('End of the slot (tool center).'),
         'Y_END': tr('End of the slot (tool center).'),
     }
@@ -44,8 +46,8 @@ class CycleMillSlot(EndZMixin, Cycle):
         return self.stock_z_errors(tool)
 
     def cut_shape(self, tool_radius):
-        return Capsule(self.value("X_START"), self.value("Y_START"), self.value("X_END"), self.value("Y_END"), tool_radius,
-                       self.floor())
+        x1, y1, z1, x2, y2, z2 = self.ends()
+        return Capsule(x1, y1, x2, y2, tool_radius, (z1, z2))
 
     def paint_icon(self, painter):
         # a line as wide as the tool with round ends, like the views
@@ -59,11 +61,12 @@ class CycleMillSlot(EndZMixin, Cycle):
         y2 = -self.params["Y_END"][1]
         transparency = min(255, self.helper.set_transparency(highlight) + 60) # the narrow slot needs more contrast
 
-        # slot = line with the tool diameter as width and round ends
+        # slot = line with the tool diameter as width and round ends, lengthened by the overtravels
         slot_pen = QPen(QColor(*self.color, transparency))
         slot_pen.setWidthF(2 * tool_radius)
         slot_pen.setCapStyle(Qt.RoundCap)
-        scene.addLine(x, y, x2, y2, slot_pen)
+        cut_x1, cut_y1, _, cut_x2, cut_y2, _ = self.ends()
+        scene.addLine(cut_x1, -cut_y1, cut_x2, -cut_y2, slot_pen)
 
         pen = QPen(QColor(255, 0, 0))  # red line
         pen.setCosmetic(True)

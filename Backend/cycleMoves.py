@@ -33,6 +33,21 @@ def z_save(p):
     return max(SAVE_DISTANCE_Z, p["Z"] + p["STOCK_Z"] + SAVE_DISTANCE_Z)
 
 
+def overtravel_line(p):
+    # (x1, y1, z1, x2, y2, z2): Start and End moved outwards along the line by the overtravels (not below 0), the floor
+    # from Z at Start to Z_END at End continued straight, like Mill_Line and Mill_Slot mill it
+    x1, y1, x2, y2 = p["X_START"], p["Y_START"], p["X_END"], p["Y_END"]
+    z1 = p["Z"]
+    z2 = p.get("Z_END", z1)
+    before, after = max(p.get("OVERTRAVEL_START", 0), 0), max(p.get("OVERTRAVEL_END", 0), 0)
+    length = math.hypot(x2 - x1, y2 - y1)
+    if length == 0 or not (before or after):
+        return x1, y1, z1, x2, y2, z2
+    ux, uy, slope = (x2 - x1) / length, (y2 - y1) / length, (z2 - z1) / length
+    return (x1 - ux * before, y1 - uy * before, z1 - slope * before if z2 != z1 else z1,
+            x2 + ux * after, y2 + uy * after, z2 + slope * after if z2 != z1 else z2)
+
+
 def ceil(value):
     return int(math.ceil(value))
 
@@ -90,9 +105,9 @@ def side_passes(stock_xy, stock_z, t, step_z):
 
 
 def mill_line(path, p, t):
-    x1, y1, x2, y2 = p["X_START"], p["Y_START"], p["X_END"], p["Y_END"]
-    z0, stock_xy, stock_z = p["Z"], p["STOCK_XY"], p["STOCK_Z"]
-    z_end = p.get("Z_END", z0) # the floor runs straight from Z at Start to it, each pass parallel to it
+    # the floor runs straight from Z at Start to Z_END at End, each pass parallel to it, the overtravels lengthen the line
+    x1, y1, z0, x2, y2, z_end = overtravel_line(p)
+    stock_xy, stock_z = p["STOCK_XY"], p["STOCK_Z"]
     r_tool = t.r_tool
     v12 = [x2 - x1, y2 - y1]
     v12l = (v12[0] ** 2 + v12[1] ** 2) ** 0.5
@@ -211,8 +226,9 @@ def mill_arc(path, p, t):
 
 
 def mill_slot(path, p, t):
-    x1, y1, x2, y2, z0, stock_z = p["X_START"], p["Y_START"], p["X_END"], p["Y_END"], p["Z"], p["STOCK_Z"]
-    z_end = p.get("Z_END", z0) # the floor runs straight from Z at Start to it, each pass parallel to it
+    # the floor runs straight from Z at Start to Z_END at End, each pass parallel to it, the overtravels lengthen the slot
+    x1, y1, z0, x2, y2, z_end = overtravel_line(p)
+    stock_z = p["STOCK_Z"]
     save = z_save({**p, "Z": max(z0, z_end)})
     step_z = min(t.step_z, t.a / (2 * t.r_tool)) # the whole tool width is in contact
     passes_z = ceil(stock_z / step_z)

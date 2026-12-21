@@ -245,10 +245,10 @@ TEXTS = {
         'Die Helix (Radius {radius}) passt nicht, die kürzere Seite muss mindestens {minimum} lang sein (mit dem Schlichtaufmaß).',
     'Mill Slot':
         'Nut fräsen',
-    'Mills a slot **as wide as the tool**, with the tool center moving from Start to End. Each pass plunges at Start. The step down is limited further because the full tool width cuts. **The floor can slope** from Z Position at Start to Z End Position at End.':
-        'Fräst eine Nut **so breit wie das Werkzeug**, die Werkzeugmitte fährt von Start nach Ende. Jeder Durchgang taucht bei Start ein. Die Zustellung in Z ist kleiner, weil das Werkzeug mit voller Breite schneidet. **Der Boden kann schräg sein**, von der Z-Position am Start zur Z-Endposition am Ende.',
-    'Start of the slot (tool center). **The tool plunges here on every pass.**':
-        'Start der Nut (Werkzeugmitte). **Hier taucht das Werkzeug in jedem Durchgang ein.**',
+    'Mills a slot **as wide as the tool**, with the tool center moving from Start to End. Each pass plunges at Start, or before it by the overtravel, which lengthens the slot along its line. The step down is limited further because the full tool width cuts. **The floor can slope** from Z Position at Start to Z End Position at End.':
+        'Fräst eine Nut **so breit wie das Werkzeug**, die Werkzeugmitte fährt von Start nach Ende. Jeder Durchgang taucht bei Start ein, oder um den Überlauf davor, der die Nut entlang ihrer Linie verlängert. Die Zustellung in Z ist kleiner, weil das Werkzeug mit voller Breite schneidet. **Der Boden kann schräg sein**, von der Z-Position am Start zur Z-Endposition am Ende.',
+    'Start of the slot (tool center). **The tool plunges here on every pass**, before it with an overtravel at Start.':
+        'Start der Nut (Werkzeugmitte). **Hier taucht das Werkzeug in jedem Durchgang ein**, mit einem Überlauf am Start davor.',
     'End of the slot (tool center).':
         'Ende der Nut (Werkzeugmitte).',
     'Grid Pattern':
@@ -1497,6 +1497,10 @@ TEXTS = {
         'Ein Drehmuster kann nicht in einem anderen Muster sein, verschiebe es heraus.',
     'Z End Position':
         'Z-Endposition',
+    'Overtravel at Start: the cut begins this far **before Start**, on the line through Start and End, with the floor continued at its slope. 0: it begins at Start.':
+        'Überlauf am Start: der Schnitt beginnt so weit **vor Start**, auf der Linie durch Start und Ende, mit dem Boden in seiner Neigung verlängert. 0: er beginnt bei Start.',
+    'Overtravel at End: the cut goes on this far **past End**, on the line through Start and End, with the floor continued at its slope. 0: it ends at End.':
+        'Überlauf am Ende: der Schnitt geht so weit **über Ende** hinaus weiter, auf der Linie durch Start und Ende, mit dem Boden in seiner Neigung verlängert. 0: er endet bei Ende.',
     'Z End Position: height of the floor at End, it runs straight from Z Position at Start to it, each pass parallel to it with Stock in Z above it everywhere. **It follows Z Position until you give it another value**, then the floor is flat again only if both are equal.':
         'Z-Endposition: Höhe des Bodens am Ende, er verläuft gerade von der Z-Position am Start dorthin, jeder Durchgang parallel dazu mit Material in Z überall darüber. **Sie folgt der Z-Position, bis du ihr einen anderen Wert gibst**, danach ist der Boden nur wieder flach, wenn beide gleich sind.',
     'A copy of the Rotary Pattern turns all axes back to 0, where the machine uses the original zero. The CAM moves its cycles there, but not free G-code. Change the angles so that no copy has all of them at 0, or move this cycle out of the pattern.':
