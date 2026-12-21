@@ -263,8 +263,8 @@ TEXTS = {
         'Abstand in X',
     'Spacing in Y':
         'Abstand in Y',
-    'Repeats the cycle in a rectangular grid. **The position below is the first copy**, the others follow in the positive direction of X and Y (negative spacing: the other way). Each copy runs the whole cycle.':
-        'Wiederholt den Zyklus in einem rechteckigen Raster. **Die Position unten ist die erste Kopie**, die anderen folgen in positiver Richtung von X und Y (negativer Abstand: in die andere Richtung). Jede Kopie fährt den ganzen Zyklus.',
+    'Repeats the cycles in it (indented below it in the list) in a rectangular grid. **They are the first copy**, the others follow in the positive direction of X and Y (negative spacing: the other way). **Each cycle mills all its copies before the next one starts.**':
+        'Wiederholt die Zyklen darin (in der Liste eingerückt darunter) in einem rechteckigen Raster. **Sie sind die erste Kopie**, die anderen folgen in positiver Richtung von X und Y (negativer Abstand: in die andere Richtung). **Jeder Zyklus fräst alle seine Kopien, bevor der nächste beginnt.**',
     'Count in X: number of copies in X, **at least 1**.':
         'Anzahl in X: Anzahl der Kopien in X, **mindestens 1**.',
     'Count in Y: number of copies in Y, **at least 1**.':
@@ -279,16 +279,14 @@ TEXTS = {
         'Abstand in {axis} darf bei mehr als einer Kopie nicht 0 sein.',
     'Mirror Pattern':
         'Spiegelmuster',
-    'Mirror':
-        'Spiegel',
     'Line X':
         'Linie X',
     'Line Y':
         'Linie Y',
     'Line Angle':
         'Linienwinkel',
-    'Runs the cycle and then a copy mirrored across a line. **The position below is the original**, the line is set by a point on it and its direction.':
-        'Fährt den Zyklus und dann eine an einer Linie gespiegelte Kopie. **Die Position unten ist das Original**, die Linie ist durch einen Punkt auf ihr und ihre Richtung festgelegt.',
+    'Repeats the cycles in it (indented below it in the list) mirrored across a line, set by a point on it and its direction. **They are the original.** Each cycle mills the original and its copy before the next one starts.':
+        'Wiederholt die Zyklen darin (in der Liste eingerückt darunter) an einer Linie gespiegelt, die durch einen Punkt auf ihr und ihre Richtung festgelegt ist. **Sie sind das Original.** Jeder Zyklus fräst das Original und seine Kopie, bevor der nächste beginnt.',
     'Line X: X position of a point on the mirror line.':
         'Linie X: X-Position eines Punkts auf der Spiegellinie.',
     'Line Y: Y position of a point on the mirror line.':
@@ -297,8 +295,6 @@ TEXTS = {
         'Linienwinkel: Richtung der Spiegellinie in Grad. **90 ist parallel zu Y** (spiegelt links und rechts), **0 ist parallel zu X** (spiegelt vorne und hinten).',
     'Circle Pattern':
         'Kreismuster',
-    'Circle':
-        'Kreis',
     'Count':
         'Anzahl',
     'Center X':
@@ -307,8 +303,8 @@ TEXTS = {
         'Mittelpunkt Y',
     'Segment Angle':
         'Segmentwinkel',
-    'Repeats the cycle around a center point, **the cycle turns with the pattern**. **The position below is the first copy**.':
-        'Wiederholt den Zyklus um einen Mittelpunkt, **der Zyklus dreht sich mit dem Muster**. **Die Position unten ist die erste Kopie**.',
+    'Repeats the cycles in it (indented below it in the list) around a center point, **they turn with the pattern**. **They are the first copy.** Each cycle mills all its copies before the next one starts.':
+        'Wiederholt die Zyklen darin (in der Liste eingerückt darunter) um einen Mittelpunkt, **sie drehen sich mit dem Muster**. **Sie sind die erste Kopie.** Jeder Zyklus fräst alle seine Kopien, bevor der nächste beginnt.',
     'Count: number of copies **including the first one**, at least 1.':
         'Anzahl: Anzahl der Kopien **einschließlich der ersten**, mindestens 1.',
     'Center X: center of the circle the copies are spread around.':
@@ -897,8 +893,8 @@ TEXTS = {
         '\nSimpleCAM setzt ein Fräsprogramm aus Zyklen zusammen: eine Tasche, eine Nut, eine Bohrung, ... Das Programm wird als Datei mit den Zyklen und ihren Parametern gespeichert. Für die Maschine **berechnet die App jede Bewegung** der Zyklen (die Durchgänge, den Werkzeugradius, die Muster) mit dem im Programm gewählten Werkzeug und schreibt sie in einen G-Code-Auftrag. Ein Zyklus braucht **davor einen Werkzeugwechsel** mit Schnittdaten für den Werkstoff des Programms, sonst kann er nicht gesendet werden.\n\n## Der übliche Weg\n- **Vorbereiten > Fräser** und **Werkstoffe**: gib deine Fräser und ihre Schnittdaten pro Werkstoff einmal ein, **Vorbereiten > Werkzeuge** macht aus den Fräsern nummerierte Werkzeuge.\n- **Neu** oder **Laden** in der unteren Leiste der Programmseite, wähle den **Werkstoff** beim Rohteil.\n- **Weiteres hinzufügen > Werkzeugwechsel** wählt das Werkzeug für die Zyklen danach.\n- **Zyklus hinzufügen** fügt die Bearbeitung hinzu, ihre Parameter stehen in der mittleren Spalte.\n- Prüfe die Ansichten und die roten Fehlermarkierungen, dann **Speichern**.\n- Starte es auf der Seite **Maschine** mit **Programm senden**.\n\n## Koordinaten\nZ ist der Boden eines Schnitts und **Material in Z** das Material darüber, das entfernt wird. Mit dem Werkstücknullpunkt auf dem Rohteil ist **Z meistens negativ**: Z = -5 und Material in Z = 5 schneiden 5 mm tief.\n\nDas Programm setzt den Werkstücknullpunkt nicht, die Maschine behält ihren aktuellen. Setze ihn vor dem Start an der Maschine.\n',
     'Program and Cycle List':
         'Programm und Zyklusliste',
-    '\nThe buttons on the right of the bottom bar switch between the pages **Program**, **Machine**, **Prepare**, **Settings** and **Help**, the one shown is marked; left of them are the actions of the page. The boxes of a page can be made wider or narrower by dragging the gap between them.\n\nThe left column lists the cycles in the order the machine runs them. The **Stock** at the top is the raw material, it doesn\'t move the machine.\n\n- **Add Cycle** and **Add Other** insert a new cycle below the selected one.\n- Drag a cycle in the list to move it, or right-click it to move, duplicate, shift, rotate, copy, cut, turn off or delete it.\n- **Ctrl + click** selects several cycles, **Shift + click** a range of them. Moving, dragging, duplicating, shifting, rotating, copying, turning off and deleting then work on all of them, the parameters show the one clicked last.\n- The **checkbox** of a cycle turns it off without deleting it: **the machine skips it** (it is left out of the job), the views leave it out unless it is selected, and a turned off tool change or Rotate Axes doesn\'t change the following cycles. Tick it to turn it on again.\n- **Copy and paste** works between programs: the cycles go to the clipboard and are pasted below the selected cycle. In a text editor the copied cycles paste as their G-code lines.\n- **Modify Program** shifts or rotates all cycles at once and has Undo and Redo.\n- A cycle with a **red background** would stop the program on the machine, its tooltip and the top bar say why.\n- **Load** offers the programs opened last, "Browse..." opens any file.\n- The program name shows a * while there are unsaved changes. Loading another program or closing the window asks to save them.\n':
-        '\nDie Schaltflächen rechts in der unteren Leiste wechseln zwischen den Seiten **Programm**, **Maschine**, **Vorbereiten**, **Einstellungen** und **Hilfe**, die gezeigte ist markiert; links davon sind die Aktionen der Seite. Die Kästen einer Seite lassen sich breiter oder schmaler machen, indem man die Lücke zwischen ihnen zieht.\n\nDie linke Spalte listet die Zyklen in der Reihenfolge, in der die Maschine sie ausführt. Das **Rohteil** oben ist das Rohmaterial, es bewegt die Maschine nicht.\n\n- **Zyklus hinzufügen** und **Weiteres hinzufügen** fügen einen neuen Zyklus unter dem ausgewählten ein.\n- Ziehe einen Zyklus in der Liste, um ihn zu verschieben, oder klicke ihn mit rechts an, um ihn zu verschieben, zu duplizieren, zu versetzen, zu drehen, zu kopieren, auszuschneiden, auszuschalten oder zu löschen.\n- **Strg + Klick** wählt mehrere Zyklen aus, **Umschalt + Klick** einen Bereich. Verschieben, Ziehen, Duplizieren, Versetzen, Drehen, Kopieren, Ausschalten und Löschen wirken dann auf alle, die Parameter zeigen den zuletzt angeklickten.\n- Das **Häkchen** eines Zyklus schaltet ihn aus, ohne ihn zu löschen: **die Maschine überspringt ihn** (er fehlt im Auftrag), die Ansichten lassen ihn weg, außer er ist ausgewählt, und ein ausgeschalteter Werkzeugwechsel oder Achsen drehen ändert die folgenden Zyklen nicht. Setze das Häkchen, um ihn wieder einzuschalten.\n- **Kopieren und Einfügen** funktioniert zwischen Programmen: die Zyklen kommen in die Zwischenablage und werden unter dem ausgewählten Zyklus eingefügt. In einem Texteditor werden die kopierten Zyklen als ihre G-Code-Zeilen eingefügt.\n- **Programm ändern** verschiebt oder dreht alle Zyklen auf einmal und hat Rückgängig und Wiederholen.\n- Ein Zyklus mit **rotem Hintergrund** würde das Programm auf der Maschine anhalten, sein Tooltip und die obere Leiste sagen warum.\n- **Laden** bietet die zuletzt geöffneten Programme an, "Durchsuchen..." öffnet jede Datei.\n- Der Programmname zeigt ein *, solange es ungespeicherte Änderungen gibt. Beim Laden eines anderen Programms oder Schließen des Fensters wird gefragt, ob sie gespeichert werden sollen.\n',
+    '\nThe buttons on the right of the bottom bar switch between the pages **Program**, **Machine**, **Prepare**, **Settings** and **Help**, the one shown is marked; left of them are the actions of the page. The boxes of a page can be made wider or narrower by dragging the gap between them.\n\nThe left column lists the cycles in the order the machine runs them. The **Stock** at the top is the raw material, it doesn\'t move the machine.\n\n- **Add Cycle** and **Add Other** insert a new cycle below the selected one.\n- Drag a cycle in the list to move it, or right-click it to move, duplicate, shift, rotate, copy, cut, turn off or delete it.\n- **Ctrl + click** selects several cycles, **Shift + click** a range of them. Moving, dragging, duplicating, shifting, rotating, copying, turning off and deleting then work on all of them, the parameters show the one clicked last.\n- The **checkbox** of a cycle turns it off without deleting it: **the machine skips it** (it is left out of the job), the views leave it out unless it is selected, and a turned off tool change or Rotate Axes doesn\'t change the following cycles. Tick it to turn it on again.\n- **Copy and paste** works between programs: the cycles go to the clipboard and are pasted below the selected cycle. In a text editor the copied cycles paste as their G-code lines.\n- **Modify Program** shifts or rotates all cycles at once and has Undo and Redo.\n- A cycle with a **red background** would stop the program on the machine, its tooltip and the top bar say why.\n- **Load** offers the programs opened last, "Browse..." opens any file.\n- The program name shows a * while there are unsaved changes. Loading another program or closing the window asks to save them.\n\n## Patterns\nA **Grid**, **Circle** or **Mirror Pattern** repeats all cycles in it. They are indented below it in the list and keep their own parameters, which describe the first copy.\n\n- To repeat cycles you already have, select them (they have to follow each other), right-click them and choose **Repeat with Pattern**. **Add Cycle** also makes a pattern with a new cycle in it.\n- **Patterns can be in patterns**: repeat a pattern like any other cycle, e.g. a circle of holes in a grid.\n- **Select a cycle in the pattern** to add or paste another one below it. With the pattern selected it goes below the whole pattern.\n- **Into Pattern above** and **Out of Pattern** in the right-click menu move a cycle in or out. When you drag a cycle below the last one of a pattern, move the mouse to the right to put it in, to the left to take it out.\n- **Each cycle mills all its copies before the next one starts.** So a tool change in a pattern runs only once: drill all holes, change the tool, mill all pockets. Custom G-code in a pattern runs once too. Rotate Axes can\'t be in a pattern.\n- Moving, copying, turning off and deleting a pattern also does it with the cycles in it.\n':
+        '\nDie Schaltflächen rechts in der unteren Leiste wechseln zwischen den Seiten **Programm**, **Maschine**, **Vorbereiten**, **Einstellungen** und **Hilfe**, die gezeigte ist markiert; links davon sind die Aktionen der Seite. Die Kästen einer Seite lassen sich breiter oder schmaler machen, indem man die Lücke zwischen ihnen zieht.\n\nDie linke Spalte listet die Zyklen in der Reihenfolge, in der die Maschine sie ausführt. Das **Rohteil** oben ist das Rohmaterial, es bewegt die Maschine nicht.\n\n- **Zyklus hinzufügen** und **Weiteres hinzufügen** fügen einen neuen Zyklus unter dem ausgewählten ein.\n- Ziehe einen Zyklus in der Liste, um ihn zu verschieben, oder klicke ihn mit rechts an, um ihn zu verschieben, zu duplizieren, zu versetzen, zu drehen, zu kopieren, auszuschneiden, auszuschalten oder zu löschen.\n- **Strg + Klick** wählt mehrere Zyklen aus, **Umschalt + Klick** einen Bereich. Verschieben, Ziehen, Duplizieren, Versetzen, Drehen, Kopieren, Ausschalten und Löschen wirken dann auf alle, die Parameter zeigen den zuletzt angeklickten.\n- Das **Häkchen** eines Zyklus schaltet ihn aus, ohne ihn zu löschen: **die Maschine überspringt ihn** (er fehlt im Auftrag), die Ansichten lassen ihn weg, außer er ist ausgewählt, und ein ausgeschalteter Werkzeugwechsel oder Achsen drehen ändert die folgenden Zyklen nicht. Setze das Häkchen, um ihn wieder einzuschalten.\n- **Kopieren und Einfügen** funktioniert zwischen Programmen: die Zyklen kommen in die Zwischenablage und werden unter dem ausgewählten Zyklus eingefügt. In einem Texteditor werden die kopierten Zyklen als ihre G-Code-Zeilen eingefügt.\n- **Programm ändern** verschiebt oder dreht alle Zyklen auf einmal und hat Rückgängig und Wiederholen.\n- Ein Zyklus mit **rotem Hintergrund** würde das Programm auf der Maschine anhalten, sein Tooltip und die obere Leiste sagen warum.\n- **Laden** bietet die zuletzt geöffneten Programme an, "Durchsuchen..." öffnet jede Datei.\n- Der Programmname zeigt ein *, solange es ungespeicherte Änderungen gibt. Beim Laden eines anderen Programms oder Schließen des Fensters wird gefragt, ob sie gespeichert werden sollen.\n\n## Muster\nEin **Raster-**, **Kreis-** oder **Spiegelmuster** wiederholt alle Zyklen darin. Sie stehen in der Liste eingerückt darunter und behalten ihre eigenen Parameter, die die erste Kopie beschreiben.\n\n- Um vorhandene Zyklen zu wiederholen, wähle sie aus (sie müssen direkt aufeinander folgen), klicke sie mit der rechten Maustaste an und wähle **Mit Muster wiederholen**. **Zyklus hinzufügen** erstellt auch ein Muster mit einem neuen Zyklus darin.\n- **Muster können in Mustern sein**: wiederhole ein Muster wie jeden anderen Zyklus, z. B. einen Lochkreis in einem Raster.\n- **Wähle einen Zyklus im Muster**, um darunter einen weiteren hinzuzufügen oder einzufügen. Ist das Muster ausgewählt, kommt er unter das ganze Muster.\n- **Ins Muster darüber** und **Aus dem Muster** im Rechtsklick-Menü verschieben einen Zyklus hinein oder heraus. Ziehst du einen Zyklus unter den letzten eines Musters, bewege die Maus nach rechts, um ihn hineinzulegen, nach links, um ihn herauszunehmen.\n- **Jeder Zyklus fräst alle seine Kopien, bevor der nächste beginnt.** Ein Werkzeugwechsel im Muster läuft daher nur einmal: alle Löcher bohren, Werkzeug wechseln, alle Taschen fräsen. Auch eigener G-Code im Muster läuft einmal. Achsen drehen kann nicht in einem Muster sein.\n- Verschieben, Kopieren, Ausschalten und Löschen eines Musters gilt auch für die Zyklen darin.\n',
     'Parameters':
         'Parameter',
     '\nThe middle column holds the parameters of the selected cycle.\n\n- **Click the name of a parameter** to see its explanation and picture in the top bar without changing it. Clicking into the input shows them too.\n- The pictures show what a parameter means, the orange part is the selected parameter.\n- **Number inputs calculate**: 40/2, 3*2.5+1, (10+4)/2, pi*10. A comma works as a decimal point. The result is shown when you press Enter or leave the input.\n- An input with a **red frame** is the reason of an error, the top bar shows the error in red.\n- Tool numbers are chosen from the tool library, so only existing tools can be selected.\n':
@@ -945,8 +941,8 @@ TEXTS = {
         'Klipper-Makro:',
     'Click a parameter to see it in the pictures.':
         'Klicke auf einen Parameter, um ihn in den Bildern zu sehen.',
-    'The other parameters are those of the repeated cycle, see its topic.':
-        'Die anderen Parameter sind die des wiederholten Zyklus, siehe sein Thema.',
+    'How to fill a pattern and put one into another: see the guide Program and Cycle List.':
+        'Wie man ein Muster füllt und eines in ein anderes setzt: siehe die Anleitung Programm und Zyklusliste.',
     'No job':
         'Kein Auftrag',
     'Running':
@@ -1457,4 +1453,20 @@ TEXTS = {
         'Klick: die nächste Kollision',
     'Checking for collisions…':
         'Prüfe auf Kollisionen…',
+    "The rotary axes can't be turned in a pattern, move this cycle out of it.":
+        'Die Drehachsen können in einem Muster nicht gedreht werden, verschiebe diesen Zyklus heraus.',
+    'The pattern is empty: add a cycle while it is selected, or move the cycle below it into it (right-click, Into Pattern above).':
+        'Das Muster ist leer: füge einen Zyklus hinzu, während es ausgewählt ist, oder verschiebe den Zyklus darunter hinein (Rechtsklick, Ins Muster darüber).',
+    'Move the selected cycles into the pattern above, out of their pattern':
+        'Die ausgewählten Zyklen ins Muster darüber, aus ihrem Muster verschieben',
+    'There is no pattern right above the cycle.':
+        'Direkt über dem Zyklus ist kein Muster.',
+    'Repeat the selected Cycles':
+        'Die ausgewählten Zyklen wiederholen',
+    'Into Pattern above':
+        'Ins Muster darüber',
+    'Out of Pattern':
+        'Aus dem Muster',
+    'Repeat with Pattern':
+        'Mit Muster wiederholen',
 }

@@ -77,6 +77,8 @@ class Timeline:
                     self.runs.append(Run(row, begin, self._time, radius, min(tool.corner_radius, radius), tool.values["length"],
                                          tool.values["cutter_length"], shank, (frame.a, frame.b, frame.c),
                                          frame.tool_axis(), frame.rotation))
+            elif cycles[row].pattern:
+                continue # the cycles in it have the moves
             elif cycles[row].makes_toolpath():
                 self.skipped.append(Skipped(row, entry.split('MSG="', 1)[-1].rstrip('"')))
                 position = unknown

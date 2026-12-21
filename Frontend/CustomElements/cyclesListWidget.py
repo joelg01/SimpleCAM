@@ -2,19 +2,23 @@ from PySide6.QtCore import Qt, QPoint, QSize, Signal
 from PySide6.QtGui import QColor, QBrush, QFont, QFontMetrics
 from PySide6.QtWidgets import QMenu, QListWidget, QAbstractItemView, QStyle
 
+from Backend.cycle import Cycle
 from Backend.i18n import tr
 from Frontend.colors import Colors, selected_item_style
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
+from Frontend.CustomElements.indentDelegate import INDENT, LEVEL, IndentDelegate
 
 class CyclesListWidget(QListWidget):
     # hotkeys of the actions on a cycle, MainPage binds them to the selected cycle, the right-click menu shows them
     SHORTCUTS = {"up": "Ctrl+Up", "down": "Ctrl+Down", "duplicate": "Ctrl+D", "shift": "Ctrl+T", "rotate": "Ctrl+R",
-                 "delete": "Del", "copy": "Ctrl+C", "cut": "Ctrl+X", "paste": "Ctrl+V", "toggle": "Ctrl+E"}
+                 "delete": "Del", "copy": "Ctrl+C", "cut": "Ctrl+X", "paste": "Ctrl+V", "toggle": "Ctrl+E",
+                 "into": "Ctrl+Right", "out": "Ctrl+Left"}
 
     # an action of the right-click menu (a key of SHORTCUTS), with the row clicked (-1: below the last one). MainPage
     # selects the row if it isn't selected and does it like the hotkey, on all selected cycles
     action_requested = Signal(str, int)
     cycles_dropped = Signal(list) # the dragged cycles, at their new place
+    repeat_requested = Signal(object, int) # a pattern class to put the cycles into, with the row clicked
     cycle_toggled = Signal(int) # row whose checkbox turned the cycle on or off
     cycleHovered = Signal(int) # row under the mouse, -1 for none
 
@@ -39,11 +43,17 @@ class CyclesListWidget(QListWidget):
         self.setDragDropMode(QAbstractItemView.InternalMove)
         self.setDropIndicatorShown(True)
         self.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        self.setItemDelegate(IndentDelegate(self)) # the cycles in a pattern are indented
+        self._pressed_x = 0 # where a drag started, moving it sideways changes the pattern the cycle lands in
         self.setMouseTracking(True) # the row under the mouse is shown in the views
         self._hovered = -1 # row under the mouse, as last emitted
         self._highlighted = -1 # row highlighted for the cycle under the mouse in a view
         self._error_rows = set()
         self._running = -1 # row the simulation runs
+
+    def mousePressEvent(self, event):
+        self._pressed_x = event.position().toPoint().x()
+        super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
         super().mouseMoveEvent(event)
@@ -117,8 +127,11 @@ class CyclesListWidget(QListWidget):
             rows = [source]
         cycles = self.program().program_array
         moved = [cycles[row] for row in rows]
-        self.handler.move_cycles(rows, target)
-        self.cycles_dropped.emit(moved)
+        # below the last cycle of a pattern can be in or after the pattern: the cycle stays as deep as it was, dragged
+        # to the right it goes deeper, to the left less deep
+        level = cycles[source if source in rows else rows[0]].level + round((pos.x() - self._pressed_x) / (2 * INDENT))
+        if self.handler.move_cycles(rows, target, max(level, 0)):
+            self.cycles_dropped.emit(moved)
 
     def item_changed(self, item):
         # the checkbox of a row turns its cycle on or off. Other changes of an item (font, tooltip, color) end here too,
@@ -130,8 +143,13 @@ class CyclesListWidget(QListWidget):
         enabled = item.checkState() == Qt.Checked
         if enabled == cycles[row].enabled:
             return
-        cycles[row].enabled = enabled
-        self.style_row(row)
+        self.program().set_enabled([row], enabled)
+        blocked = self.blockSignals(True)
+        for i, cycle in enumerate(cycles): # a pattern switches the cycles in it, a cycle can turn on its pattern
+            if not cycle.pinned:
+                self.item(i).setCheckState(Qt.Checked if cycle.enabled else Qt.Unchecked)
+                self.style_row(i)
+        self.blockSignals(blocked)
         self.cycle_toggled.emit(row)
 
     def style_row(self, row):
@@ -168,10 +186,14 @@ class CyclesListWidget(QListWidget):
         entries = [("copy", tr("Copy")), ("cut", tr("Cut")), ("paste", tr("Paste below")), None,
                    ("toggle", tr("Turn off") if any(cycle.enabled for cycle in chosen) else tr("Turn on")),
                    ("up", tr("Move up")), ("down", tr("Move down")), ("duplicate", tr("Duplicate"))]
+        entries.append(("into", tr("Into Pattern above")))
+        if any(cycle.level > 0 for cycle in chosen):
+            entries.append(("out", tr("Out of Pattern")))
         # e.g. tool change or custom G-code have no position, hide the entries
-        if any(cycle.movable() for cycle in chosen):
+        heads = self.program().heads(rows)
+        if any(self.handler.movable(head) for head in heads):
             entries.append(("shift", tr("Shift Position")))
-        if any(cycle.movable() and cycle.rotatable() for cycle in chosen):
+        if any(self.handler.rotatable(head) for head in heads):
             entries.append(("rotate", tr("Rotate")))
         entries.append(("delete", tr("Delete")))
         actions = {}
@@ -180,9 +202,19 @@ class CyclesListWidget(QListWidget):
                 menu.addSeparator()
             else:
                 actions[menu.addAction(f"{entry[1]}\t{keys[entry[0]]}")] = entry[0]
+        repeats = {}
+        if self.handler.can_repeat(rows):
+            menu.addSeparator()
+            submenu = menu.addMenu(tr("Repeat with Pattern"))
+            for pattern in Cycle.__subclasses__():
+                if pattern.pattern:
+                    icon = cycle_icon(pattern(), pixel_ratio=self.devicePixelRatioF())
+                    repeats[submenu.addAction(icon, pattern.name)] = pattern
         action = menu.exec_(self.mapToGlobal(pos))
         if action in actions:
             self.action_requested.emit(actions[action], row)
+        elif action in repeats:
+            self.repeat_requested.emit(repeats[action], row)
 
     def mark_current_item(self, current, previous):
         # bold text for the selected cycle (font-weight isn't reliable in item stylesheets)
@@ -198,7 +230,8 @@ class CyclesListWidget(QListWidget):
         font = QFont(self.font())
         font.setBold(True)
         metrics = QFontMetrics(font)
-        text = max((metrics.horizontalAdvance(self.item(i).text()) for i in range(self.count())), default=0)
+        text = max((metrics.horizontalAdvance(self.item(i).text()) + INDENT * self.item(i).data(LEVEL)
+                    for i in range(self.count())), default=0)
         checkbox = self.style().pixelMetric(QStyle.PM_IndicatorWidth) + 8
         return (text + checkbox + self.iconSize().width() + 6 + 2 * 4 + 2 * self.frameWidth()
                 + self.verticalScrollBar().sizeHint().width() + 4)
@@ -216,6 +249,7 @@ class CyclesListWidget(QListWidget):
         for i, cycle in enumerate(active_program.program_array):
             self.addItem(active_program.label(i))
             item = self.item(i)
+            item.setData(LEVEL, cycle.level)
             item.setIcon(cycle_icon(cycle, pixel_ratio=self.devicePixelRatioF()))
             if cycle.pinned:
                 item.setFlags(item.flags() & ~Qt.ItemIsDragEnabled)

@@ -35,6 +35,7 @@ def shortcuts_text():
             (tr("Duplicate the selected cycles"), keys["duplicate"]),
             (tr("Shift, rotate the selected cycles"), f"{keys['shift']}, {keys['rotate']}"),
             (tr("Turn the selected cycles off or on"), keys["toggle"]),
+            (tr("Move the selected cycles into the pattern above, out of their pattern"), f"{keys['into']}, {keys['out']}"),
             (tr("Delete the selected cycles"), keys["delete"]),
             (tr("Shift, rotate all cycles"), f"{mainPage.SHIFT_ALL_KEY}, {mainPage.ROTATE_ALL_KEY}")]
     return "\n".join(f"- {action}: **{key}**" for action, key in rows)
@@ -72,6 +73,16 @@ The left column lists the cycles in the order the machine runs them. The **Stock
 - A cycle with a **red background** would stop the program on the machine, its tooltip and the top bar say why.
 - **Load** offers the programs opened last, "Browse..." opens any file.
 - The program name shows a * while there are unsaved changes. Loading another program or closing the window asks to save them.
+
+## Patterns
+A **Grid**, **Circle** or **Mirror Pattern** repeats all cycles in it. They are indented below it in the list and keep their own parameters, which describe the first copy.
+
+- To repeat cycles you already have, select them (they have to follow each other), right-click them and choose **Repeat with Pattern**. **Add Cycle** also makes a pattern with a new cycle in it.
+- **Patterns can be in patterns**: repeat a pattern like any other cycle, e.g. a circle of holes in a grid.
+- **Select a cycle in the pattern** to add or paste another one below it. With the pattern selected it goes below the whole pattern.
+- **Into Pattern above** and **Out of Pattern** in the right-click menu move a cycle in or out. When you drag a cycle below the last one of a pattern, move the mouse to the right to put it in, to the left to take it out.
+- **Each cycle mills all its copies before the next one starts.** So a tool change in a pattern runs only once: drill all holes, change the tool, mill all pockets. Custom G-code in a pattern runs once too. Rotate Axes can't be in a pattern.
+- Moving, copying, turning off and deleting a pattern also does it with the cycles in it.
 """)),
     (N_("Parameters"), tr("""
 The middle column holds the parameters of the selected cycle.
@@ -228,9 +239,7 @@ def text_to_html(text):
 
 
 def example_cycle(cycle_class):
-    # an instance to read the texts and pictures from, a pattern repeats the first cycle it can
-    if cycle_class.pattern:
-        return cycle_class(inner_class=cycle_class.inner_classes()[0])
+    # an instance to read the texts and pictures from
     return cycle_class()
 
 
@@ -384,9 +393,9 @@ class HelpPage(QWidget):
         def bold(text):
             return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(text)).replace("\n", "<br>")
         parts = [f"<p>{bold(cycle.description)}</p>"]
-        if not (cycle.pinned or cycle.makes_toolpath() or cycle.code == "Custom_Gcode"):
+        if not (cycle.pinned or cycle.pattern or cycle.makes_toolpath() or cycle.code == "Custom_Gcode"):
             parts.append(f"<p>{tr('Klipper macro:')} <b>{html.escape(cycle.code)}</b></p>")
-        keys = list(type(cycle)._default_params) # a pattern: only its own, the others are the repeated cycle's
+        keys = list(type(cycle)._default_params)
         if keys:
             heading = f"<h3>{tr('Parameters')}</h3>"
             parts.append(heading + f"<p>{tr('Click a parameter to see it in the pictures.')}</p>" if sketches else heading)
@@ -397,7 +406,7 @@ class HelpPage(QWidget):
                             f'</b></a></td><td>{bold(self.parameter_hint(key))}</td></tr>')
             parts.append('<table cellspacing="0" cellpadding="5">' + "".join(rows) + "</table>")
         if cycle.pattern:
-            parts.append(f"<p>{tr('The other parameters are those of the repeated cycle, see its topic.')}</p>")
+            parts.append(f"<p>{tr('How to fill a pattern and put one into another: see the guide Program and Cycle List.')}</p>")
         scroll = self.text.verticalScrollBar().value()
         self.text.setHtml("".join(parts))
         self.text.verticalScrollBar().setValue(scroll if self.key is not None else 0)

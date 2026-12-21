@@ -8,7 +8,7 @@ from Backend.cycleMoves import ToolData, finish_allowance, finish_offsets
 from Backend.cutShapes import Polygons, arc
 from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
-from Backend.profilePath import Path, PathError, closed_polygons, cross, left_normal, number
+from Backend.profilePath import Path, PathError, Segment, closed_polygons, cross, left_normal, number
 from Backend.toolpath import TRAVEL_FEED
 from Backend.i18n import tr
 
@@ -335,6 +335,16 @@ class CycleMillProfile(Cycle):
             return # unreadable path, leave it as it was typed
         self.params["PATH"][1] = path.transformed(function, vector_function).text()
 
+    def transform(self, point, rotation, mirrored):
+        # a copy of a pattern. A mirror turns left into right: the mirrored path runs backwards, so the material stays
+        # on the same side of it
+        path = self.path()
+        origin = np.array(point(0.0, 0.0))
+        path = path.transformed(lambda p: np.array(point(*p)), lambda v: np.array(point(*v)) - origin)
+        if mirrored:
+            path = Path([Segment(s.start, s.end, s.center, not s.ccw, s.line) for s in path.segments]).reversed()
+        self.params["PATH"][1] = path.text()
+
     def handle_points(self):
         # the corners of the path: its start and the end of each segment
         try:
@@ -359,11 +369,13 @@ class CycleMillProfile(Cycle):
         self.params["Z"][1] += shift_z
         self.transform_path(lambda p: p + np.array([shift_x, shift_y]), lambda v: v)
 
-    def rotate(self, angle_deg, rotate_start):
+    def rotation_center(self):
         try:
-            center = self.path().start if rotate_start else np.zeros(2)
+            return self.path().start
         except PathError:
-            return
+            return np.zeros(2) # an unreadable path isn't turned
+
+    def rotate(self, angle_deg, center):
         r = self.helper.create_rot_matrix(angle_deg)
         self.transform_path(lambda p: center + r.dot(p - center), lambda v: r.dot(v))
 

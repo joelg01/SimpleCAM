@@ -137,6 +137,7 @@ class MainPage(QWidget):
 
         # Connect Signals
         self.cycles_list.action_requested.connect(self.list_action_requested)
+        self.cycles_list.repeat_requested.connect(self.repeat_requested)
         self.cycles_list.cycles_dropped.connect(self.select_cycles) # keeps the dragged cycles selected
         self.cycles_list.cycle_toggled.connect(self.cycle_toggled)
         self.xy_visualization.cycleClicked.connect(self.load_all)
@@ -177,6 +178,8 @@ class MainPage(QWidget):
                                     (keys["cut"], self.cut_selected, False),
                                     (keys["paste"], self.paste_cycles, False),
                                     (keys["toggle"], self.toggle_selected, False),
+                                    (keys["into"], self.move_into_pattern, False),
+                                    (keys["out"], self.move_out_of_pattern, False),
                                     (ADD_CYCLE_KEY, self.add_button_clicked, False),
                                     (ADD_OTHER_KEY, self.add_other_clicked, False),
                                     (SHIFT_ALL_KEY, self.shift_all_cycles, False),
@@ -222,7 +225,7 @@ class MainPage(QWidget):
             self.select_cycles(chosen)
 
     def duplicate_selected(self):
-        rows = self.selected_rows()
+        rows = self.handler.active_program.block_rows(self.selected_rows())
         if not rows:
             return
         copies = self.handler.duplicate_cycles(rows)
@@ -231,31 +234,53 @@ class MainPage(QWidget):
         self.select_cycles(copies, copies[active])
 
     def shift_selected(self):
-        chosen = self.selected_cycles()
-        movable = [cycle for cycle in chosen if cycle.movable()]
-        if movable:
-            shift = self.handler.show_shift_menu()
-            for cycle in movable:
-                cycle.shift(*shift)
+        rows, chosen = self.selected_rows(), self.selected_cycles()
+        if any(self.handler.movable(row) for row in rows):
+            self.handler.shift_cycles(rows, self.handler.show_shift_menu())
             self.select_cycles(chosen)
 
     def rotate_selected(self):
         # each cycle around the zero, or with "Rotate around Start" around its own start
-        chosen = self.selected_cycles()
-        rotatable = [cycle for cycle in chosen if cycle.movable() and cycle.rotatable()]
-        if rotatable:
-            angle, around_start = self.handler.show_rotate_menu()
-            for cycle in rotatable:
-                cycle.rotate(angle, around_start)
+        rows, chosen = self.selected_rows(), self.selected_cycles()
+        if any(self.handler.rotatable(row) for row in self.handler.active_program.heads(rows)):
+            self.handler.rotate_cycles(rows, *self.handler.show_rotate_menu())
             self.select_cycles(chosen)
+
+    def move_into_pattern(self):
+        chosen = self.selected_cycles()
+        if self.handler.move_into_pattern(self.selected_rows()):
+            self.select_cycles(chosen)
+        elif chosen:
+            self.show_problem(tr("There is no pattern right above the cycle."))
+
+    def move_out_of_pattern(self):
+        chosen = self.selected_cycles()
+        if self.handler.move_out_of_pattern(self.selected_rows()):
+            self.select_cycles(chosen)
+
+    def repeat_requested(self, pattern_class, row):
+        # from the right-click menu, like list_action_requested
+        if row not in self.cycles_list.selected_rows():
+            self.load_all(row)
+        self.repeat_selected(pattern_class)
+
+    def repeat_selected(self, pattern_class):
+        # the selected cycles into a new pattern, which gets selected to set its parameters
+        rows = self.selected_rows()
+        if self.handler.can_repeat(rows):
+            self.select_cycles([self.handler.repeat_cycles(rows, pattern_class)])
+
+    def show_problem(self, text):
+        # why an action does nothing, in the hint bar for a moment
+        self.hint_label.setText("", text)
+        self.saved_timer.start()
 
     def toggle_selected(self):
         # turns the selected cycles off, or on if all of them are off
         chosen = self.selected_cycles()
         if chosen:
             enabled = not any(cycle.enabled for cycle in chosen)
-            for cycle in chosen:
-                cycle.enabled = enabled
+            self.handler.active_program.set_enabled(self.selected_rows(), enabled)
             self.select_cycles(chosen)
 
     def cycle_toggled(self, row):
@@ -278,7 +303,8 @@ class MainPage(QWidget):
         {"copy": self.copy_selected, "cut": self.cut_selected, "paste": self.paste_cycles,
          "toggle": self.toggle_selected, "up": partial(self.move_selected, True),
          "down": partial(self.move_selected, False), "duplicate": self.duplicate_selected,
-         "shift": self.shift_selected, "rotate": self.rotate_selected, "delete": self.delete_selected}[action]()
+         "shift": self.shift_selected, "rotate": self.rotate_selected, "delete": self.delete_selected,
+         "into": self.move_into_pattern, "out": self.move_out_of_pattern}[action]()
 
     def copy_selected(self):
         # the cycles as in a program file (JSON) in the own format, which paste reads, also in another program.
@@ -286,9 +312,10 @@ class MainPage(QWidget):
         chosen = self.selected_cycles()
         if not chosen:
             return False
+        copies = self.handler.active_program.extract(self.selected_rows()) # a pattern with the cycles in it
         data = QMimeData()
-        data.setText("\n".join(cycle.create_gcode() for cycle in chosen))
-        data.setData(CLIPBOARD_FORMAT, json.dumps(Program.cycles_data(chosen)).encode("utf-8"))
+        data.setText("\n".join(cycle.create_gcode() for cycle in copies))
+        data.setData(CLIPBOARD_FORMAT, json.dumps(Program.cycles_data(copies)).encode("utf-8"))
         QApplication.clipboard().setMimeData(data)
         what = (self.active_label() if len(chosen) == 1 and chosen[0] is self.handler.active_cycle
                 else tr("{count} cycles").format(count=len(chosen)))
@@ -311,9 +338,8 @@ class MainPage(QWidget):
             except (ValueError, TypeError, AttributeError):
                 cycles = []
         if not cycles:
-            self.hint_label.setText("", tr("Paste: the clipboard holds no cycles. Copy a cycle in the list first "
-                                           "({key}).").format(key=CyclesListWidget.SHORTCUTS['copy']))
-            self.saved_timer.start() # back to the hint after a moment
+            self.show_problem(tr("Paste: the clipboard holds no cycles. Copy a cycle in the list first "
+                                 "({key}).").format(key=CyclesListWidget.SHORTCUTS['copy']))
             return
         last = self.handler.insert_cycles(cycles)
         self.load_all(last, list(range(last - len(cycles) + 1, last + 1))) # the pasted cycles selected
@@ -330,7 +356,8 @@ class MainPage(QWidget):
         self.cycles_list.update()
         self.fit_cycles_width()
         if cycle_index == 9999:
-            cycle_index = self.cycles_list.count() - 1
+            # the last one, but not inside a pattern: a new cycle then goes below the pattern
+            cycle_index = self.handler.active_program.last_head()
         if self.cycles_list.count() > cycle_index and cycle_index >= 0:
             self.handler.set_active_cycle(cycle_index)
             self.cycles_list.setCurrentRow(cycle_index)
@@ -392,24 +419,29 @@ class MainPage(QWidget):
 
     def show_add_menu(self, other):
         # "Add Cycle" lists the machining cycles, "Add Other" the cycles with Cycle.other set (tool change, G-code)
-        # each entry with the icon of the cycle list, a pattern with the icon of the pattern of that cycle
+        # each entry with the icon of the cycle list
         menu = QMenu()
         action_map = {}
+        repeat_map = {}
         ratio = self.devicePixelRatioF()
         for subclass in Cycle.__subclasses__():
             if subclass.pinned or subclass.other != other:
                 continue
             if subclass.pattern:
-                # a pattern repeats another cycle, the submenu asks which one
-                inners = subclass.inner_classes()
-                submenu = menu.addMenu(cycle_icon(subclass(inner_class=inners[0]), pixel_ratio=ratio), subclass.name)
-                for inner in inners:
-                    action = submenu.addAction(cycle_icon(subclass(inner_class=inner), pixel_ratio=ratio), inner.name)
-                    action_map[action] = subclass, partial(subclass, inner_class=inner)
+                # a pattern repeats other cycles: the selected ones, or a new one chosen in the submenu
+                submenu = menu.addMenu(cycle_icon(subclass(), pixel_ratio=ratio), subclass.name)
+                if self.handler.can_repeat(self.selected_rows()):
+                    repeat_map[submenu.addAction(tr("Repeat the selected Cycles"))] = subclass
+                    submenu.addSeparator()
+                for inner in subclass.inner_classes():
+                    action = submenu.addAction(cycle_icon(inner(), pixel_ratio=ratio), inner.name)
+                    action_map[action] = subclass, partial(self.new_pattern, subclass, inner)
                 continue
             action_map[menu.addAction(cycle_icon(subclass(), pixel_ratio=ratio), subclass.name)] = subclass, subclass
         selected_action = menu.exec(QCursor.pos())
-        if selected_action:
+        if selected_action in repeat_map:
+            self.repeat_selected(repeat_map[selected_action])
+        elif selected_action:
             subclass, create_cycle = action_map[selected_action]
             if subclass.tool_params and not self.library.tools:
                 QMessageBox.information(self, subclass.name, tr("There are no tools yet. "
@@ -421,6 +453,12 @@ class MainPage(QWidget):
                 if self.library.get(int(self.handler.active_cycle.params[key][1])) is None:
                     self.handler.update_parameter(key, self.library.tools[0].number)
             self.load_all(self.handler.active_cycle_index)
+
+    @staticmethod
+    def new_pattern(pattern_class, inner_class):
+        pattern, inner = pattern_class(), inner_class()
+        inner.level = 1
+        return [pattern, inner]
 
     def modify_program_clicked(self):
         menu = QMenu()

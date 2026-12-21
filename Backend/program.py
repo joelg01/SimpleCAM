@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 
@@ -14,7 +15,7 @@ from Backend.i18n import tr
 
 
 EXTENSION = ".json" # program files: the cycles and their parameters, the G-code is only written for the machine
-VERSION = 1 # of the program file
+VERSION = 2 # of the program file. 1: a pattern had one cycle ("inner") and its parameters among its own
 
 
 class Program:
@@ -41,6 +42,75 @@ class Program:
         # text of a cycle in the list, the cycles are numbered from 1 below the stock
         cycle = self.program_array[index]
         return cycle.name if cycle.pinned else f"{index}: {cycle.name}"
+
+    ############################### patterns: the cycles in them have a higher level and follow them
+
+    def block_end(self, row):
+        # the row after a cycle, for a pattern after the last cycle in it
+        level = self.program_array[row].level
+        end = row + 1
+        while end < len(self.program_array) and self.program_array[end].level > level:
+            end += 1
+        return end
+
+    def heads(self, rows):
+        # the sorted rows without those in a pattern that is one of them too
+        heads, end = [], 0
+        for row in sorted(rows):
+            if row >= end:
+                heads.append(row)
+                end = self.block_end(row)
+        return heads
+
+    def block_rows(self, rows):
+        # the rows with all cycles of the patterns among them, sorted
+        return [row for head in self.heads(rows) for row in range(head, self.block_end(head))]
+
+    def parents(self, row):
+        # the patterns a cycle is in, the innermost first
+        parents = []
+        level = self.program_array[row].level
+        while level > 0 and row > 0:
+            row -= 1
+            if self.program_array[row].level < level:
+                level = self.program_array[row].level
+                parents.append(self.program_array[row])
+        return parents
+
+    def last_head(self):
+        # the last cycle that isn't in a pattern
+        return self.heads(range(len(self.program_array)))[-1]
+
+    def extract(self, rows):
+        # copies of the cycles, a pattern with those in it, with levels counted from their topmost one
+        copies = []
+        for head in self.heads(rows):
+            for cycle in self.program_array[head:self.block_end(head)]:
+                copies.append(copy.deepcopy(cycle))
+                copies[-1].level -= self.program_array[head].level
+        return copies
+
+    def set_enabled(self, rows, enabled):
+        # a pattern switches the cycles in it too, a cycle that is turned on also the patterns it is in
+        for row in self.block_rows(rows):
+            self.program_array[row].enabled = enabled
+            if enabled:
+                for pattern in self.parents(row):
+                    pattern.enabled = True
+
+    def fix_structure(self):
+        # after cycles were moved: only a pattern can have cycles in it, and those in a turned off one are off
+        previous = None
+        off = None # level of the turned off pattern the cycle is in
+        for cycle in self.program_array:
+            cycle.level = min(cycle.level, 0 if previous is None else previous.level + previous.pattern)
+            if off is not None and cycle.level <= off:
+                off = None
+            if off is not None:
+                cycle.enabled = False
+            elif cycle.pattern and not cycle.enabled:
+                off = cycle.level
+            previous = cycle
 
     def sync_stock(self, library, machine_model = None):
         # updates the block the views show, while the size comes from the cycles the parameters show it too
@@ -79,7 +149,7 @@ class Program:
                 cuts.append(None)
                 continue
             try:
-                cut = cycle.cut(self.tool_radius(index, library))
+                cut = cycle.cut(self.tool_radius(index, library), self.parents(index))
             except (KeyError, ValueError, TypeError):
                 cut = None
             cuts.append(None if cut is None else cut._replace(frame=frame))
@@ -127,6 +197,12 @@ class Program:
             errors = cycle.all_errors(self.library_tool(index, library))
         except (KeyError, ValueError, TypeError):
             return [CycleError(tr("A parameter is missing or isn't a number."))] # e.g. written by hand
+        if cycle.pattern and self.block_end(index) == index + 1:
+            errors.append(CycleError(tr("The pattern is empty: add a cycle while it is selected, or move the cycle below "
+                                        "it into it (right-click, Into Pattern above).")))
+        problem = self.rotation_problem(index)
+        if problem:
+            errors.append(CycleError(problem))
         if isinstance(cycle, CycleToolChange):
             problem = library.problem(cycle.tool_number(), self.material())
             if problem:
@@ -137,6 +213,13 @@ class Program:
                                      "MATERIAL"))
         return errors
 
+    def rotation_problem(self, index):
+        # the axes would only turn once, not for every copy: refused so that nobody expects it, "" if it is fine
+        cycle = self.program_array[index]
+        if cycle.level > 0 and isinstance(cycle, (CycleRotateAxes, CycleResetRotation)):
+            return tr("The rotary axes can't be turned in a pattern, move this cycle out of it.")
+        return ""
+
     def save(self):
         with open(self.file_path, "w", encoding="utf-8") as f:
             f.write(json.dumps(self.to_data(), indent=2, ensure_ascii=False) + "\n")
@@ -146,11 +229,41 @@ class Program:
 
     @staticmethod
     def cycles_data(cycles):
-        return [cycle.to_data() for cycle in cycles]
+        # the entries of a program file, a pattern has those of the cycles in it as "cycles"
+        result = []
+        patterns = [] # (level, entries) of the patterns the next cycle can be in
+        for cycle in cycles:
+            entry = cycle.to_data()
+            while patterns and patterns[-1][0] >= cycle.level:
+                patterns.pop()
+            (patterns[-1][1] if patterns else result).append(entry)
+            if cycle.pattern:
+                entry["cycles"] = []
+                patterns.append((cycle.level, entry["cycles"]))
+        return result
 
     @staticmethod
-    def cycles_from_data(data):
-        return [Cycle.from_data(entry) for entry in data]
+    def cycles_from_data(data, level = 0):
+        # the cycles in program order, those of a pattern after it
+        cycles = []
+        for entry in data:
+            if "inner" in entry:
+                entry = Program.split_pattern(entry)
+            cycle = Cycle.from_data(entry)
+            cycle.level = level
+            cycles.append(cycle)
+            cycles += Program.cycles_from_data(entry.get("cycles", []), level + cycle.pattern)
+        return cycles
+
+    @staticmethod
+    def split_pattern(entry):
+        # a pattern of version 1: its one cycle was "inner" (the code) and shared the parameters of the pattern
+        own = next((cls._default_params for cls in Cycle.__subclasses__() if cls.code == entry.get("cycle")), {})
+        params = entry.get("params", {})
+        switch = {"enabled": entry["enabled"]} if "enabled" in entry else {}
+        inner = {"cycle": entry["inner"], "params": {k: v for k, v in params.items() if k not in own}, **switch}
+        return {"cycle": entry.get("cycle"), "params": {k: v for k, v in params.items() if k in own}, **switch,
+                "cycles": [inner]}
 
     def gcode_text(self, library, rows = None):
         """
@@ -183,25 +296,35 @@ class Program:
         second the spin-up. Anything else in between (a tool change, a rotation, G-code) stops it as before.
         """
         entries = []
+        previous = None # the last Toolpath
         running = None # (tool number, RPM) the last Toolpath ends with, None if the spindle stops
         for row in rows:
             cycle = self.program_array[row]
             tool = self.library_tool(row, library)
+            if cycle.pattern:
+                entries.append("; " + cycle.create_gcode()) # the cycles in it have the moves, the spindle keeps running
+                continue
+            problem = self.rotation_problem(row)
+            if problem:
+                entries.append(cycle.error_line(ToolpathError(problem)))
+                running = None
+                continue
             if not cycle.makes_toolpath() or tool is None:
-                entries.append(cycle.program_gcode(tool))
+                entries.append(cycle.program_gcode(tool, self.parents(row)))
                 running = None
                 continue
             rpm = tool.speed_and_feed()[0]
             keeps = running == (tool.number, rpm)
             try:
-                path = cycle.toolpath(tool, rpm if keeps else None)
+                path = cycle.toolpath(tool, rpm if keeps else None, self.parents(row))
             except ToolpathError as error:
                 entries.append(cycle.error_line(error))
                 running = None
                 continue
             if keeps:
-                entries[-1].keep_spindle = True # only now that this cycle's moves exist
+                previous.keep_spindle = True # only now that this cycle's moves exist
             entries.append(path)
+            previous = path
             running = (tool.number, rpm)
         return entries
 
@@ -227,7 +350,7 @@ class Program:
         for index, cycle in enumerate(self.program_array):
             if not cycle.enabled:
                 continue
-            warning = cycle.save_warning(self.library_tool(index, library))
+            warning = cycle.save_warning(self.library_tool(index, library), self.parents(index))
             if warning:
                 warnings.append(f"{self.label(index)}: {warning}")
         return warnings
@@ -243,3 +366,4 @@ class Program:
             raise ValueError(tr("{file} was saved by a newer version of SimpleCAM").format(file=self.file_name))
         self.stock_cycle.set_values(data.get("stock", {}))
         self.program_array += self.cycles_from_data(data["cycles"])
+        self.fix_structure()

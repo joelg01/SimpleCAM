@@ -1,5 +1,4 @@
-import copy
-
+import numpy as np
 from PySide6.QtWidgets import QMessageBox
 
 from Backend.cycle import Cycle
@@ -24,16 +23,31 @@ class MainPageHandler:
         # rows selected in the cycle list, with active_cycle_index (the one whose parameters are shown)
         self.selected_indices = set()
 
+    def shown_rows(self):
+        # the selected cycles as the views highlight them, a pattern with the cycles in it
+        cycles = self.active_program.program_array
+        return set(self.active_program.block_rows(
+            row for row in self.selected_indices | {self.active_cycle_index} if 0 <= row < len(cycles)))
+
     def last_shown_index(self):
         # the last cycle the views show
         if self.show_all_cycles:
             return len(self.active_program.program_array) - 1
-        return min(max([self.active_cycle_index, *self.selected_indices]), len(self.active_program.program_array) - 1)
+        return max(self.shown_rows(), default=-1)
 
-    def add_cycle(self, cycle_class):
-        index = min(self.active_cycle_index + 1, len(self.active_program.program_array))
-        self.active_program.program_array.insert(self.active_cycle_index + 1, cycle_class())
-        self.set_active_cycle(index)
+    def insert_position(self):
+        # (index, level) of a new cycle: below the selected one and in the same pattern, below a selected pattern with
+        # everything in it, into an empty one
+        program = self.active_program
+        row = min(max(self.active_cycle_index, 0), len(program.program_array) - 1)
+        cycle, end = program.program_array[row], program.block_end(row)
+        return end, cycle.level + (cycle.pattern and end == row + 1)
+
+    def add_cycle(self, create_cycle):
+        # create_cycle gives a new cycle, or a list: a pattern and the cycle in it. The first one gets selected
+        cycles = create_cycle()
+        cycles = cycles if isinstance(cycles, list) else [cycles]
+        self.set_active_cycle(self.insert_cycles(cycles) - len(cycles) + 1)
 
     def get_active_program(self):
         return self.active_program
@@ -49,40 +63,165 @@ class MainPageHandler:
         self.active_cycle.update_parameter(key, value)
 
     def move_cycles_by(self, rows, step):
-        # the cycles of the sorted rows one row up (step -1) or down (1), False if the first or last one is at the end
-        cycle_array = self.active_program.program_array
-        if not rows or rows[0] + step < 1 or rows[-1] + step >= len(cycle_array): # nothing goes above the stock
+        # the cycles of the rows (a pattern with those in it) up (step -1) or down (1) past the next one. The first or
+        # last one of a pattern leaves it. False if one of them is already at the end of the program
+        program = self.active_program
+        cycle_array = program.program_array
+        heads = program.heads(rows)
+        if not heads:
             return False
-        for row in (rows if step < 0 else reversed(rows)):
-            cycle_array.insert(row + step, cycle_array.pop(row))
+        if step < 0 and heads[0] <= 1: # nothing goes above the stock
+            return False
+        if step > 0 and program.block_end(heads[-1]) == len(cycle_array) and cycle_array[heads[-1]].level == 0:
+            return False
+        chosen = [cycle_array[row] for row in heads]
+        for cycle in (chosen if step < 0 else reversed(chosen)):
+            row = cycle_array.index(cycle)
+            end = program.block_end(row)
+            block = cycle_array[row:end]
+            if step < 0:
+                target = row - 1
+                while cycle_array[target].level > cycle.level:
+                    target -= 1 # to the start of the pattern above
+                leaves = cycle_array[target].level < cycle.level # that is the pattern it is in
+            else:
+                leaves = end == len(cycle_array) or cycle_array[end].level < cycle.level
+                target = row if leaves else program.block_end(end) - len(block)
+            del cycle_array[row:end]
+            cycle_array[target:target] = block
+            if leaves:
+                self.change_level(block, -1)
+        program.fix_structure()
         return True
 
-    def move_cycles(self, rows, target):
-        # the cycles of the sorted rows together to target, an insert position counted before they are removed
-        cycle_array = self.active_program.program_array
+    @staticmethod
+    def change_level(block, change):
+        for cycle in block:
+            cycle.level += change
+
+    def move_cycles(self, rows, target, level):
+        # the cycles of the rows together to target, an insert position counted before they are removed. level: how many
+        # patterns they should be in, as far as the place allows it. False if they would land in themselves
+        program = self.active_program
+        cycle_array = program.program_array
         target = max(target, 1) # below the stock
-        moved = [cycle_array[row] for row in rows]
+        heads = program.heads(rows)
+        if not heads or any(head < target < program.block_end(head) for head in heads):
+            return False
+        moved = []
+        for head in heads:
+            block = cycle_array[head:program.block_end(head)]
+            moved.append((block, block[0].level))
+        rows = program.block_rows(rows)
         target -= sum(1 for row in rows if row < target)
         for row in reversed(rows):
             cycle_array.pop(row)
-        cycle_array[target:target] = moved
+        above = cycle_array[target - 1]
+        lowest = cycle_array[target].level if target < len(cycle_array) else 0
+        level = max(min(level, above.level + above.pattern), lowest)
+        for block, old in moved:
+            self.change_level(block, level - old)
+        cycle_array[target:target] = [cycle for block, _ in moved for cycle in block]
+        program.fix_structure()
+        return True
+
+    def move_into_pattern(self, rows):
+        # the cycles into the pattern right above them, at its end. False if there is none
+        program = self.active_program
+        cycle_array = program.program_array
+        changed = False
+        for head in program.heads(rows):
+            level = cycle_array[head].level
+            above = head - 1
+            while above > 0 and cycle_array[above].level > level:
+                above -= 1
+            if above > 0 and cycle_array[above].level == level and cycle_array[above].pattern:
+                self.change_level(cycle_array[head:program.block_end(head)], 1)
+                changed = True
+        program.fix_structure()
+        return changed
+
+    def move_out_of_pattern(self, rows):
+        # the cycles out of the innermost pattern they are in, below it. False if none is in one
+        program = self.active_program
+        cycle_array = program.program_array
+        chosen = [cycle_array[head] for head in program.heads(rows) if cycle_array[head].level > 0]
+        for cycle in reversed(chosen): # so that they keep their order
+            row = cycle_array.index(cycle)
+            block = cycle_array[row:program.block_end(row)]
+            end = program.block_end(cycle_array.index(program.parents(row)[0])) - len(block)
+            del cycle_array[row:row + len(block)]
+            cycle_array[end:end] = block
+            self.change_level(block, -1)
+        program.fix_structure()
+        return bool(chosen)
+
+    def can_repeat(self, rows):
+        # a new pattern can hold cycles that follow each other in the same pattern (or in none), so none changes its
+        # place, e.g. past a tool change
+        program = self.active_program
+        heads = program.heads(rows)
+        return bool(heads) and heads[0] > 0 and all(
+            program.block_end(a) == b and program.program_array[a].level == program.program_array[b].level
+            for a, b in zip(heads, heads[1:]))
+
+    def repeat_cycles(self, rows, pattern_class):
+        # puts the cycles into a new pattern in their place, returns it
+        program = self.active_program
+        first = program.heads(rows)[0]
+        pattern = pattern_class()
+        pattern.level = program.program_array[first].level
+        self.change_level([program.program_array[row] for row in program.block_rows(rows)], 1)
+        program.program_array.insert(first, pattern)
+        program.fix_structure()
+        return pattern
 
     def insert_cycles(self, cycles):
-        # pasted cycles below the selected one (below the stock if it is selected), returns the index of the last one
-        index = max(self.active_cycle_index, 0) + 1
+        # new or pasted cycles below the selected one (below the stock if it is selected), returns the index of the
+        # last one
+        index, level = self.insert_position()
+        self.change_level(cycles, level)
         self.active_program.program_array[index:index] = cycles
+        self.active_program.fix_structure()
         return index + len(cycles) - 1
 
     def duplicate_cycles(self, rows):
-        # copies of the cycles of the sorted rows, together below the last one, returns the copies
-        cycle_array = self.active_program.program_array
-        copies = [copy.deepcopy(cycle_array[row]) for row in rows]
-        cycle_array[rows[-1] + 1:rows[-1] + 1] = copies
+        # copies of the cycles, a pattern with those in it, together below the last one, returns the copies
+        program = self.active_program
+        last = program.heads(rows)[-1]
+        copies = program.extract(rows)
+        self.change_level(copies, program.program_array[last].level)
+        end = program.block_end(last)
+        program.program_array[end:end] = copies
         return copies
 
     def delete_cycles(self, rows):
-        for row in sorted(rows, reverse=True):
+        # a pattern with the cycles in it
+        for row in reversed(self.active_program.block_rows(rows)):
             self.active_program.program_array.pop(row)
+
+    def movable(self, head):
+        # a pattern moves the cycles in it with it
+        program = self.active_program
+        return any(cycle.movable() for cycle in program.program_array[head:program.block_end(head)])
+
+    def rotatable(self, head):
+        program = self.active_program
+        return self.movable(head) and all(cycle.rotatable() for cycle in program.program_array[head:program.block_end(head)])
+
+    def shift_cycles(self, rows, shift):
+        for row in self.active_program.block_rows(rows):
+            self.active_program.program_array[row].shift(*shift)
+
+    def rotate_cycles(self, rows, angle, around_start):
+        # around the zero, or each one around its own start, a pattern as a whole around its reference point
+        program = self.active_program
+        for head in program.heads(rows):
+            if self.rotatable(head):
+                block = program.program_array[head:program.block_end(head)]
+                center = block[0].rotation_center() if around_start else np.zeros(2)
+                for cycle in block:
+                    cycle.rotate(angle, center)
 
     def show_shift_menu(self):
         widget_x = ParameterItemWidget(tr("Shift in X"), 0)
@@ -109,8 +248,7 @@ class MainPageHandler:
         return [0, False]
 
     def rotate_all_cycles(self, val):
-        for cycle in self.active_program.program_array:
-            cycle.rotate(val[0], val[1])
+        self.rotate_cycles(range(len(self.active_program.program_array)), *val)
 
 
     def load_program(self, file_name):

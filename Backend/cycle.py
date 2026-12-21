@@ -4,6 +4,7 @@ from collections import namedtuple
 import numpy as np
 
 from Backend import sketch
+from Backend.cutShapes import Union
 from Backend.cyclehelper import CycleHelper
 from Backend.i18n import tr
 from Backend.rotaryFrame import IDENTITY
@@ -22,6 +23,9 @@ CycleError = namedtuple("CycleError", ["text", "key"], defaults=[None])
 # material a cycle removes: its area (Backend/cutShapes.py), the floor Z, the top of the material Z + STOCK_Z,
 # and the Frame that places these program coordinates on the part
 Cut = namedtuple("Cut", ["shape", "z", "top", "frame"], defaults=[IDENTITY])
+
+
+MAX_PREVIEW_COPIES = 400 # a typed count like 9999 must not freeze the views, the machine still gets the full count
 
 
 class SizeHandle(namedtuple("SizeHandle", ["key", "anchor", "direction", "scale", "offset"], defaults=[1, 0])):
@@ -57,12 +61,14 @@ class Cycle:
     other = False
     # True: fixed first entry of every program (the stock), can't be added, moved, duplicated or deleted
     pinned = False
-    # True: repeats another cycle (Backend/Cycles/cyclePattern.py), its menu entry asks which one
+    # True: repeats the cycles in it (Backend/Cycles/cyclePattern.py), its menu entry asks for the first one
     pattern = False
-    # True: a mirrored copy keeps Start and End instead of swapping them, keep_direction in Pattern_Mirror must match
+    # how many patterns the cycle is in. The cycles of a pattern follow it in the program with a higher level, until one
+    # with the level of the pattern or less (Program.block_end)
+    level = 0
+    # True: a mirrored copy keeps Start and End instead of swapping them
     mirror_keeps_direction = False
-    # (start key, end key) of parameters that belong to Start and End, a mirrored copy swaps them with the points.
-    # swapped_params in Pattern_Mirror must list them
+    # (start key, end key) of parameters that belong to Start and End, a mirrored copy swaps them with the points
     mirror_swapped_params = []
     # parameters shown as a checkbox, their value is 1 or 0
     bool_params = []
@@ -153,13 +159,47 @@ class Cycle:
                                         "program: the CAM calculates the moves for that tool.")))
         return errors
 
-    def program_gcode(self, tool):
+    def copies(self, parents = (), job = False):
+        """
+        The cycle at every position the patterns it is in (parents, the innermost first) put it, only itself without
+        any. For the views at most MAX_PREVIEW_COPIES, for the job all of them in the order the machine runs them
+        (job_order of the patterns, the outermost one changes last), positions rounded to 4 decimals.
+        """
+        result = [self]
+        for pattern in parents:
+            if job:
+                indices = pattern.job_order()
+            else:
+                indices = range(min(pattern.copy_count(), max(MAX_PREVIEW_COPIES // len(result), 1)))
+            result = [pattern.place(cycle, index) for index in indices for cycle in result]
+        if job and parents:
+            for cycle in result:
+                cycle.round_position()
+        return result
+
+    def transform(self, point, rotation, mirrored):
+        # moves a copy of a pattern: point(x, y) gives the new position of a point, rotation(angle) that of an
+        # orientation in degrees
+        for key_x, key_y in self._points:
+            self.params[key_x][1], self.params[key_y][1] = point(self.value(key_x), self.value(key_y))
+        if "ROTATION" in self.params:
+            self.params["ROTATION"][1] = rotation(self.value("ROTATION"))
+        if mirrored and ("X_END", "Y_END") in self._points and not self.mirror_keeps_direction:
+            # a mirror turns left into right: swapped ends keep the material on the left of Start to End
+            for start, end in [("X_START", "X_END"), ("Y_START", "Y_END")] + list(self.mirror_swapped_params):
+                self.params[start][1], self.params[end][1] = self.params[end][1], self.params[start][1]
+
+    def round_position(self):
+        for key in [key for pair in self._points for key in pair] + ["ROTATION"] * ("ROTATION" in self.params):
+            self.params[key][1] = round(self.value(key), 4)
+
+    def program_gcode(self, tool, parents = ()):
         # the lines of the job, tool: the active Tool of the library (None if unknown). A cycle with moves that can't
         # be calculated writes a line that stops the program (the machine page refuses such a job anyway)
         if not self.makes_toolpath():
             return self.create_gcode()
         try:
-            return self.toolpath(tool).text()
+            return self.toolpath(tool, parents=parents).text()
         except ToolpathError as error:
             return self.error_line(error)
 
@@ -168,17 +208,22 @@ class Cycle:
         text = error.text.replace('"', "'")
         return f'Cycle_Error MSG="{self.name}: {text}"'
 
-    def toolpath(self, tool, spindle_rpm = None):
+    def toolpath(self, tool, spindle_rpm = None, parents = ()):
         # the Toolpath of the job, raises ToolpathError if it can't be calculated. spindle_rpm: the spindle already
-        # runs at this speed (Program.gcode_text, the previous cycle had the same tool)
-        problems = self.all_errors(tool)
+        # runs at this speed (Program.gcode_text, the previous cycle had the same tool). parents: the patterns it is in,
+        # the innermost first, the path then has the moves of every copy
+        problems = self.all_errors(tool) + [error for pattern in parents for error in pattern.errors(tool)]
         if problems:
             raise ToolpathError(" ".join(error.text for error in problems))
         path = Toolpath(spindle_rpm)
         for line in self.create_gcode().splitlines():
             path.comment(line.lstrip("; "))
         try:
-            self.write_toolpath(path, tool)
+            copies = self.copies(parents, job=True)
+            for number, moved in enumerate(copies, 1):
+                if parents:
+                    path.comment(f"Copy {number} of {len(copies)}")
+                moved.write_toolpath(path, tool)
         except (ValueError, ZeroDivisionError, KeyError, TypeError) as error:
             raise ToolpathError(getattr(error, "text", None) or str(error) or tr("The moves can't be calculated."))
         return path
@@ -191,12 +236,12 @@ class Cycle:
         # the parameters as numbers for the moves
         return {key: self.value(key) for key in self._default_params}
 
-    def save_warning(self, tool):
+    def save_warning(self, tool, parents = ()):
         # why the lines in the job can't run on the machine, or a hint about the cycle, None if there is none
         if not self.makes_toolpath():
             return None
         try:
-            self.toolpath(tool)
+            self.toolpath(tool, parents=parents)
         except ToolpathError as error:
             return tr("the machine stops the program here: ") + error.text
         if "Z" in self.params and "STOCK_Z" in self.params and self.value("Z") + self.value("STOCK_Z") < 0:
@@ -247,7 +292,7 @@ class Cycle:
 
     @classmethod
     def new_from_data(cls, data):
-        # an empty cycle of the class for from_data, a pattern needs its repeated cycle first
+        # an empty cycle of the class for from_data
         return cls()
 
     def set_values(self, values):
@@ -331,10 +376,13 @@ class Cycle:
         # area the cycle removes for the 3D view, the same outline as paint_xy. None: removes nothing
         return None
 
-    def cut(self, tool_radius):
-        shape = self.cut_shape(tool_radius)
-        if shape is None:
+    def cut(self, tool_radius, parents = ()):
+        # what it removes with all its copies in the patterns it is in
+        shapes = [moved.cut_shape(tool_radius) for moved in self.copies(parents)]
+        shapes = [shape for shape in shapes if shape is not None]
+        if not shapes:
             return None
+        shape = shapes[0] if len(shapes) == 1 else Union(shapes)
         z = self.value("Z")
         return Cut(shape, z, z + self.value("STOCK_Z"))
 
@@ -460,19 +508,20 @@ class Cycle:
         if self._points and "Z" in self.params:
             self.params["Z"][1] += shift_z
 
-    def rotate(self, angle_deg, rotate_start):
+    def rotation_center(self):
+        # the point "Rotate around Start" turns the cycle around, for a pattern with its cycles its reference point
+        return np.array([self.value(key) for key in self._points[0]]) if self._points else np.zeros(2)
+
+    def rotate(self, angle_deg, center):
+        # turns the cycle around the point center (x, y)
         if not self._points:
             return
         decimals = 4
         r = self.helper.create_rot_matrix(angle_deg)
-        points = self._points
-        center = np.zeros(2)
-        if rotate_start:
-            key_x, key_y = points[0]
-            center = np.array([self.params[key_x][1], self.params[key_y][1]])
-            points = points[1:] # the center itself doesn't move
-        for key_x, key_y in points:
+        for key_x, key_y in self._points:
             v = np.array([self.params[key_x][1], self.params[key_y][1]])
+            if np.array_equal(v, center):
+                continue # the center itself doesn't move
             v = center + r.dot(v - center)
             self.params[key_x][1] = np.round(v[0], decimals)
             self.params[key_y][1] = np.round(v[1], decimals)

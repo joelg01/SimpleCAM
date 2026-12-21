@@ -12,6 +12,7 @@ from Backend.machinePosition import active_tool, tool_position, tool_radius as m
 from Frontend.colors import AXIS_COLORS, Colors, selected_item_style, tab_style
 from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
+from Frontend.CustomElements.indentDelegate import LEVEL, IndentDelegate
 from Frontend.CustomElements.jogPanel import JogPanel
 from Frontend.CustomElements.messagesPanel import MessagesPanel
 from Frontend.CustomElements.panelRow import panel_row
@@ -45,6 +46,7 @@ class MachineCycleList(QListWidget):
         self.running = -1 # row of the cycle the machine runs, -1 for none
         self.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        self.setItemDelegate(IndentDelegate(self)) # the cycles in a pattern are indented
         self.setStyleSheet(f"""
             QListWidget {{ outline: 0; }}
             QListWidget::item {{ padding: 4px; }}
@@ -59,6 +61,7 @@ class MachineCycleList(QListWidget):
         for row, cycle in enumerate(program.program_array):
             self.addItem(program.label(row))
             item = self.item(row)
+            item.setData(LEVEL, cycle.level)
             item.setIcon(cycle_icon(cycle, pixel_ratio=self.devicePixelRatioF()))
             if not cycle.enabled:
                 font = item.font()
@@ -346,9 +349,12 @@ class MachinePage(QWidget):
         self.update_buttons()
 
     def selected_cycle_rows(self):
-        # the selected rows that are cycles the machine runs: not the stock, not turned off
-        cycles = self.handler.active_program.program_array
-        return [row for row in self.cycles_list.selected_rows() if 0 < row < len(cycles) and cycles[row].enabled]
+        # the selected rows that are cycles the machine runs: not the stock, not turned off. A pattern with the cycles
+        # in it, a single cycle of a pattern runs with all its copies
+        program = self.handler.active_program
+        cycles = program.program_array
+        rows = [row for row in self.cycles_list.selected_rows() if 0 < row < len(cycles)]
+        return [row for row in program.block_rows(rows) if cycles[row].enabled]
 
     ############################### Sending
 

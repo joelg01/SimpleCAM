@@ -27,9 +27,9 @@ class History:
 
     @staticmethod
     def signature(cycles):
-        # what the program file holds of the cycles: every parameter, the repeated cycle of a pattern, custom G-code and
-        # whether a cycle is turned off
-        return json.dumps([cycle.to_data() for cycle in cycles], sort_keys=True)
+        # per cycle what the program file holds of it: every parameter, the pattern it is in (its level), custom G-code
+        # and whether it is turned off
+        return [json.dumps([cycle.level, cycle.to_data()], sort_keys=True) for cycle in cycles]
 
     def commit(self, cycles, merge_key = None):
         signature = self.signature(cycles)

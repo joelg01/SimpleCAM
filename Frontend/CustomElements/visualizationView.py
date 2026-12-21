@@ -107,7 +107,7 @@ class VisualizationView(QGraphicsView):
         self._handle_points = [] # (x, y) of the handles in the view, in the order of _handles
         self._active_index = -1
         self._hovered = -1 # the cycle under the mouse in this view, as last emitted
-        self._highlighted = -1 # the cycle outlined, hovered here or in the cycle list
+        self._highlighted = frozenset() # rows of the cycles outlined, hovered here or in the cycle list
         self._highlight_item = None
         self.horizontalScrollBar().valueChanged.connect(self._emit_hscroll)
 
@@ -242,10 +242,10 @@ class VisualizationView(QGraphicsView):
             self._hovered = index
             self.cycleHovered.emit(index)
 
-    def set_highlighted(self, index):
-        # outline a cycle, -1 for none
-        if index != self._highlighted:
-            self._highlighted = index
+    def set_highlighted(self, rows):
+        # outline cycles, empty for none
+        if rows != self._highlighted:
+            self._highlighted = rows
             self.paint_highlight()
 
     @staticmethod
@@ -285,11 +285,11 @@ class VisualizationView(QGraphicsView):
         if self._highlight_item is not None:
             self.scene.removeItem(self._highlight_item)
             self._highlight_item = None
-        if self._highlighted < 0:
+        if not self._highlighted:
             return
         outline = QPainterPath()
         for item in self.scene.items():
-            if item.data(0) == self._highlighted and self.has_area(item):
+            if item.data(0) in self._highlighted and self.has_area(item):
                 # a union keeps the fill rule of each shape (a turned cut is filled even-odd), one outline around all
                 outline = outline.united(item.mapToScene(self.area_path(item)))
         if outline.isEmpty():
@@ -488,7 +488,7 @@ class VisualizationView(QGraphicsView):
 
         frames = program.frames()
         cuts = program.cuts(library)
-        selected = handler.selected_indices | {handler.active_cycle_index}
+        selected = handler.shown_rows()
         for i in range(handler.last_shown_index() + 1):
             if not cycles[i].enabled and i not in selected:
                 continue # turned off, shown only while it is selected to edit it
@@ -499,11 +499,12 @@ class VisualizationView(QGraphicsView):
                 if cuts[i] is not None: # a tool change or similar has nothing to show
                     self.paint_turned(cuts[i], cycles[i].helper.set_transparency(highlight))
             else:
-                match self.scene.Axes:
-                    case "xy":
-                        cycles[i].paint_xy(self.scene, tool_radius, highlight)
-                    case "xz":
-                        cycles[i].paint_xz(self.scene, tool_radius, highlight)
+                for copy in cycles[i].copies(program.parents(i)): # in every place its patterns put it
+                    match self.scene.Axes:
+                        case "xy":
+                            copy.paint_xy(self.scene, tool_radius, highlight)
+                        case "xz":
+                            copy.paint_xz(self.scene, tool_radius, highlight)
             if cycles[i].pinned:
                 continue # selecting the stock by a click would hide all cycles, it is drawn below them
             for item in set(self.scene.items()) - painted:

@@ -167,7 +167,7 @@ class View3D(gl.GLViewWidget):
         self.setToolTip(tr("Left mouse: rotate    Ctrl + left or middle mouse: move    Wheel: zoom"))
         self.mesh = None
         self.triangles = None # corners of the shown mesh, for the point under the cursor when zooming
-        self.highlighted = -1 # the cycle shown in COLOR_HOVER, -1 for none
+        self.highlighted = frozenset() # rows of the cycles shown in COLOR_HOVER
         self.colors = self.source = self.light = None # of the shown mesh, to color the highlighted cut
         self.fitted_stock = None # stock the camera was last fitted to
         self.axes = []
@@ -357,7 +357,7 @@ class View3D(gl.GLViewWidget):
             self.remove_material()
             return
         solid = carve(stock, cuts, handler.last_shown_index() if last is None else last)
-        vertices, faces, self.colors, self.source, self.light = mesh_arrays(solid, cuts, handler.selected_indices | {handler.active_cycle_index}, stock)
+        vertices, faces, self.colors, self.source, self.light = mesh_arrays(solid, cuts, handler.shown_rows(), stock)
         self.show_mesh(vertices, faces, self.highlight_colors())
         if not stock.same_block(self.fitted_stock):
             self.fit_camera(stock)
@@ -475,21 +475,21 @@ class View3D(gl.GLViewWidget):
         else:
             self.path_tip.hide()
 
-    def set_highlighted(self, index):
-        # a cycle in COLOR_HOVER (-1 for none), only the colors change
-        if index == self.highlighted:
+    def set_highlighted(self, rows):
+        # cycles in COLOR_HOVER (empty for none), only the colors change
+        if rows == self.highlighted:
             return
-        self.highlighted = index
+        self.highlighted = rows
         if self.mesh is not None and self.colors is not None and len(self.colors):
             self.mesh.opts["meshdata"].setVertexColors(self.rgba(self.highlight_colors()))
             self.mesh.meshDataChanged()
             self.mesh.update()
 
     def highlight_colors(self):
-        if self.highlighted < 0 or self.colors is None:
+        if not self.highlighted or self.colors is None:
             return self.colors
         colors = self.colors.copy()
-        where = self.source == self.highlighted
+        where = np.isin(self.source, list(self.highlighted))
         colors[where] = COLOR_HOVER * self.light[where]
         return colors
 

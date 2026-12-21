@@ -56,7 +56,7 @@ class CycleToolChange(Cycle):
     def tool_after(self, tool_number):
         return self.tool_number()
 
-    def program_gcode(self, tool):
+    def program_gcode(self, tool, parents = ()):
         # tool: the selected one with its cutting data for the program's material (None: the library can't give it,
         # the machine uses the tool it has stored). The definition is written again on every save
         if tool is None:
