@@ -3,12 +3,17 @@ The material the tool has removed at a time of the simulation. Every direction t
 grid of points across the tool axis with the height of the surface at each one, which every move of the Timeline lowers
 where the tool passes. The part is what all of them leave standing: a point is gone as soon as one map has cut it. That
 works because the rotary axes only turn between the cycles, a move never changes the direction.
+The runs of a large rotary pattern in many directions (Timeline.shapes) have no map: each one takes its finished shape out of
+the stock solid when it starts, which the 3D view draws instead of the plain stock.
 """
 import math
 import time
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 
 import numpy as np
+from manifold3d import Manifold, OpType
+
+from Backend.solid import finished_solid, inside_cut, stock_solid
 
 MAX_DIRECTIONS = 8 # the 3D view needs a texture per direction
 POINTS_PER_RADIUS = 30 # grid points over the radius of the smallest tool, so that round walls look round
@@ -20,11 +25,20 @@ CHECKPOINTS = 40 # stored surfaces over the program, going back starts from the 
 SURFACE = 1e-3 # mm, a point this little above a surface still lies on it
 
 
+def shapes_of(timeline):
+    # Timeline.shapes, also of the smaller copy of a Timeline the collision check gets
+    return getattr(timeline, "shapes", None) or {}
+
+
 def directions(timeline):
-    # the rotations of the height maps (their Z is up the tool) and per run the index of its map. Runs that are only
-    # turned around the tool share one
+    # the rotations of the height maps (their Z is up the tool) and per run the index of its map, None for a run that
+    # shows its finished shape. Runs that are only turned around the tool share one
     rotations, indices = [], []
-    for run in timeline.runs:
+    shapes = shapes_of(timeline)
+    for number, run in enumerate(timeline.runs):
+        if number in shapes:
+            indices.append(None)
+            continue
         for index, rotation in enumerate(rotations):
             if rotation[:, 2] @ run.axis > 1 - 1e-9:
                 break
@@ -85,6 +99,79 @@ class HeightMap:
                    where=distance <= radius * radius)
         self.stored = None
         self.changed = [min(self.changed[0], j0), max(self.changed[1], j1)] if self.changed else [j0, j1]
+
+    def take_out(self, cut, frame, bounds):
+        """
+        Lowers the surface where the finished shape of a cut in a frame (from its floor out along its tool) reaches it:
+        each column down to where its line leaves the shape. What the shape removes under the surface (seen along this
+        map it is an undercut) stays, the drawn stock solid and standing() have it. bounds: (low, high) of the shape in
+        the part, to find the columns
+        """
+        corners = np.array([[(bounds[0], bounds[1])[k >> axis & 1][axis] for axis in range(3)] for k in range(8)]) @ self.rotation
+        i0, i1 = np.searchsorted(self.xs, (corners[:, 0].min(), corners[:, 0].max())).tolist()
+        j0, j1 = np.searchsorted(self.ys, (corners[:, 1].min(), corners[:, 1].max())).tolist()
+        i0, j0, i1, j1 = max(i0 - 1, 0), max(j0 - 1, 0), min(i1 + 1, len(self.xs)), min(j1 + 1, len(self.ys))
+        if i0 >= i1 or j0 >= j1:
+            return
+        # each column is the line origin + t * direction in the coordinates of the cut, t the height in this map
+        to_cut = frame.rotation.T @ self.rotation
+        x, y = np.meshgrid(self.xs[i0:i1].astype(float), self.ys[j0:j1].astype(float))
+        origins = np.column_stack((x.ravel(), y.ravel(), np.zeros(x.size))) @ to_cut.T - frame.rotation.T @ frame.point
+        direction = to_cut[:, 2]
+        area = self.heights[j0:j1, i0:i1]
+        heights = area.ravel().astype(float)
+        new = heights.copy()
+        for piece in cut.shape.pieces():
+            polygons = [np.asarray(polygon, dtype=float) for polygon in piece.outline()]
+            if not polygons:
+                continue
+            # where the line is above the floor: one range of t
+            low, high = np.full(len(origins), -np.inf), np.full(len(origins), np.inf)
+            plane = piece.floor_plane() if hasattr(piece, "floor_plane") else None
+            limits = [(np.array([0.0, 0.0, 1.0]), cut.z)] + ([] if plane is None else [(plane[0], plane[1])])
+            for normal, offset in limits: # normal . p >= offset
+                rate, start = normal @ direction, origins @ normal
+                if abs(rate) < 1e-12:
+                    low[start < offset - 1e-9] = np.inf # never above it
+                elif rate > 0:
+                    low = np.maximum(low, (offset - start) / rate)
+                else:
+                    high = np.minimum(high, (offset - start) / rate)
+            # where it is inside the outline: between pairs of crossings with its edges (even-odd)
+            flat = math.hypot(direction[0], direction[1])
+            if flat < 1e-9: # along the tool of the cut: inside everywhere or nowhere
+                inside = np.zeros(len(origins), dtype=bool)
+                for polygon in polygons:
+                    x1, y1 = polygon[:, 0], polygon[:, 1]
+                    x2, y2 = np.roll(x1, -1), np.roll(y1, -1)
+                    px, py = origins[:, 0, None], origins[:, 1, None]
+                    spans = (y1 > py) != (y2 > py)
+                    with np.errstate(divide="ignore", invalid="ignore"):
+                        meet = x1 + (py - y1) * (x2 - x1) / (y2 - y1)
+                    inside ^= (np.count_nonzero(spans & (px < meet), axis=1) % 2).astype(bool)
+                pairs = [(np.where(inside, -np.inf, np.inf), np.where(inside, np.inf, -np.inf))]
+            else:
+                crossings = []
+                for polygon in polygons:
+                    a, e = polygon, np.roll(polygon, -1, axis=0) - polygon
+                    denominator = direction[0] * e[:, 1] - direction[1] * e[:, 0]
+                    rx, ry = a[None, :, 0] - origins[:, 0, None], a[None, :, 1] - origins[:, 1, None]
+                    with np.errstate(divide="ignore", invalid="ignore"):
+                        t = (rx * e[:, 1] - ry * e[:, 0]) / denominator
+                        along = (rx * direction[1] - ry * direction[0]) / denominator
+                    crossings.append(np.where((np.abs(denominator) > 1e-12) & (along >= 0) & (along < 1), t, np.inf))
+                crossings = np.sort(np.hstack(crossings), axis=1)
+                count = int(np.isfinite(crossings).sum(axis=1).max(initial=0))
+                pairs = [(crossings[:, k], crossings[:, k + 1]) for k in range(0, count - 1, 2)]
+            for first, last in pairs:
+                first, last = np.maximum(first, low), np.minimum(last, high)
+                # the range reaches the surface from below: the column is cut down to where it starts
+                reaches = (first < heights - SURFACE) & (last >= heights - SURFACE) & (first <= last)
+                new = np.where(reaches, np.minimum(new, np.maximum(first, self.bottom)), new)
+        if (new < heights).any():
+            area[:] = new.reshape(area.shape).astype(np.float32)
+            self.stored = None
+            self.changed = [min(self.changed[0], j0), max(self.changed[1], j1)] if self.changed else [j0, j1]
 
     def block_limits(self, stock):
         # (enter, leave): the heights at which the line up the tool through each point enters and leaves the Stock,
@@ -191,7 +278,7 @@ class MaterialRemoval:
         self.low, self.high = stock.low(), stock.high()
         corners = np.array([[(self.low, self.high)[k >> axis & 1][axis] for axis in range(3)] for k in range(8)])
         rotations, self.run_maps = directions(timeline)
-        most = min(MAX_POINTS, MAX_POINTS_TOTAL // len(rotations))
+        most = min(MAX_POINTS, MAX_POINTS_TOTAL // max(len(rotations), 1))
         self.maps = []
         for index, rotation in enumerate(rotations):
             radius = min(run.radius for run, used in zip(timeline.runs, self.run_maps) if used == index)
@@ -200,8 +287,18 @@ class MaterialRemoval:
         # the segments in the coordinates of the map of their run
         self.starts, self.ends = timeline.starts.copy(), timeline.ends.copy()
         for first, last, index in zip(self.run_segments, [*self.run_segments[1:], len(self.starts)], self.run_maps):
+            if index is None:
+                continue
             for points in (self.starts, self.ends):
                 points[first:last] = points[first:last] @ rotations[index]
+        # the runs that show their finished shape, in the order they start, and the stock without the first k of them
+        self.shapes = shapes_of(timeline)
+        self.shaped = sorted(self.shapes)
+        self.shaped_starts = [self.run_segments[number] for number in self.shaped]
+        self.solids = [None] # built when they are first needed (surface)
+        self.applied = 0 # finished shapes taken out of the maps, of the runs starting before the segment done
+        self.bounds = {} # index in shaped: (low, high) of its solid
+        self.surfaces = {} # number of shapes taken out: (triangles, normals)
         self.done = 0 # segments that are cut completely
         self.target = 0 # the running segment, all before it have to be cut
         self.tip = None # where the tool is on it
@@ -220,6 +317,7 @@ class MaterialRemoval:
             self.done = max(index for index in self.checkpoints if index <= state.segment)
             for height_map, heights in zip(self.maps, self.checkpoints[self.done]):
                 height_map.restore(heights)
+            self.applied = bisect_left(self.shaped_starts, self.done)
         self.target, self.tip, self.tip_cut = state.segment, np.array(state.part), False
 
     def tip_behind(self, part):
@@ -235,11 +333,80 @@ class MaterialRemoval:
     def run_of(self, segment):
         return bisect_right(self.run_segments, segment) - 1
 
+    def shapes_started(self, segment = None):
+        # how many of the finished shapes are taken out at a segment (the running one by default): those of the runs
+        # that have started
+        return bisect_right(self.shaped_starts, self.target if segment is None else segment)
+
+    def surface(self):
+        # (triangles (n, 3, 3), normals (n, 3, 3)) of the outside of the stock without the finished shapes started so
+        # far, and the number of them, which says when it changes
+        count = self.shapes_started()
+        if count not in self.surfaces:
+            if count == 0:
+                self.surfaces[0] = self.stock.surface()
+            else:
+                self.surfaces = {key: value for key, value in self.surfaces.items() if key == 0} # only a few are kept
+                self.surfaces[count] = self.solid_surface(count)
+        return (*self.surfaces[count], count)
+
+    def apply_shapes(self, segment):
+        # takes the finished shapes of the runs that start at or before a segment out of the maps, so that their
+        # surface doesn't show inside them
+        while self.applied < len(self.shaped) and self.shaped_starts[self.applied] <= segment:
+            shape = self.shapes[self.shaped[self.applied]]
+            if shape is not None:
+                if self.applied not in self.bounds:
+                    solid = finished_solid(*shape, self.stock)
+                    box = solid.bounding_box() if solid is not None else None
+                    self.bounds[self.applied] = None if box is None else (np.array(box[:3]), np.array(box[3:]))
+                if self.bounds[self.applied] is not None:
+                    for height_map in self.maps:
+                        height_map.take_out(*shape, self.bounds[self.applied])
+            self.applied += 1
+
+    def solid(self, count):
+        # the Manifold of the stock without the first count finished shapes, each one made from the one before
+        if self.solids[0] is None:
+            self.solids[0] = stock_solid(self.stock).as_original()
+        while len(self.solids) <= count:
+            shape = self.shapes[self.shaped[len(self.solids) - 1]]
+            cut = None if shape is None else finished_solid(*shape, self.stock)
+            self.solids.append(self.solids[-1] if cut is None else
+                               Manifold.batch_boolean([self.solids[-1], cut], OpType.Subtract))
+        return self.solids[count]
+
+    def solid_surface(self, count):
+        # the triangles of solid(count) with their normals: flat, except the round side of a cylinder stock
+        mesh = self.solid(count).to_mesh()
+        triangles = np.asarray(mesh.vert_properties)[:, :3][np.asarray(mesh.tri_verts)]
+        normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+        normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+        corners = np.repeat(normals[:, None], 3, axis=1)
+        if self.stock.axis() is not None:
+            axis, (a, b), center, radii = self.stock.ellipse()
+            stock_id = self.solids[0].original_id()
+            from_stock = np.zeros(len(triangles), dtype=bool)
+            for first, last, original in zip(mesh.run_index[:-1], mesh.run_index[1:], mesh.run_original_id):
+                from_stock[first // 3:last // 3] = original == stock_id
+            side = from_stock & (np.abs(normals[:, axis]) < 0.5)
+            round_normals = np.zeros((side.sum(), 3, 3))
+            points = triangles[side]
+            round_normals[..., a] = (points[..., a] - center[0]) / radii[0] ** 2 # the gradient of the ellipse
+            round_normals[..., b] = (points[..., b] - center[1]) / radii[1] ** 2
+            corners[side] = round_normals / np.maximum(np.linalg.norm(round_normals, axis=2, keepdims=True), 1e-12)
+        return triangles, corners
+
     def work(self, seconds):
         # cuts towards the target for about this time, True if it got there
         stop = time.perf_counter() + seconds
         while self.done < self.target:
+            self.apply_shapes(self.done)
             run = self.run_of(self.done)
+            if self.run_maps[run] is None: # a finished shape, its moves don't cut
+                self.done = min(self.run_segments[run + 1] if run + 1 < len(self.run_segments) else len(self.starts),
+                                self.target)
+                continue
             tool, height_map = self.timeline.runs[run], self.maps[self.run_maps[run]]
             height_map.sweep(self.starts[self.done].tolist(), self.ends[self.done].tolist(), tool.radius, tool.corner)
             self.done += 1
@@ -248,7 +415,8 @@ class MaterialRemoval:
             if time.perf_counter() > stop:
                 return False
         if not self.tip_cut:
-            if self.target < len(self.starts):
+            self.apply_shapes(self.target)
+            if self.target < len(self.starts) and self.run_maps[self.run_of(self.target)] is not None:
                 run = self.run_of(self.target)
                 tool, height_map = self.timeline.runs[run], self.maps[self.run_maps[run]]
                 height_map.sweep(self.starts[self.target].tolist(), (self.tip @ height_map.rotation).tolist(), tool.radius,
@@ -256,9 +424,16 @@ class MaterialRemoval:
             self.tip_cut = True
         return True
 
-    def standing(self, points):
-        # which points (n, 3) are still there
-        return np.all([height_map.standing(points) for height_map in self.maps], axis=0) & self.stock.inside(points)
+    def standing(self, points, segment = None):
+        # which points (n, 3) are still there, with the finished shapes started at a segment (the running one by default)
+        points = np.asarray(points, dtype=float)
+        standing = self.stock.inside(points)
+        for height_map in self.maps:
+            standing &= height_map.standing(points)
+        for number in self.shaped[:self.shapes_started(segment)]:
+            if self.shapes[number] is not None:
+                standing &= ~inside_cut(points, *self.shapes[number])
+        return standing
 
     def ray_hit(self, origin, direction):
         # distance along a ray to the part, None if it passes it
@@ -268,6 +443,7 @@ class MaterialRemoval:
         far = np.nanmin(np.maximum(a, b))
         if near > far:
             return None
-        distances = np.linspace(near, far, 2 * max(max(height_map.heights.shape) for height_map in self.maps))
+        steps = max((max(height_map.heights.shape) for height_map in self.maps), default=500)
+        distances = np.linspace(near, far, 2 * steps)
         hit = self.standing(origin + distances[:, None] * direction)
         return float(distances[np.argmax(hit)]) if hit.any() else None

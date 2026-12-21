@@ -78,6 +78,39 @@ def carve(stock, cuts, active_index):
     return SolidMesh(mesh.vert_properties[:, :3], mesh.tri_verts, cut, number)
 
 
+def finished_solid(cut, frame, stock):
+    # the Manifold a cut removes in one frame, from its floor out past the stock, None if it removes nothing
+    height = frame.to_program(stock_corners(stock))[:, 2].max() + ABOVE_STOCK - cut.z
+    solids = prism(cut.shape, cut.z, height, frame) if height > 0 else []
+    return Manifold.batch_boolean(solids, OpType.Add) if solids else None
+
+
+def inside_cut(points, cut, frame):
+    # which points (n, 3) of the part lie in what a cut removes in one frame (from its floor out along the tool)
+    local = frame.to_program(np.asarray(points, dtype=float))
+    inside = np.zeros(len(local), dtype=bool)
+    for piece in cut.shape.pieces():
+        polygons = piece.outline()
+        if not polygons:
+            continue
+        crossings = np.zeros(len(local), dtype=bool)
+        x, y = local[:, 0, None], local[:, 1, None]
+        for polygon in polygons: # even-odd, a polygon inside another one is a hole
+            polygon = np.asarray(polygon, dtype=float)
+            x1, y1 = polygon[:, 0], polygon[:, 1]
+            x2, y2 = np.roll(x1, -1), np.roll(y1, -1)
+            spans = (y1 > y) != (y2 > y)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                meet = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+            crossings ^= (np.count_nonzero(spans & (x < meet), axis=1) % 2).astype(bool)
+        above = local[:, 2] >= cut.z
+        plane = piece.floor_plane() if hasattr(piece, "floor_plane") else None
+        if plane is not None:
+            above &= local @ plane[0] >= plane[1] # a sloped floor, like trim_by_plane in prism
+        inside |= crossings & above
+    return inside
+
+
 def silhouette(cut, view, frame):
     # polygons of the area a cut covers in one of its frames, from its floor to the top of its material, seen along Z ("xy") or Y ("xz").
     # In coordinates of the view (x, y) or (x, z), a polygon inside another one is a hole

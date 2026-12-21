@@ -16,6 +16,10 @@ from Backend.toolpath import TRAVEL_FEED, Toolpath, arc_sweep
 TRAVEL, CUT, PLUNGE = range(3) # kinds of a segment, the index of its color in the views
 ARC_TOLERANCE = 0.01 # mm, how far the lines that show an arc may be away from it
 ARC_MAX_STEP = math.radians(30)
+# a rotary pattern with more copies than this, whose copies have different tool directions on the part, isn't cut along
+# its moves: each direction would need a height map (Backend/materialRemoval.py). Each copy shows its finished shape
+# when it starts instead
+MAX_CUT_COPIES = 4
 
 # a cycle with moves: its row, start and end in s, the radius and corner radius of its tool, the direction up the tool
 # on the part and the rotation of its Frame (program to part), the length of the tool from the spindle nose, the length of
@@ -46,7 +50,9 @@ class Timeline:
     """
     starts, ends: (n, 3) ends of the segments on the part, kinds: (n,) TRAVEL, CUT or PLUNGE, times: (n + 1,) in s,
     segment i runs from times[i] to times[i + 1]. A segment without length is a wait (the spindle runs up).
-    runs: one Run per cycle with moves, skipped: the cycles that can't be simulated
+    runs: one Run per cycle with moves, skipped: the cycles that can't be simulated.
+    shapes: index in runs: (Cut, Frame) for the runs that show their finished shape instead of cutting along their moves
+    (MAX_CUT_COPIES), the Cut of the cycle in the frame of that copy, None if it removes nothing
     """
     def __init__(self, program, library):
         self.runs = []
@@ -92,6 +98,34 @@ class Timeline:
         self.times = np.concatenate(([0.0], np.cumsum(self._durations)))
         self.duration = float(self.times[-1])
         self.run_starts = [run.start for run in self.runs]
+        self.shapes = self.finished_shapes(program, library)
+
+    def finished_shapes(self, program, library):
+        # the runs of the rotary patterns with more than MAX_CUT_COPIES copies in several tool directions
+        groups = {}
+        for index, run in enumerate(self.runs):
+            pattern = program.rotary_pattern(run.row)
+            if pattern is not None and program.program_array[pattern].count() > MAX_CUT_COPIES:
+                groups.setdefault(pattern, []).append(index)
+        shapes = {}
+        cuts = None
+        for indices in groups.values():
+            axes = []
+            for index in indices:
+                if not any(axis @ self.runs[index].axis > 1 - 1e-9 for axis in axes):
+                    axes.append(self.runs[index].axis)
+            if len(axes) < 2:
+                continue # all in one direction, they share one height map
+            if cuts is None:
+                cuts = program.cuts(library)
+            for index in indices:
+                run = self.runs[index]
+                cut = cuts[run.row]
+                # the copy whose frame turns like the run (a copy at all angles 0 runs in the original frame, shifted)
+                frame = None if cut is None else next(
+                    (frame for frame in cut.frames() if np.allclose(frame.rotation, run.rotation, atol=1e-9)), None)
+                shapes[index] = None if frame is None else (cut, frame)
+        return shapes
 
     def add_path(self, path, position):
         # the segments of one Toolpath in program coordinates, returns the position after it

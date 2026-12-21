@@ -8,7 +8,8 @@ from pyqtgraph.opengl.GLGraphicsItem import GLGraphicsItem
 
 # The graphics card moves flat grids to the heights of the maps, which are textures: while the simulation plays only the
 # rows that changed are sent to it. The part is what all maps leave standing: the surface of each map and the outside of
-# the stock (Stock.surface(), a block or a cylinder) are drawn, every pixel that another map has cut is left out.
+# the stock (MaterialRemoval.surface(): the block or cylinder, without the finished shapes of the runs that have no map)
+# are drawn, every pixel that a map has cut is left out.
 # A vertex of a surface is (column, row), one strip of triangles between two rows drawn once per row (gl_InstanceID). A
 # vertex of the stock is its point in the part, with its normal.
 VERTEX_SHADER = """#version 140
@@ -143,9 +144,11 @@ class HeightMapItem(GLGraphicsItem):
         self.new_grids = False # the textures and the vertices have to be made for other maps
         self.programs = {} # number of maps: shader program and the places of its uniforms
         self.textures = []
-        self.buffer = None
+        self.buffer = None # the rows of the surfaces of the maps
         self.strips = [] # per map the first vertex and the number of vertices of a row of its surface
-        self.surface_count = 0 # the first vertices of the buffer: the outside of the stock
+        self.stock_buffer = None # the outside of the stock
+        self.surface_count = 0 # its vertices
+        self.surface_key = None # the number of finished shapes it was made with
 
     def set_removal(self, removal):
         self.removal = removal
@@ -156,7 +159,7 @@ class HeightMapItem(GLGraphicsItem):
         if count not in self.programs:
             cut = "\n".join(f"    if (u_map != {k} && cut_by(u_maps[{k}], u_rotations[{k}], u_grids[{k}])) discard;"
                             for k in range(count))
-            source = FRAGMENT_SHADER.replace("@COUNT@", str(count)).replace("@CUT@", cut)
+            source = FRAGMENT_SHADER.replace("@COUNT@", str(max(count, 1))).replace("@CUT@", cut) # GLSL has no empty arrays
             program = GL.glCreateProgram()
             for text, kind in ((VERTEX_SHADER, GL.GL_VERTEX_SHADER), (source, GL.GL_FRAGMENT_SHADER)):
                 GL.glAttachShader(program, shaders.compileShader(text, kind))
@@ -172,7 +175,7 @@ class HeightMapItem(GLGraphicsItem):
         # the heights on the graphics card, called while painting: only then its context is active
         maps = self.removal.maps
         if self.buffer is None:
-            self.buffer = GL.glGenBuffers(1)
+            self.buffer, self.stock_buffer = GL.glGenBuffers(2)
         while len(self.textures) < len(maps):
             self.textures.append(GL.glGenTextures(1))
         GL.glPixelStorei(GL.GL_UNPACK_ALIGNMENT, 4)
@@ -190,15 +193,20 @@ class HeightMapItem(GLGraphicsItem):
                 first, last = changed
                 GL.glTexSubImage2D(GL.GL_TEXTURE_2D, 0, 0, first, columns, last - first, GL.GL_RED, GL.GL_FLOAT,
                                    np.ascontiguousarray(heights[first:last]))
+        triangles, normals, key = self.removal.surface()
+        if self.new_grids or key != self.surface_key:
+            self.surface_key = key
+            # per vertex its point and its normal
+            vertices = np.hstack((triangles.reshape(-1, 3), normals.reshape(-1, 3))).astype(np.float32)
+            self.surface_count = len(vertices)
+            GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self.stock_buffer)
+            GL.glBufferData(GL.GL_ARRAY_BUFFER, vertices.nbytes, vertices, GL.GL_DYNAMIC_DRAW)
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, self.buffer)
         if self.new_grids:
             self.new_grids = False
-            # per vertex its point and its normal
-            triangles, normals = self.removal.stock.surface()
-            vertices = [np.hstack((triangles.reshape(-1, 3), normals.reshape(-1, 3))).astype(np.float32)]
-            self.surface_count = len(vertices[0])
+            vertices = [np.zeros((0, 6), dtype=np.float32)]
             self.strips = []
-            first = self.surface_count
+            first = 0
             for height_map in maps:
                 columns = len(height_map.xs)
                 strip = np.zeros((2 * columns, 6), dtype=np.float32)
@@ -208,7 +216,8 @@ class HeightMapItem(GLGraphicsItem):
                 self.strips.append((first, len(strip)))
                 first += len(strip)
             vertices = np.vstack(vertices)
-            GL.glBufferData(GL.GL_ARRAY_BUFFER, vertices.nbytes, vertices, GL.GL_STATIC_DRAW)
+            if len(vertices): # only the finished shapes, no map
+                GL.glBufferData(GL.GL_ARRAY_BUFFER, vertices.nbytes, vertices, GL.GL_STATIC_DRAW)
 
     def paint(self):
         if self.removal is None:
@@ -246,8 +255,10 @@ class HeightMapItem(GLGraphicsItem):
             GL.glUniform1i(place(f"u_maps[{k}]"), k)
             GL.glUniformMatrix3fv(place(f"u_rotations[{k}]"), 1, True, height_map.rotation.astype(np.float32))
             GL.glUniform4f(place(f"u_grids[{k}]"), *grids[-1])
-        GL.glVertexAttribPointer(0, 3, GL.GL_FLOAT, False, 24, ctypes.c_void_p(0))
-        GL.glVertexAttribPointer(1, 3, GL.GL_FLOAT, False, 24, ctypes.c_void_p(12))
+        def attributes(buffer):
+            GL.glBindBuffer(GL.GL_ARRAY_BUFFER, buffer)
+            GL.glVertexAttribPointer(0, 3, GL.GL_FLOAT, False, 24, ctypes.c_void_p(0))
+            GL.glVertexAttribPointer(1, 3, GL.GL_FLOAT, False, 24, ctypes.c_void_p(12))
         GL.glEnableVertexAttribArray(0)
         GL.glEnableVertexAttribArray(1)
         # the edges between the maps come from the pixels left out: checked per sample, else they would be jagged
@@ -259,7 +270,9 @@ class HeightMapItem(GLGraphicsItem):
         GL.glUniform1i(place("u_block"), 1)
         GL.glUniform1i(place("u_map"), -1)
         GL.glUniform1i(place("u_heights"), 0)
+        attributes(self.stock_buffer)
         GL.glDrawArrays(GL.GL_TRIANGLES, 0, self.surface_count)
+        attributes(self.buffer)
         # the surface of each map
         GL.glUniform1i(place("u_block"), 0)
         for k, height_map in enumerate(maps):

@@ -39,13 +39,13 @@ TOOL_ID, STOCK_ID = "tool", "stock" # the ids of the tool and the stock among th
 Collision = namedtuple("Collision", ["start", "end", "row", "text", "parts"])
 
 # what the checks need of a Timeline, small enough to send to another process
-Moves = namedtuple("Moves", ["runs", "times", "kinds", "starts", "ends"])
+Moves = namedtuple("Moves", ["runs", "times", "kinds", "starts", "ends", "shapes"])
 
 _triangles = {} # (path, time of the file): the triangles of an STL, read once
 
 
 def moves(timeline):
-    return Moves(timeline.runs, timeline.times, timeline.kinds, timeline.starts, timeline.ends)
+    return Moves(timeline.runs, timeline.times, timeline.kinds, timeline.starts, timeline.ends, timeline.shapes)
 
 
 def merged(events, gap = 1e-6):
@@ -70,6 +70,8 @@ def tool_collisions(timeline, stock, stopped = lambda: False):
     for number, (run, first) in enumerate(zip(timeline.runs, removal.run_segments)):
         last = removal.run_segments[number + 1] if number + 1 < len(timeline.runs) else len(timeline.kinds)
         index = removal.run_maps[number]
+        if index is None:
+            continue # shows its finished shape, its moves aren't checked
         height_map, limit = removal.maps[index], limits[index]
         shank = run.cutter < run.length and run.shank > EDGE # the tool has a shank above the cutting edges
 
@@ -77,13 +79,13 @@ def tool_collisions(timeline, stock, stopped = lambda: False):
             # whether material over the tool is really there: inside the stock (limits), and not cut by another direction
             if found is None:
                 return False
-            if len(removal.maps) == 1:
+            if len(removal.maps) == 1 and not removal.shaped:
                 return True
             xs, ys, bottoms, tops = found
             pick = np.argsort(bottoms - tops)[:CONFIRM_COLUMNS] # the highest material first
             heights = bottoms[pick, None] + (tops - bottoms)[pick, None] * np.linspace(0.0, 1.0, CONFIRM_STEPS)
             points = np.stack(np.broadcast_arrays(xs[pick, None], ys[pick, None], heights), axis=-1).reshape(-1, 3)
-            return bool(removal.standing(points @ height_map.rotation.T).any())
+            return bool(removal.standing(points @ height_map.rotation.T, segment).any())
 
         for segment in range(first, last):
             if segment % 500 == 0 and stopped():
