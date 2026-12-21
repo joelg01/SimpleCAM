@@ -92,6 +92,7 @@ def side_passes(stock_xy, stock_z, t, step_z):
 def mill_line(path, p, t):
     x1, y1, x2, y2 = p["X_START"], p["Y_START"], p["X_END"], p["Y_END"]
     z0, stock_xy, stock_z = p["Z"], p["STOCK_XY"], p["STOCK_Z"]
+    z_end = p.get("Z_END", z0) # the floor runs straight from Z at Start to it, each pass parallel to it
     r_tool = t.r_tool
     v12 = [x2 - x1, y2 - y1]
     v12l = (v12[0] ** 2 + v12[1] ** 2) ** 0.5
@@ -100,7 +101,7 @@ def mill_line(path, p, t):
     p11 = [x1 + v10e[0] * r_tool, y1 + v10e[1] * r_tool]
     p21 = [x2 + v10e[0] * r_tool, y2 + v10e[1] * r_tool]
     allowance = finish_allowance(p, t.a)
-    save = z_save(p)
+    save = z_save({**p, "Z": max(z0, z_end)})
     passes_z = ceil(stock_z / t.step_z)
     step_z = stock_z / passes_z
     passes_xy, step_xy = side_passes(stock_xy - allowance, stock_z, t, step_z)
@@ -108,26 +109,27 @@ def mill_line(path, p, t):
     def at(point, offset):
         return point[0] + offset * v10e[0], point[1] + offset * v10e[1]
 
-    def cut(z, offset, offset_start, feed):
-        # down where the previous pass has cut, sideways to the offset, along Start -> End and back out
+    def cut(above, offset, offset_start, feed):
+        # down where the previous pass has cut, sideways to the offset, along Start -> End and back out,
+        # above: height over the floor
         path.line(*at(p11, offset_start))
-        path.line(z=z, f=feed)
+        path.line(z=z0 + above, f=feed)
         path.line(*at(p11, offset))
-        path.line(*at(p21, offset))
+        path.line(*at(p21, offset), z=z_end + above if z_end != z0 else None) # a flat one as before
         path.line(*at(p21, offset_start))
-        path.line(z=z + Z_HOP, f=TRAVEL_FEED)
+        path.line(z=max(z0, z_end) + above + Z_HOP, f=TRAVEL_FEED) # back to Start above the floor of this pass
 
     path.start(t.tool, t.rpm, save)
     path.line(*at(p11, stock_xy + SAFE_DISTANCE_XY))
     path.line(z=save, f=TRAVEL_FEED)
     for i in range(passes_z):
-        z = z0 + (passes_z - 1 - i) * step_z
+        above = (passes_z - 1 - i) * step_z
         for j in range(passes_xy):
             offset = allowance + (passes_xy - 1 - j) * step_xy
-            cut(z, offset, offset + step_xy + SAFE_DISTANCE_XY, t.feed)
+            cut(above, offset, offset + step_xy + SAFE_DISTANCE_XY, t.feed)
     previous = allowance
     for offset in finish_offsets(p):
-        cut(z0, offset, previous + SAFE_DISTANCE_XY, t.feed_finish)
+        cut(0, offset, previous + SAFE_DISTANCE_XY, t.feed_finish)
         previous = offset
     path.line(z=save)
     finish(path)
@@ -210,7 +212,8 @@ def mill_arc(path, p, t):
 
 def mill_slot(path, p, t):
     x1, y1, x2, y2, z0, stock_z = p["X_START"], p["Y_START"], p["X_END"], p["Y_END"], p["Z"], p["STOCK_Z"]
-    save = z_save(p)
+    z_end = p.get("Z_END", z0) # the floor runs straight from Z at Start to it, each pass parallel to it
+    save = z_save({**p, "Z": max(z0, z_end)})
     step_z = min(t.step_z, t.a / (2 * t.r_tool)) # the whole tool width is in contact
     passes_z = ceil(stock_z / step_z)
     step_z = stock_z / passes_z
@@ -218,11 +221,11 @@ def mill_slot(path, p, t):
     path.line(x=x1, y=y1)
     path.line(z=save, f=TRAVEL_FEED)
     for i in range(passes_z):
-        z = z0 + (passes_z - 1 - i) * step_z
+        above = (passes_z - 1 - i) * step_z
         path.line(x=x1, y=y1)
-        path.line(z=z, f=t.feed_plunge)
-        path.line(x=x2, y=y2, f=t.feed)
-        path.line(z=z + Z_HOP, f=TRAVEL_FEED)
+        path.line(z=z0 + above, f=t.feed_plunge)
+        path.line(x=x2, y=y2, z=z_end + above if z_end != z0 else None, f=t.feed) # a flat one as before
+        path.line(z=max(z0, z_end) + above + Z_HOP, f=TRAVEL_FEED) # back to Start above the floor of this pass
     path.line(z=save)
     finish(path)
 

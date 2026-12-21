@@ -730,7 +730,7 @@ class MainPage(QWidget):
         # checkboxes and values can depend on each other: a typed stock size clears "Size from Cycles",
         # setting it fills in the calculated size. Not the other inputs while typing, that would move the cursor
         cycle = self.handler.active_cycle
-        if not cycle.bool_params:
+        if not cycle.bool_params and not cycle.derived_params():
             return
         if changed_key in cycle.bool_params or cycle.derived_params():
             self.handler.active_program.sync_stock(self.library, self.handler.machine_model)
@@ -741,7 +741,8 @@ class MainPage(QWidget):
             widget.input.blockSignals(True)
             if key in cycle.bool_params:
                 widget.input.setChecked(bool(cycle.params[key][1]))
-            elif (changed_key in cycle.bool_params or key in derived) and key not in cycle.text_params:
+            elif (changed_key in cycle.bool_params or key in derived) and key not in cycle.text_params \
+                    and key != changed_key: # not the input that is typed in
                 widget.input.setText(str(cycle.params[key][1]))
             widget.input.blockSignals(False)
 

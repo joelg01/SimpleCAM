@@ -21,7 +21,12 @@ def prism(shape, floor, height, frame):
         polygons = piece.outline()
         if polygons and all(np.isfinite(polygon).all() for polygon in polygons):
             area = CrossSection(polygons, fillrule=FillRule.EvenOdd)
-            solids.append(Manifold.extrude(area, height).translate((0, 0, floor)).transform(frame.matrix()))
+            solid = Manifold.extrude(area, height).translate((0, 0, floor))
+            plane = piece.floor_plane() if hasattr(piece, "floor_plane") else None
+            if plane is not None:
+                solid = solid.trim_by_plane(tuple(plane[0].tolist()), float(plane[1])) # a sloped floor
+            if not solid.is_empty():
+                solids.append(solid.transform(frame.matrix()))
     return solids
 
 

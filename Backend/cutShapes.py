@@ -24,6 +24,20 @@ def circle(center, radius):
     return arc(center, radius, 0, 2 * np.pi)[:-1] # the last point would repeat the first
 
 
+def floor_plane(p1, p2, floor):
+    """
+    (unit normal, offset) of a floor that runs straight from floor[0] at the point p1 to floor[1] at p2 and is level
+    across that direction: the solid above it is n · p >= offset. None for a flat floor (that of the Cut)
+    """
+    direction = np.asarray(p2, dtype=float) - p1
+    if floor is None or floor[0] == floor[1] or not np.any(direction):
+        return None
+    slope = (floor[1] - floor[0]) / (direction @ direction) * direction
+    normal = np.array([-slope[0], -slope[1], 1.0])
+    length = np.linalg.norm(normal)
+    return normal / length, (floor[0] - slope @ np.asarray(p1, dtype=float)) / length
+
+
 class Union:
     """Several shapes that are cut together, the copies of a pattern."""
     def __init__(self, shapes):
@@ -61,11 +75,18 @@ class Disk:
 
 
 class Capsule:
-    """Everything within radius of the line from point 1 to point 2: the path of a tool along a slot."""
-    def __init__(self, x1, y1, x2, y2, radius):
+    """
+    Everything within radius of the line from point 1 to point 2: the path of a tool along a slot. floor: (z1, z2) of a
+    floor that runs straight from z1 at point 1 to z2 at point 2, None for the flat floor of the Cut
+    """
+    def __init__(self, x1, y1, x2, y2, radius, floor = None):
         self.p1 = np.array([x1, y1], dtype=float)
         self.p2 = np.array([x2, y2], dtype=float)
         self.radius = radius
+        self.floor = floor
+
+    def floor_plane(self):
+        return floor_plane(self.p1, self.p2, self.floor)
 
     def bounds(self):
         low = np.minimum(self.p1, self.p2) - self.radius
@@ -90,11 +111,13 @@ class RoundedRect:
     """
     Rectangle with the side wall from point 1 to point 2, extending width to the left of that direction.
     wall_radius rounds the two corners on the wall, far_radius the two on the opposite side (0: open side, square).
-    extend lengthens the wall on both ends.
+    extend lengthens the wall on both ends. floor: (z1, z2) of a floor that slopes from point 1 to point 2, None: flat
     """
-    def __init__(self, x1, y1, x2, y2, width, wall_radius, far_radius = 0, extend = 0):
+    def __init__(self, x1, y1, x2, y2, width, wall_radius, far_radius = 0, extend = 0, floor = None):
         p1 = np.array([x1, y1], dtype=float)
         p2 = np.array([x2, y2], dtype=float)
+        self.ends = p1, p2
+        self.floor = floor
         length = np.linalg.norm(p2 - p1)
         self.u = (p2 - p1) / length if length > 0 else np.array([1.0, 0.0])
         self.n = np.array([-self.u[1], self.u[0]]) # left normal, into the material like v10e in cycleMoves
@@ -104,6 +127,9 @@ class RoundedRect:
         limit = min(self.length / 2, self.width / 2 if far_radius > 0 else self.width)
         self.wall_radius = np.clip(wall_radius, 0, limit)
         self.far_radius = np.clip(far_radius, 0, limit)
+
+    def floor_plane(self):
+        return floor_plane(*self.ends, self.floor)
 
     def bounds(self):
         corners = np.array([self.origin + a * self.length * self.u + b * self.width * self.n

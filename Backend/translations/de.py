@@ -121,8 +121,8 @@ TEXTS = {
         'Start → Ende ({length}) und Breite ({width}) müssen mindestens 0.1 sein.',
     'Mill Line':
         'Linie fräsen',
-    'Faces away material along a line. The line Start → End is the finished wall, the material (Stock in XY wide) **lies on its left side**, seen in the direction Start → End.':
-        'Fräst Material entlang einer Linie ab. Die Linie Start → Ende ist die fertige Wand, das Material (Material in XY breit) **liegt links davon**, in Richtung Start → Ende gesehen.',
+    'Faces away material along a line. The line Start → End is the finished wall, the material (Stock in XY wide) **lies on its left side**, seen in the direction Start → End. **The floor can slope** from Z Position at Start to Z End Position at End.':
+        'Fräst Material entlang einer Linie ab. Die Linie Start → Ende ist die fertige Wand, das Material (Material in XY breit) **liegt links davon**, in Richtung Start → Ende gesehen. **Der Boden kann schräg sein**, von der Z-Position am Start zur Z-Endposition am Ende.',
     'Start point of the finished wall. **The material to remove lies to the left of the direction Start → End.**':
         'Startpunkt der fertigen Wand. **Das zu entfernende Material liegt links der Richtung Start → Ende.**',
     'End point of the finished wall.':
@@ -245,8 +245,8 @@ TEXTS = {
         'Die Helix (Radius {radius}) passt nicht, die kürzere Seite muss mindestens {minimum} lang sein (mit dem Schlichtaufmaß).',
     'Mill Slot':
         'Nut fräsen',
-    'Mills a slot **as wide as the tool**, with the tool center moving from Start to End. Each pass plunges at Start. The step down is limited further because the full tool width cuts.':
-        'Fräst eine Nut **so breit wie das Werkzeug**, die Werkzeugmitte fährt von Start nach Ende. Jeder Durchgang taucht bei Start ein. Die Zustellung in Z ist kleiner, weil das Werkzeug mit voller Breite schneidet.',
+    'Mills a slot **as wide as the tool**, with the tool center moving from Start to End. Each pass plunges at Start. The step down is limited further because the full tool width cuts. **The floor can slope** from Z Position at Start to Z End Position at End.':
+        'Fräst eine Nut **so breit wie das Werkzeug**, die Werkzeugmitte fährt von Start nach Ende. Jeder Durchgang taucht bei Start ein. Die Zustellung in Z ist kleiner, weil das Werkzeug mit voller Breite schneidet. **Der Boden kann schräg sein**, von der Z-Position am Start zur Z-Endposition am Ende.',
     'Start of the slot (tool center). **The tool plunges here on every pass.**':
         'Start der Nut (Werkzeugmitte). **Hier taucht das Werkzeug in jedem Durchgang ein.**',
     'End of the slot (tool center).':
@@ -1495,4 +1495,10 @@ TEXTS = {
         'Die Drehachse muss A oder C sein.',
     "A Rotary Pattern can't be in another pattern, move it out of it.":
         'Ein Drehmuster kann nicht in einem anderen Muster sein, verschiebe es heraus.',
+    'Z End Position':
+        'Z-Endposition',
+    'Z End Position: height of the floor at End, it runs straight from Z Position at Start to it, each pass parallel to it with Stock in Z above it everywhere. **It follows Z Position until you give it another value**, then the floor is flat again only if both are equal.':
+        'Z-Endposition: Höhe des Bodens am Ende, er verläuft gerade von der Z-Position am Start dorthin, jeder Durchgang parallel dazu mit Material in Z überall darüber. **Sie folgt der Z-Position, bis du ihr einen anderen Wert gibst**, danach ist der Boden nur wieder flach, wenn beide gleich sind.',
+    'A copy of the Rotary Pattern turns all axes back to 0, where the machine uses the original zero. The CAM moves its cycles there, but not free G-code. Change the angles so that no copy has all of them at 0, or move this cycle out of the pattern.':
+        'Eine Kopie des Drehmusters dreht alle Achsen zurück auf 0, wo die Maschine den ursprünglichen Nullpunkt verwendet. Das CAM verschiebt seine Zyklen dorthin, aber keinen freien G-Code. Ändere die Winkel, sodass keine Kopie alle auf 0 hat, oder verschiebe diesen Zyklus aus dem Muster.',
 }

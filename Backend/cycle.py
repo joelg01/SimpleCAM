@@ -47,6 +47,97 @@ class SizeHandle(namedtuple("SizeHandle", ["key", "anchor", "direction", "scale"
         return max(0.0, (along - self.offset) * self.scale)
 
 
+class EndZMixin:
+    """
+    A cycle whose floor can slope from Z at Start to Z_END at End, each pass parallel to it. Z_END follows Z while both are
+    equal, so it only differs once it was given a value of its own. Only a mixin: Cycle.__subclasses__() finds only
+    direct subclasses of Cycle
+    """
+    def hint(self, key):
+        if key == "Z_END":
+            return tr("Z End Position: height of the floor at End, it runs straight from Z Position at Start to it, each "
+                      "pass parallel to it with Stock in Z above it everywhere. **It follows Z Position until you give it "
+                      "another value**, then the floor is flat again only if both are equal.")
+        return super().hint(key)
+
+    def set_values(self, values):
+        super().set_values(values)
+        if "Z_END" not in values:
+            self.params["Z_END"][1] = self.params["Z"][1] # a file from before the end Z: flat
+
+    def follows(self):
+        # whether Z_END is still the same as Z, then it is changed with it
+        try:
+            return float(self.params["Z_END"][1]) == float(self.params["Z"][1])
+        except (TypeError, ValueError):
+            return False
+
+    def floor(self):
+        # (Z at Start, Z at End)
+        return self.value("Z"), self.value("Z_END")
+
+    def update_parameter(self, key, value):
+        if key == "Z" and self.follows():
+            self.params["Z_END"][1] = value
+        super().update_parameter(key, value)
+
+    def derived_params(self):
+        return ["Z_END"] if self.follows() else []
+
+    def shift(self, shift_x, shift_y, shift_z):
+        self.params["Z_END"][1] += shift_z
+        super().shift(shift_x, shift_y, shift_z)
+
+    def z_drag_state(self):
+        return {**super().z_drag_state(), "Z_END": self.params["Z_END"][1]}
+
+    def drag_z(self, state, index, z, whole):
+        # Shift moves the whole cut, also an end Z of its own
+        followed = float(state["Z_END"]) == float(state["Z"])
+        self.params["Z_END"][1] = state["Z_END"] # from the start of the drag, like the others
+        super().drag_z(state, index, z, whole)
+        if whole and not followed:
+            self.params["Z_END"][1] = round(float(state["Z_END"]) + self.value("Z") - float(state["Z"]), 3)
+
+    def cut(self, tool_radius, parents = ()):
+        cut = super().cut(tool_radius, parents)
+        low, high = sorted(self.floor())
+        return None if cut is None else cut._replace(z=low, top=high + self.value("STOCK_Z"))
+
+    def xz_outline(self, tool_radius):
+        # (x, z) of the side view of the cut: its area between the sloped floor and Stock in Z above it
+        shape = self.cut_shape(tool_radius)
+        polygons = shape.outline()
+        if not polygons:
+            return []
+        points = np.vstack(polygons)
+        plane = shape.floor_plane()
+        if plane is None:
+            floors = np.full(len(points), self.value("Z"))
+        else:
+            normal, offset = plane
+            floors = (offset - points @ normal[:2]) / normal[2]
+        top = floors + self.value("STOCK_Z")
+        return convex_hull(np.vstack((np.column_stack((points[:, 0], floors)), np.column_stack((points[:, 0], top)))))
+
+
+def convex_hull(points):
+    # the corners of the convex hull of (n, 2) points, counter-clockwise
+    points = sorted(set(map(tuple, np.round(points, 6).tolist())))
+    if len(points) < 3:
+        return points
+
+    def half(sequence):
+        hull = []
+        for p in sequence:
+            while len(hull) >= 2 and ((hull[-1][0] - hull[-2][0]) * (p[1] - hull[-2][1])
+                                      - (hull[-1][1] - hull[-2][1]) * (p[0] - hull[-2][0])) <= 0:
+                hull.pop()
+            hull.append(p)
+        return hull[:-1]
+    return half(points) + half(reversed(points))
+
+
 class Cycle:
     name = "Default Cycle"
     code = "Default_Cycle"
@@ -203,7 +294,9 @@ class Cycle:
         moved = copy.deepcopy(self)
         moved.shift(*offset)
         moved.round_position()
-        moved.params["Z"][1] = round(moved.value("Z"), 4)
+        for key in ("Z", "Z_END"):
+            if key in moved.params:
+                moved.params[key][1] = round(moved.value(key), 4)
         return moved
 
     def round_position(self):

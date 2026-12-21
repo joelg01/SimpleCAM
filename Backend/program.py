@@ -220,9 +220,9 @@ class Program:
         if cycle.pattern and self.block_end(index) == index + 1:
             errors.append(CycleError(tr("The pattern is empty: add a cycle while it is selected, or move the cycle below "
                                         "it into it (right-click, Into Pattern above).")))
-        problem = self.rotation_problem(index)
-        if problem:
-            errors.append(CycleError(problem))
+        for problem in (self.rotation_problem(index), self.copy_problem(index)):
+            if problem:
+                errors.append(CycleError(problem))
         if isinstance(cycle, CycleToolChange):
             problem = library.problem(cycle.tool_number(), self.material())
             if problem:
@@ -241,6 +241,19 @@ class Program:
             return tr("The rotary axes can't be turned in a pattern, move this cycle out of it.")
         if any(pattern.turns and pattern.level > 0 for pattern in [cycle, *self.parents(index)]):
             return tr("A Rotary Pattern can't be in another pattern, move it out of it.")
+        return ""
+
+    def copy_problem(self, row, frames = None):
+        # a cycle the CAM can't move (free G-code) in a copy of a rotary pattern whose axes are all back at 0: the
+        # machine uses the original zero there, only the calculated moves are shifted to the place of the copy
+        cycle = self.program_array[row]
+        if cycle.makes_toolpath() or cycle.pattern or cycle.tool_params or self.rotary_pattern(row) is None:
+            return ""
+        frames = self.frames() if frames is None else frames
+        if any(any(frame.offset()) for frame in self.copy_frames(row, frames[row])):
+            return tr("A copy of the Rotary Pattern turns all axes back to 0, where the machine uses the original zero. "
+                      "The CAM moves its cycles there, but not free G-code. Change the angles so that no copy has all of "
+                      "them at 0, or move this cycle out of the pattern.")
         return ""
 
     def save(self):
@@ -388,7 +401,7 @@ class Program:
                     running = None
                 continue
             tool = self.library_tool(row, library)
-            problem = self.rotation_problem(row)
+            problem = self.rotation_problem(row) or (self.copy_problem(row) if any(offset) else "")
             if problem:
                 entries.append(JobEntry(row, frame, cycle.error_line(ToolpathError(problem))))
                 running = None

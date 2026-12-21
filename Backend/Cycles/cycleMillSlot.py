@@ -1,15 +1,15 @@
 from PySide6.QtCore import QPointF
 from PySide6.QtGui import QPen, QColor, Qt
-from PySide6.QtWidgets import QGraphicsRectItem
+from PySide6.QtGui import QPolygonF
 
 from Backend.cutShapes import Capsule
 from Backend import cycleIcon, sketch
 from Backend import cycleMoves
-from Backend.cycle import Cycle
+from Backend.cycle import Cycle, EndZMixin
 from Backend.i18n import tr
 
 
-class CycleMillSlot(Cycle):
+class CycleMillSlot(EndZMixin, Cycle):
     name = tr("Mill Slot")
     moves = staticmethod(cycleMoves.mill_slot)
     code = "Mill_Slot"
@@ -20,11 +20,12 @@ class CycleMillSlot(Cycle):
         "X_END": [tr("X End Position"), 10],
         "Y_END": [tr("Y End Position"), 0],
         "Z": [tr("Z Position"), 5],
+        "Z_END": [tr("Z End Position"), 5],
         "STOCK_Z": [tr("Stock in Z"), 5]
     }
     _points = [("X_START", "Y_START"), ("X_END", "Y_END")]
     mirror_keeps_direction = True # the same on both sides, and a mirrored copy has to plunge at its mirrored Start
-    description = tr('Mills a slot **as wide as the tool**, with the tool center moving from Start to End. Each pass plunges at Start. The step down is limited further because the full tool width cuts.')
+    description = tr('Mills a slot **as wide as the tool**, with the tool center moving from Start to End. Each pass plunges at Start. The step down is limited further because the full tool width cuts. **The floor can slope** from Z Position at Start to Z End Position at End.')
     _hints = {
         'X_START': tr('Start of the slot (tool center). **The tool plunges here on every pass.**'),
         'Y_START': tr('Start of the slot (tool center). **The tool plunges here on every pass.**'),
@@ -43,7 +44,8 @@ class CycleMillSlot(Cycle):
         return self.stock_z_errors(tool)
 
     def cut_shape(self, tool_radius):
-        return Capsule(self.value("X_START"), self.value("Y_START"), self.value("X_END"), self.value("Y_END"), tool_radius)
+        return Capsule(self.value("X_START"), self.value("Y_START"), self.value("X_END"), self.value("Y_END"), tool_radius,
+                       self.floor())
 
     def paint_icon(self, painter):
         # a line as wide as the tool with round ends, like the views
@@ -72,20 +74,8 @@ class CycleMillSlot(Cycle):
         scene.addLine(x2, y2, x2 - perp[0] - 2 * dir[0], y2 - perp[1] - 2 * dir[1], pen)
 
     def paint_xz(self, scene, tool_radius, highlight = False):
-        x = self.params["X_START"][1]
-        x2 = self.params["X_END"][1]
-        z = -self.params["Z"][1]
-        stock_z = -self.params["STOCK_Z"][1]
-        x_min = min(x, x2) - tool_radius
-        x_max = max(x, x2) + tool_radius
-
         transparency = min(255, self.helper.set_transparency(highlight) + 60) # the narrow slot needs more contrast
-        rect = QGraphicsRectItem(0, 0, x_max - x_min, stock_z)
-        rect.setPos(x_min, z)
-        rect.setBrush(QColor(*self.color, transparency))
-
-        pen  = QPen(Qt.black)
+        pen = QPen(Qt.black)
         pen.setCosmetic(True)
-        rect.setPen(pen)
-
-        scene.addItem(rect)
+        scene.addPolygon(QPolygonF([QPointF(x, -z) for x, z in self.xz_outline(tool_radius)]), pen,
+                         QColor(*self.color, transparency))
