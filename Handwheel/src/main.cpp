@@ -8,6 +8,9 @@
 // a click on one opens the jog screen with it. Holding the middle button goes back to the axes.
 // Jog screen: the top button moves the axis positive, the bottom one negative (held down it repeats),
 // the middle button goes back to the axis selection, holding it goes to the step screen.
+// Wheel (Encoder, optional): on the axis list it scrolls like the top and bottom buttons, on the jog
+// screen each detent is one step (clockwise positive), always: the Jogger sends absolute targets,
+// so turning faster than the machine only makes it arrive later. Turning it keeps the screen on; with ENCODER_POWER_PIN its supply is off while the screen is dark.
 // Power: the screen dims after a while without a button press and goes dark later (not on USB power). A press on the
 // dark screen only wakes it. After 5 minutes without a press on battery it turns itself off, the
 // power button on the left side turns it on again. The CPU runs at 80 MHz, the battery state is
@@ -15,7 +18,8 @@
 //
 // Files: Moonraker (HTTP requests), Jogger (sends the moves and polls the position in its own task,
 // so the main loop never waits for the network), Buttons (read in their own task, so no click is
-// lost while the screen draws), Screen (drawing), Axes.h (axes and steps).
+// lost while the screen draws), Encoder (the wheel, counted in hardware), Screen (drawing),
+// Axes.h (axes and steps).
 // This file decides what the buttons do and which screen is shown.
 //
 // PlatformIO project (platformio.ini): board m5stack-core-esp32, library M5Unified.
@@ -27,6 +31,7 @@
 
 #include "Axes.h"
 #include "Buttons.h"
+#include "Encoder.h"
 #include "Jogger.h"
 #include "Moonraker.h"
 #include "Screen.h"
@@ -46,6 +51,7 @@ Moonraker moonraker(MOONRAKER_HOST, MOONRAKER_PORT, MOONRAKER_API_KEY);
 Jogger jogger(moonraker);
 Screen screen;
 Buttons buttons;
+Encoder encoder;
 
 Mode mode = Mode::Select;
 int axis = 0;
@@ -89,6 +95,7 @@ void setLight(Light newLight) {
   light = newLight;
   M5.Display.setBrightness(light == Light::On ? BRIGHTNESS_ON : light == Light::Dim ? BRIGHTNESS_DIM : 0);
   if (light == Light::Off) M5.Display.sleep();
+  encoder.setPower(light != Light::Off);
 }
 
 // Returns true if the screen has to be redrawn. A press on the dark screen only wakes it.
@@ -177,6 +184,23 @@ bool handle(const Buttons::Event &event) {
   return false;
 }
 
+// Returns true if the screen has to be redrawn. Detents on the dark screen only wake it.
+bool handleWheel(int clicks) {
+  lastActivity = millis();
+  if (light == Light::Off) {
+    M5.Display.wakeup();
+    setLight(Light::On);
+    return true;
+  }
+  setLight(Light::On);
+  if (mode == Mode::Select) {
+    axis = ((axis + clicks) % AXIS_COUNT + AXIS_COUNT) % AXIS_COUNT;
+    return true;
+  }
+  if (mode == Mode::Jog) jogger.wheel(axis, clicks * stepSize(axis, stepIndex));
+  return false;
+}
+
 // A held jog button repeats once the last move is done, so it never runs ahead of the machine
 void repeatHeld() {
   if (mode != Mode::Jog || !jogger.idle() || wakeButton >= 0) return;
@@ -197,6 +221,7 @@ void setup() {
   connectWifi();
   jogger.begin();
   buttons.begin();
+  encoder.begin();
   lastActivity = millis();
   draw();
 }
@@ -208,6 +233,8 @@ void loop() {
     changed |= wake(event);
     if (!ignoreWakeButton(event)) changed |= handle(event);
   }
+  int clicks = encoder.takeClicks();
+  if (clicks != 0) changed |= handleWheel(clicks);
   repeatHeld();
   changed |= pollBattery();
   changed |= updateLight();

@@ -127,6 +127,27 @@ void Screen::drawStatus(const JogState &state) {
   canvas_.drawString(first, contentW_ / 2, bottomY);
 }
 
+void Screen::drawWrapped(const String &text, int y, int maxLines) {
+  canvas_.setFont(&fonts::Font2);
+  canvas_.setTextDatum(top_center);
+  int maxW = contentW_ - 4;
+  String rest = text;
+  for (int line = 0; line < maxLines && rest.length() > 0; line++) {
+    int cut = rest.length();
+    if (line < maxLines - 1)
+      while (canvas_.textWidth(rest.substring(0, cut)) > maxW) {
+        int space = rest.lastIndexOf(' ', cut - 1);
+        if (space <= 0) break;
+        cut = space;
+      }
+    String part = rest.substring(0, cut);
+    while (part.length() > 0 && canvas_.textWidth(part) > maxW) part.remove(part.length() - 1);
+    canvas_.drawString(part, contentW_ / 2, y + line * 16);
+    rest = rest.substring(cut);
+    rest.trim();
+  }
+}
+
 void Screen::drawSelect(const JogState &state, int axis) {
   canvas_.fillScreen(TFT_BLACK);
   // the others above and below in the order X Y Z A B C
@@ -206,6 +227,11 @@ void Screen::drawJog(const JogState &state, int axis, int stepIndex) {
   canvas_.setTextColor(TFT_DARKGREY);
   canvas_.drawString("hold Back: step size", contentW_ / 2, middle + 58);
   if (isRotary(axis)) canvas_.drawString("turning raises Z first", contentW_ / 2, middle + 78);
+  // the move sent last; a status (an error) at the bottom takes its place
+  if (state.command.length() > 0 && state.status.length() == 0 && WiFi.status() == WL_CONNECTED) {
+    canvas_.setTextColor(TFT_LIGHTGREY);
+    drawWrapped(state.command, middle + (isRotary(axis) ? 92 : 72), 3);
+  }
 
   drawStatus(state);
   drawButtonLabels("+", "Back", "-");

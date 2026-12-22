@@ -24,6 +24,8 @@ class Screen {
   int buttonY(int fromTop) const;  // 0 top, 1 middle, 2 bottom
   void drawButtonLabels(const char *top, const char *middle, const char *bottom);
   void drawStatus(const JogState &state);
+  // Font2, broken at spaces into at most maxLines lines centered from y down
+  void drawWrapped(const String &text, int y, int maxLines);
   void drawBattery();
   void drawFrame(int y);  // the frame of the selected row around height y
 

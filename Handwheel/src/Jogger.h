@@ -1,6 +1,7 @@
 // Sends the jogs and polls the position in its own FreeRTOS task, so the main loop never waits for
 // the network and reads every button press. Clicks during a move add up and are sent as one move
-// when it is done. All state shared with the task is behind a mutex; the main loop reads a copy.
+// when it is done. The wheel moves to absolute targets instead (see wheel()), so every detent arrives.
+// All state shared with the task is behind a mutex; the main loop reads a copy.
 #pragma once
 
 #include <Arduino.h>
@@ -11,6 +12,7 @@ struct JogState {
   MachinePosition position;
   String status;
   bool statusIsError = false;
+  String command;  // the last move sent, without the SAVE/RESTORE_GCODE_STATE around it
 };
 
 class Jogger {
@@ -22,8 +24,15 @@ class Jogger {
 
   // Adds a distance to the pending move. Ignored while a move of another axis is pending.
   void queue(int axis, float distance);
+  // Adds the detents of the wheel. The first ones start a session: the commanded position of the axis
+  // is the reference, and every WHEEL_SEND_MS the task sends an absolute move to reference + all
+  // detents so far (no M400, Klipper joins them into one motion). However fast it turns, the axis
+  // ends exactly that far away. A while after the last detent it waits for the machine to get there
+  // and ends the session. Ignored while a session of another axis runs.
+  void wheel(int axis, float distance);
   // No move pending or running: a held button may repeat
   bool idle();
+  // Clears the status and the last command
   void clearStatus();
 
   JogState state();
@@ -37,6 +46,8 @@ class Jogger {
   void run();
   void poll();
   void sendPending();
+  void runWheel();
+  bool sendWheelTarget(int axis, double target, const MachinePosition &position);
   void setStatus(const String &text, bool isError);
 
   Moonraker &moonraker_;
@@ -45,5 +56,13 @@ class Jogger {
   int pendingAxis_ = 0;
   float pendingDistance_ = 0;
   bool busy_ = false;
+  // wheel session
+  bool wheelActive_ = false;
+  int wheelAxis_ = 0;
+  double wheelReference_ = 0;  // commanded position of the axis when the session started
+  double wheelDistance_ = 0;   // all detents of the session (or waiting for the next one)
+  double wheelSent_ = 0;       // the part of it the machine was told
+  unsigned long wheelLastInput_ = 0;
+  unsigned long wheelLastSend_ = 0;
   unsigned long version_ = 0;
 };
