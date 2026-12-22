@@ -20,9 +20,10 @@
 #define JOG_STEPS_DEG {10.0f, 1.0f, 0.1f} // A B C
 
 // Hand wheel encoder (optional, leave out ENCODER_PIN_A/B without one). A and B each through a
-// divider (10k to the pin, 20k or 22k from the pin to GND): the outputs are 5 V, the ESP32 takes 3.3 V.
+// divider (10k to the pin, 20k from the pin to GND): the outputs are 5 V, the ESP32 takes 3.3 V.
 // Without the dividers on the board the pins float and the axis could move by itself.
-#define ENCODER_PIN_A 21
-#define ENCODER_PIN_B 22
+#define ENCODER_PIN_A 16
+#define ENCODER_PIN_B 17
 // #define ENCODER_REVERSE            // clockwise should move negative
 // #define ENCODER_POWER_PIN 26       // switches its 5 V (P-MOSFET through an NPN, high = on)
+// #define ENCODER_MAX_PENDING_STEPS 10  // steps the wheel may run ahead of the machine
