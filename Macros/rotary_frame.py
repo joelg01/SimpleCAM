@@ -16,7 +16,7 @@
 # R_A, R_C turn the part: right hand rotations by -A and -C
 # The work zero and tool length are not changed, so at A=B=C=0 this is the plain position and the old zero is back.
 #
-# Install: link this file to klippy/extras/rotary_frame.py and restart the Klipper service.
+# Install: run install_extras.sh on the Klipper host and restart the Klipper service.
 # [rotary_frame] has to be below [skew_correction] in the config: the transform registered last runs first.
 
 import math
