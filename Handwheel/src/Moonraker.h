@@ -1,5 +1,5 @@
 // HTTP requests to Moonraker. Each call blocks until the answer is there, so they run in the Jogger's
-// task (and only there: the connection is kept open between requests and isn't shared).
+// tasks. Each task has its own Moonraker: the connection is kept open between requests and isn't shared.
 #pragma once
 
 #include <Arduino.h>
@@ -7,7 +7,7 @@
 #include <WiFi.h>
 #include "Axes.h"
 
-// Position of all axes as Klipper reports it
+// Position of all axes: X Y Z where the machine is right now, in program coordinates
 struct MachinePosition {
   float values[AXIS_COUNT] = {0, 0, 0, 0, 0, 0};
   float rotationPoint[3] = {0, 0, 0};  // of the last SET_ROTARY_FRAME, Rotate_Axes needs it again
@@ -25,7 +25,7 @@ class Moonraker {
   // with it. On failure error is the reason.
   bool sendGcode(const String &script, unsigned long timeoutMs, String &error);
 
-  // gcode_move.gcode_position and [rotary_frame] a, b, c, point; the parts it can't read are marked unknown
+  // The live X Y Z and [rotary_frame] a, b, c, point; the parts it can't read are marked unknown
   MachinePosition queryPosition();
 
  private:

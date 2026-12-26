@@ -48,7 +48,8 @@ static const uint8_t BRIGHTNESS_DIM = 10;
 enum class Mode { Select, Step, Jog };
 
 Moonraker moonraker(MOONRAKER_HOST, MOONRAKER_PORT, MOONRAKER_API_KEY);
-Jogger jogger(moonraker);
+Moonraker liveMoonraker(MOONRAKER_HOST, MOONRAKER_PORT, MOONRAKER_API_KEY);  // the Jogger's second connection
+Jogger jogger(moonraker, liveMoonraker);
 Screen screen;
 Buttons buttons;
 Encoder encoder;

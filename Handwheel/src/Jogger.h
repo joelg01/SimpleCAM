@@ -17,9 +17,10 @@ struct JogState {
 
 class Jogger {
  public:
-  explicit Jogger(Moonraker &moonraker);
+  // live: a second connection, for the position while moonraker waits for a move
+  Jogger(Moonraker &moonraker, Moonraker &live);
 
-  // Starts the task (on core 0, the Arduino loop runs on core 1)
+  // Starts the tasks (on core 0, the Arduino loop runs on core 1)
   void begin();
 
   // Adds a distance to the pending move. Ignored while a move of another axis is pending.
@@ -44,7 +45,10 @@ class Jogger {
   class Lock;
 
   static void taskEntry(void *jogger);
+  static void liveTaskEntry(void *jogger);
   void run();
+  // Second task: reads X Y Z while a jog runs, because the requests of the first one wait for the machine
+  void runLive();
   void poll();
   void sendPending();
   void runWheel();
@@ -52,6 +56,7 @@ class Jogger {
   void setStatus(const String &text, bool isError);
 
   Moonraker &moonraker_;
+  Moonraker &live_;
   SemaphoreHandle_t mutex_ = nullptr;
   JogState state_;
   int pendingAxis_ = 0;

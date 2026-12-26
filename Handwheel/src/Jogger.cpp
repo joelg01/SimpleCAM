@@ -5,6 +5,7 @@
 namespace {
 
 const unsigned long POLL_MS = 500;           // position update interval
+const unsigned long LIVE_POLL_MS = 250;      // while a jog runs, Klipper updates live_position every 0.25 s
 const unsigned long JOG_TIMEOUT_MS = 60000;  // a jog waits for M400 (a turn may retract Z first)
 const unsigned long WHEEL_SEND_MS = 100;     // a new target of the wheel at most this often
 const unsigned long WHEEL_SETTLE_MS = 300;   // without a detent the wheel session ends
@@ -56,11 +57,12 @@ class Jogger::Lock {
   SemaphoreHandle_t mutex_;
 };
 
-Jogger::Jogger(Moonraker &moonraker) : moonraker_(moonraker) {}
+Jogger::Jogger(Moonraker &moonraker, Moonraker &live) : moonraker_(moonraker), live_(live) {}
 
 void Jogger::begin() {
   mutex_ = xSemaphoreCreateMutex();
   xTaskCreatePinnedToCore(taskEntry, "jogger", 8192, this, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(liveTaskEntry, "live", 8192, this, 1, nullptr, 0);
 }
 
 void Jogger::queue(int axis, float distance) {
@@ -110,6 +112,29 @@ void Jogger::setStatus(const String &text, bool isError) {
 }
 
 void Jogger::taskEntry(void *jogger) { static_cast<Jogger *>(jogger)->run(); }
+
+void Jogger::liveTaskEntry(void *jogger) { static_cast<Jogger *>(jogger)->runLive(); }
+
+void Jogger::runLive() {
+  for (;;) {
+    bool busy;
+    {
+      Lock lock(mutex_);
+      busy = busy_;
+    }
+    if (busy) {
+      MachinePosition position = live_.queryPosition();
+      Lock lock(mutex_);
+      // only X Y Z: the angles belong to the other task, which calculates the next turn from them
+      if (busy_ && position.linearKnown) {
+        for (int i = 0; i < 3; i++) state_.position.values[i] = position.values[i];
+        state_.position.linearKnown = true;
+        version_++;
+      }
+    }
+    vTaskDelay(pdMS_TO_TICKS(busy ? LIVE_POLL_MS : 20));
+  }
+}
 
 void Jogger::run() {
   unsigned long lastPoll = 0;
@@ -269,9 +294,8 @@ bool Jogger::sendWheelMove(int axis, double amount, const MachinePosition &posit
   String error;
   if (moonraker_.sendGcode(script, JOG_TIMEOUT_MS, error)) {
     Lock lock(mutex_);
-    // the commanded position, as gcode_position reports it
+    // a turn is done when the request returns, X Y Z still move: runLive() reads where they are
     if (isRotary(axis)) state_.position.values[axis] = amount;
-    else state_.position.values[axis] += amount;
     state_.status = "";
     state_.statusIsError = false;
     version_++;

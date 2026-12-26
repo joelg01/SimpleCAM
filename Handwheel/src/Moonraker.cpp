@@ -42,6 +42,23 @@ bool readNumber(const String &body, int from, const char *name, float &value) {
   return end != p;
 }
 
+// gcode_position is where the queued moves end, motion_report.live_position where the machine is now,
+// but in machine coordinates. toolhead.position is the end of the queue in machine coordinates, so the
+// way still to go is live - toolhead, which only has to be turned back by B: [rotary_frame] moves by
+// R_B * program (see Macros/rotary_frame.py), A and C don't turn the program axes.
+void applyLivePosition(const String &body, float b, float *values) {
+  float live[3], end[3];
+  int toolhead = body.indexOf("\"toolhead\"");
+  if (toolhead < 0 || !readArray(body, body.indexOf("\"live_position\""), live, 3) ||
+      !readArray(body, body.indexOf("\"position\"", toolhead), end, 3)) return;
+  float d[3];
+  for (int i = 0; i < 3; i++) d[i] = live[i] - end[i];
+  float c = cosf(b * DEG_TO_RAD), s = sinf(b * DEG_TO_RAD);
+  float turned[3] = {c * d[0] - s * d[2], d[1], s * d[0] + c * d[2]};
+  for (int i = 0; i < 3; i++)
+    if (fabsf(turned[i]) >= 0.0005f) values[i] += turned[i];  // less is rounding, the machine is there
+}
+
 }  // namespace
 
 Moonraker::Moonraker(const char *host, int port, const char *apiKey)
@@ -92,8 +109,9 @@ MachinePosition Moonraker::queryPosition() {
   MachinePosition result;
   if (WiFi.status() != WL_CONNECTED) return result;
   String body;
-  if (request("/printer/objects/query?gcode_move=gcode_position&rotary_frame=a,b,c,point", nullptr,
-              QUERY_TIMEOUT_MS, body) == 200) {
+  if (request("/printer/objects/query?gcode_move=gcode_position&motion_report=live_position"
+              "&toolhead=position&rotary_frame=a,b,c,point",
+              nullptr, QUERY_TIMEOUT_MS, body) == 200) {
     result.linearKnown = readArray(body, body.indexOf("\"gcode_position\""), result.values, 3);
     int frame = body.indexOf("\"rotary_frame\"");
     result.rotaryKnown = frame >= 0 &&
@@ -101,6 +119,7 @@ MachinePosition Moonraker::queryPosition() {
                          readNumber(body, frame, "b", result.values[4]) &&
                          readNumber(body, frame, "c", result.values[5]) &&
                          readArray(body, body.indexOf("\"point\"", frame), result.rotationPoint, 3);
+    if (result.linearKnown) applyLivePosition(body, result.rotaryKnown ? result.values[4] : 0, result.values);
   }
   return result;
 }
