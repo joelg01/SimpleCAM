@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QPushButton, QWidget
 import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 
-from Backend.solid import carve
+from Backend.solid import carve, in_air
 from Frontend import appSettings
 from Frontend.CustomElements.gridScene import GridScene
 from Frontend.CustomElements.heightMapItem import HeightMapItem
@@ -21,6 +21,7 @@ COLOR_TOP = np.array([0.80, 0.82, 0.85]) # surface of the stock
 COLOR_DEEP = np.array([0.42, 0.48, 0.60]) # lowest floors, so that depths can be told apart
 COLOR_ACTIVE = np.array([1.00, 0.55, 0.15]) # area of the selected cycles
 COLOR_HOVER = np.array([1.00, 0.85, 0.35]) # area of the cycle under the mouse in the 2D views or the cycle list
+AIR_ALPHA = 0.55 # of the selected cycles where they would mill in the air, the part stays visible through them
 LIGHT = np.array([0.35, -0.45, 0.82]) # direction to the light, baked into the vertex colors
 AMBIENT = 0.40
 # grid of the planes, the same look as in the 2D views (GridScene), it grows and gets coarser with the distance of the camera
@@ -97,16 +98,18 @@ def depth_along(points, axis, stock):
     return np.clip(distance / (np.abs(axis) @ (high - low)), 0, 1)
 
 
+def shading(corners):
+    # lighting of triangles (n, 3, 3), a factor for the color of each
+    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+    # also differs between the faces turned away from the light, the part can be seen from every side
+    return AMBIENT + (1 - AMBIENT) * (0.5 + 0.5 * normals @ (LIGHT / np.linalg.norm(LIGHT)))
+
+
 def mesh_arrays(solid, cuts, selected, stock):
     # vertices, faces and vertex colors of a SolidMesh, every triangle with its own corners so that edges stay sharp,
     # and per vertex the index of the cut that made it (-1 for the block) and its lighting, to color it again
     corners = solid.vertices[solid.triangles]
-    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
-    light = LIGHT / np.linalg.norm(LIGHT)
-    # also differs between the faces turned away from the light, the part can be seen from every side
-    shade = AMBIENT + (1 - AMBIENT) * (0.5 + 0.5 * normals @ light)
-
     points = corners.reshape(-1, 3)
     source, copies = np.repeat(solid.cut, 3), np.repeat(solid.copy, 3)
     depth = np.zeros(len(points))
@@ -116,7 +119,7 @@ def mesh_arrays(solid, cuts, selected, stock):
             depth[where] = depth_along(points[where], frame.tool_axis(), stock)
     colors = COLOR_TOP + (COLOR_DEEP - COLOR_TOP) * depth[..., np.newaxis]
     colors[np.isin(source, list(selected))] = COLOR_ACTIVE
-    light = np.repeat(shade, 3)[..., np.newaxis]
+    light = np.repeat(shading(corners), 3)[..., np.newaxis]
     return points, np.arange(len(points)).reshape(-1, 3), colors * light, source, light
 
 
@@ -156,7 +159,10 @@ class CameraBar(QWidget):
 
 
 class View3D(gl.GLViewWidget):
-    """Solid view of the part: the stock with the cuts of all cycles up to the selected one removed."""
+    """
+    Solid view of the part: the stock with the cuts of all cycles up to the selected one removed. Where the selected
+    ones would mill in the air they are drawn translucent
+    """
 
     def __init__(self):
         super().__init__()
@@ -170,6 +176,8 @@ class View3D(gl.GLViewWidget):
         self.triangles = None # corners of the shown mesh, for the point under the cursor when zooming
         self.highlighted = frozenset() # rows of the cycles shown in COLOR_HOVER
         self.colors = self.source = self.light = None # of the shown mesh, to color the highlighted cut
+        self.air = None # mesh of the selected cycles where they mill in the air
+        self.air_source = self.air_light = None # per vertex its cycle and lighting
         self.fitted_stock = None # stock the camera was last fitted to
         self.axes = []
         self.setCameraPosition(distance=800, elevation=40, azimuth=-65) # the grid, until there is a part to fit to
@@ -344,6 +352,10 @@ class View3D(gl.GLViewWidget):
         program = handler.get_active_program()
         cuts = program.cuts(library)
         stock = program.stock_block(cuts)
+        if stock is None or self.removal is not None or last is not None: # not in the simulation
+            self.hide_air()
+        else:
+            self.show_air(*in_air(stock, cuts, handler.shown_rows()))
         if stock is None:
             self.fitted_stock = None
             if self.mesh is not None:
@@ -476,6 +488,33 @@ class View3D(gl.GLViewWidget):
         else:
             self.path_tip.hide()
 
+    def hide_air(self):
+        self.air_source = None
+        if self.air is not None:
+            self.air.hide()
+
+    def show_air(self, triangles, source):
+        if len(triangles) == 0:
+            self.hide_air()
+            return
+        self.air_source, self.air_light = np.repeat(source, 3), np.repeat(shading(triangles), 3)[..., np.newaxis]
+        data = dict(vertexes=triangles.reshape(-1, 3).astype(np.float32),
+                    faces=np.arange(3 * len(triangles), dtype=np.uint32).reshape(-1, 3), vertexColors=self.air_colors())
+        if self.air is None:
+            # only the faces towards the camera, so that the color is even
+            options = {**line_options(), GL.GL_BLEND: True, GL.GL_CULL_FACE: True,
+                       "glBlendFuncSeparate": (GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA, GL.GL_ZERO, GL.GL_ONE)} # the picture stays opaque
+            self.air = gl.GLMeshItem(smooth=True, computeNormals=False, glOptions=options, **data)
+            self.air.setDepthValue(6) # after the part and the tool, they are seen through it
+            self.addItem(self.air)
+        else:
+            self.air.setMeshData(**data)
+            self.air.show()
+
+    def air_colors(self):
+        colors = np.where(np.isin(self.air_source, list(self.highlighted))[:, np.newaxis], COLOR_HOVER, COLOR_ACTIVE)
+        return self.rgba(colors * self.air_light, AIR_ALPHA)
+
     def set_highlighted(self, rows):
         # cycles in COLOR_HOVER (empty for none), only the colors change
         if rows == self.highlighted:
@@ -485,6 +524,10 @@ class View3D(gl.GLViewWidget):
             self.mesh.opts["meshdata"].setVertexColors(self.rgba(self.highlight_colors()))
             self.mesh.meshDataChanged()
             self.mesh.update()
+        if self.air_source is not None:
+            self.air.opts["meshdata"].setVertexColors(self.air_colors())
+            self.air.meshDataChanged()
+            self.air.update()
 
     def highlight_colors(self):
         if not self.highlighted or self.colors is None:
@@ -495,8 +538,8 @@ class View3D(gl.GLViewWidget):
         return colors
 
     @staticmethod
-    def rgba(colors):
-        return np.column_stack((colors, np.ones(len(colors)))).astype(np.float32)
+    def rgba(colors, alpha = 1.0):
+        return np.column_stack((colors, np.full(len(colors), alpha))).astype(np.float32)
 
     def show_mesh(self, vertices, faces, colors):
         if len(faces) == 0: # the cuts removed the whole block

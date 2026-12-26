@@ -111,7 +111,7 @@ The selected cycle has handles in the 2D views.
 - The handles snap to the points of other cycles, the stock corners, the zero and the grid. **Alt** turns snapping off, **Esc** cancels the drag. Each drag is one undo step.
 
 ## 3D view
-The **3D** tab shows the part after the selected cycle (or all cycles), with the finished shapes, not the tool paths.
+The **3D** tab shows the part after the selected cycle (or all cycles), with the finished shapes, not the tool paths. Where the selected cycle would mill **in the air** (beside or above the stock, or where a cycle before it already milled) it is shown translucent.
 - **Left mouse** rotates, **middle mouse** or **Ctrl + left mouse** moves, the **wheel** zooms on the cursor.
 - **Grid** shows or hides the grid and the axes.
 - **XY**, **XZ** and **YZ** in the corner of the view look straight at that plane. **Perspective** not ticked shows everything in the same scale, also what is further away, for exact views.

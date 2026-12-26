@@ -11,6 +11,7 @@ from Backend.stock import CYLINDER_SIDES, cross_axes
 SolidMesh = namedtuple("SolidMesh", ["vertices", "triangles", "cut", "copy"])
 
 ABOVE_STOCK = 1 # how far a cut reaches past the stock towards the tool
+MIN_AIR = 0.01 # mean thickness of a piece in the air, thinner ones are only rounding between shapes that touch
 MIN_HEIGHT = 0.01 # height of the outline of a cut without stock in Z, a solid needs some
 # from part coordinates to (x, z, -y): projecting along the last axis gives the view of the XZ scene
 XZ_VIEW = [[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0]]
@@ -83,6 +84,28 @@ def finished_solid(cut, frame, stock):
     height = frame.to_program(stock_corners(stock))[:, 2].max() + ABOVE_STOCK - cut.z
     solids = prism(cut.shape, cut.z, height, frame) if height > 0 else []
     return Manifold.batch_boolean(solids, OpType.Add) if solids else None
+
+
+def in_air(stock, cuts, rows):
+    # what the cuts of these rows cover (from the floor to the top of their material) where nothing is left to mill:
+    # beside or above the block, or where a cut before them was. Triangles (n, 3, 3) and per triangle the row
+    part = stock_solid(stock)
+    triangles, source = [np.empty((0, 3, 3))], [np.empty(0, dtype=int)]
+    rows = {row for row in rows if 0 <= row < len(cuts) and cuts[row] is not None}
+    for row, cut in enumerate(cuts[:max(rows, default=-1) + 1]):
+        if cut is None:
+            continue
+        if row in rows:
+            solids = [solid for frame in cut.frames()
+                      for solid in prism(cut.shape, cut.z, max(cut.top - cut.z, MIN_HEIGHT), frame)]
+            for piece in (Manifold.batch_boolean(solids, OpType.Add) - part).decompose() if solids else []:
+                if 2 * piece.volume() > MIN_AIR * piece.surface_area():
+                    mesh = piece.to_mesh()
+                    triangles.append(mesh.vert_properties[:, :3][mesh.tri_verts])
+                    source.append(np.full(len(mesh.tri_verts), row))
+        removed = [solid for solid in (finished_solid(cut, frame, stock) for frame in cut.frames()) if solid is not None]
+        part = Manifold.batch_boolean([part, *removed], OpType.Subtract)
+    return np.concatenate(triangles), np.concatenate(source)
 
 
 def inside_cut(points, cut, frame):
