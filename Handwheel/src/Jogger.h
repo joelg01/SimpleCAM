@@ -1,6 +1,6 @@
 // Sends the jogs and polls the position in its own FreeRTOS task, so the main loop never waits for
 // the network and reads every button press. Clicks during a move add up and are sent as one move
-// when it is done. The wheel moves to absolute targets instead (see wheel()), so every detent arrives.
+// when it is done. The wheel sends its moves while it turns and counts them (see wheel()), so every detent arrives.
 // All state shared with the task is behind a mutex; the main loop reads a copy.
 #pragma once
 

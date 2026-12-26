@@ -9,7 +9,7 @@
 // Jog screen: the top button moves the axis positive, the bottom one negative (held down it repeats),
 // the middle button goes back to the axis selection, holding it goes to the step screen.
 // Wheel (Encoder, optional): on the axis list it scrolls like the top and bottom buttons, on the jog
-// screen each detent is one step (clockwise positive), always: the Jogger sends absolute targets,
+// screen each detent is one step (clockwise positive), always: the Jogger counts what it has sent,
 // so turning faster than the machine only makes it arrive later. Turning it keeps the screen on; with ENCODER_POWER_PIN its supply is off while the screen is dark.
 // Power: the screen dims after a while without a button press and goes dark later (not on USB power). A press on the
 // dark screen only wakes it. After 5 minutes without a press on battery it turns itself off, the
