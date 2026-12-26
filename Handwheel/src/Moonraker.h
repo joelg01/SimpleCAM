@@ -1,10 +1,11 @@
-// HTTP requests to Moonraker. Each call blocks until the answer is there, so they run in the Jogger's task.
+// HTTP requests to Moonraker. Each call blocks until the answer is there, so they run in the Jogger's
+// task (and only there: the connection is kept open between requests and isn't shared).
 #pragma once
 
 #include <Arduino.h>
+#include <HTTPClient.h>
+#include <WiFi.h>
 #include "Axes.h"
-
-class HTTPClient;
 
 // Position of all axes as Klipper reports it
 struct MachinePosition {
@@ -29,7 +30,12 @@ class Moonraker {
 
  private:
   String url(const char *path) const;
-  void addApiKey(HTTPClient &http) const;
+  // GET without body, else POST of the JSON body; returns the HTTP code or a negative HTTPClient error
+  int request(const char *path, const String *body, unsigned long timeoutMs, String &response);
+
+  // one TCP connection for all requests (HTTP keep-alive), so a jog doesn't wait for a new one
+  WiFiClient client_;
+  HTTPClient http_;
 
   String host_;
   int port_;

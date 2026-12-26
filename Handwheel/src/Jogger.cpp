@@ -24,16 +24,16 @@ String jogScript(int axis, float distance, const MachinePosition &position) {
          " F" + feed + "\\nRESTORE_GCODE_STATE NAME=handwheel\\nM400";
 }
 
-// The wheel's absolute target: G90 instead of G91 and no M400, so the request returns as soon as
-// Klipper has queued the move. A turn is absolute anyway and has to finish before the next one.
-String wheelScript(int axis, double target, const MachinePosition &position) {
+// A move of the wheel: X Y Z relative without M400, so the request returns as soon as Klipper has
+// queued it; A B C the absolute angle (a turn has to finish before the next one)
+String wheelScript(int axis, double amount, const MachinePosition &position) {
   if (isRotary(axis)) {
-    return String("Rotate_Axes ") + AXES[axis] + "=" + String(target, 3) +
+    return String("Rotate_Axes ") + AXES[axis] + "=" + String(amount, 3) +
            " X=" + String(position.rotationPoint[0], 3) + " Y=" + String(position.rotationPoint[1], 3) +
            " Z=" + String(position.rotationPoint[2], 3) + "\\nM400";
   }
   int feed = axis == 2 ? JOG_FEED_Z : JOG_FEED_XY;
-  return String("SAVE_GCODE_STATE NAME=handwheel\\nG90\\nG1 ") + AXES[axis] + String(target, 3) +
+  return String("SAVE_GCODE_STATE NAME=handwheel\\nG91\\nG1 ") + AXES[axis] + String(amount, 3) +
          " F" + feed + "\\nRESTORE_GCODE_STATE NAME=handwheel";
 }
 
@@ -187,18 +187,17 @@ void Jogger::runWheel() {
   }
 
   if (!active) {
-    // gcode_position is where the queued moves end, also while the machine still moves
-    MachinePosition position = moonraker_.queryPosition();
+    // X Y Z move relative and need no position, so the first move goes out at once. A turn is an
+    // absolute angle from the last polled one, like the buttons'.
     Lock lock(mutex_);
-    state_.position = position;
-    version_++;
-    if (!position.known(axis)) {
-      state_.status = isRotary(axis) ? "Rotary angles unknown" : "Position unknown";
+    if (isRotary(axis) && !state_.position.rotaryKnown) {
+      state_.status = "Rotary angles unknown";
       state_.statusIsError = true;
+      version_++;
       wheelDistance_ = 0;
       return;
     }
-    wheelReference_ = position.values[axis];
+    wheelReference_ = state_.position.values[axis];
     wheelSent_ = 0;
     wheelLastSend_ = 0;
     wheelActive_ = true;
@@ -219,9 +218,23 @@ void Jogger::runWheel() {
       position = state_.position;
       reference = wheelReference_;
     }
-    if (sendWheelTarget(axis, reference + distance, position)) {
+    if (isRotary(axis)) {
+      if (sendWheelMove(axis, reference + distance, position)) {
+        Lock lock(mutex_);
+        wheelSent_ = distance;
+      }
+      return;
+    }
+    // the move as written (3 decimals) is what counts as sent, so the rounding never adds up
+    double move = round((distance - sent) * 1000) / 1000;
+    if (move == 0) {
       Lock lock(mutex_);
       wheelSent_ = distance;
+      return;
+    }
+    if (sendWheelMove(axis, move, position)) {
+      Lock lock(mutex_);
+      wheelSent_ = sent + move;
     }
     return;
   }
@@ -244,9 +257,10 @@ void Jogger::runWheel() {
   version_++;
 }
 
-// Returns false and ends the session if the machine refused the move
-bool Jogger::sendWheelTarget(int axis, double target, const MachinePosition &position) {
-  String script = wheelScript(axis, target, position);
+// amount: the distance of X Y Z, the angle of A B C. Returns false and ends the session if the
+// machine refused the move.
+bool Jogger::sendWheelMove(int axis, double amount, const MachinePosition &position) {
+  String script = wheelScript(axis, amount, position);
   {
     Lock lock(mutex_);
     state_.command = commandText(script);
@@ -255,7 +269,9 @@ bool Jogger::sendWheelTarget(int axis, double target, const MachinePosition &pos
   String error;
   if (moonraker_.sendGcode(script, JOG_TIMEOUT_MS, error)) {
     Lock lock(mutex_);
-    state_.position.values[axis] = target;  // the commanded position, as gcode_position reports it
+    // the commanded position, as gcode_position reports it
+    if (isRotary(axis)) state_.position.values[axis] = amount;
+    else state_.position.values[axis] += amount;
     state_.status = "";
     state_.statusIsError = false;
     version_++;

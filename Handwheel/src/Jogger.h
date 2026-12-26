@@ -24,11 +24,12 @@ class Jogger {
 
   // Adds a distance to the pending move. Ignored while a move of another axis is pending.
   void queue(int axis, float distance);
-  // Adds the detents of the wheel. The first ones start a session: the commanded position of the axis
-  // is the reference, and every WHEEL_SEND_MS the task sends an absolute move to reference + all
-  // detents so far (no M400, Klipper joins them into one motion). However fast it turns, the axis
-  // ends exactly that far away. A while after the last detent it waits for the machine to get there
-  // and ends the session. Ignored while a session of another axis runs.
+  // Adds the detents of the wheel. The first ones start a session: every WHEEL_SEND_MS the task sends
+  // what was turned since the last move (X Y Z a relative move without M400, Klipper joins them into
+  // one motion; A B C a turn to the angle at the start + all detents). It counts what it has sent,
+  // so however fast it turns, the axis ends exactly that far away. A while after the last detent it
+  // waits for the machine to get there and ends the session. Ignored while a session of another
+  // axis runs.
   void wheel(int axis, float distance);
   // No move pending or running: a held button may repeat
   bool idle();
@@ -47,7 +48,7 @@ class Jogger {
   void poll();
   void sendPending();
   void runWheel();
-  bool sendWheelTarget(int axis, double target, const MachinePosition &position);
+  bool sendWheelMove(int axis, double amount, const MachinePosition &position);
   void setStatus(const String &text, bool isError);
 
   Moonraker &moonraker_;
@@ -59,7 +60,7 @@ class Jogger {
   // wheel session
   bool wheelActive_ = false;
   int wheelAxis_ = 0;
-  double wheelReference_ = 0;  // commanded position of the axis when the session started
+  double wheelReference_ = 0;  // angle of a rotary axis when the session started
   double wheelDistance_ = 0;   // all detents of the session (or waiting for the next one)
   double wheelSent_ = 0;       // the part of it the machine was told
   unsigned long wheelLastInput_ = 0;

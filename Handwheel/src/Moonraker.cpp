@@ -1,8 +1,5 @@
 #include "Moonraker.h"
 
-#include <HTTPClient.h>
-#include <WiFi.h>
-
 namespace {
 
 const unsigned long QUERY_TIMEOUT_MS = 1000;
@@ -54,8 +51,28 @@ String Moonraker::url(const char *path) const {
   return String("http://") + host_ + ":" + port_ + path;
 }
 
-void Moonraker::addApiKey(HTTPClient &http) const {
-  if (apiKey_.length() > 0) http.addHeader("X-Api-Key", apiKey_);
+int Moonraker::request(const char *path, const String *body, unsigned long timeoutMs, String &response) {
+  int code = HTTPC_ERROR_CONNECTION_REFUSED;
+  for (int attempt = 0; attempt < 2; attempt++) {
+    http_.setReuse(true);
+    if (!http_.begin(client_, url(path))) return HTTPC_ERROR_CONNECTION_REFUSED;
+    http_.setTimeout(timeoutMs);
+    if (apiKey_.length() > 0) http_.addHeader("X-Api-Key", apiKey_);
+    if (body) http_.addHeader("Content-Type", "application/json");
+    code = body ? http_.POST(*body) : http_.GET();
+    response = code > 0 ? http_.getString() : String();
+    http_.end();  // keeps the connection open if Moonraker does
+    // HTTPClient writes the header and the body separately: without this the body waits for the
+    // ACK of the header (Nagle). Set on the open socket, so from the second request on.
+    if (client_.connected()) client_.setNoDelay(true);
+    // a kept connection that Moonraker has closed fails while sending: nothing arrived, send it again
+    bool notSent = code == HTTPC_ERROR_CONNECTION_REFUSED || code == HTTPC_ERROR_SEND_HEADER_FAILED ||
+                   code == HTTPC_ERROR_SEND_PAYLOAD_FAILED;
+    // after a timeout a late answer could be read as the next one's: start a new connection
+    if (code <= 0) client_.stop();
+    if (!notSent) break;
+  }
+  return code;
 }
 
 bool Moonraker::sendGcode(const String &script, unsigned long timeoutMs, String &error) {
@@ -63,14 +80,9 @@ bool Moonraker::sendGcode(const String &script, unsigned long timeoutMs, String 
     error = "No WiFi";
     return false;
   }
-  HTTPClient http;
-  http.begin(url("/printer/gcode/script"));
-  http.setTimeout(timeoutMs);
-  http.addHeader("Content-Type", "application/json");
-  addApiKey(http);
-  int code = http.POST("{\"script\": \"" + script + "\"}");
-  String body = http.getString();
-  http.end();
+  String payload = "{\"script\": \"" + script + "\"}";
+  String body;
+  int code = request("/printer/gcode/script", &payload, timeoutMs, body);
   if (code == 200) return true;
   error = errorMessage(body, code);
   return false;
@@ -79,12 +91,9 @@ bool Moonraker::sendGcode(const String &script, unsigned long timeoutMs, String 
 MachinePosition Moonraker::queryPosition() {
   MachinePosition result;
   if (WiFi.status() != WL_CONNECTED) return result;
-  HTTPClient http;
-  http.begin(url("/printer/objects/query?gcode_move=gcode_position&rotary_frame=a,b,c,point"));
-  http.setTimeout(QUERY_TIMEOUT_MS);
-  addApiKey(http);
-  if (http.GET() == 200) {
-    String body = http.getString();
+  String body;
+  if (request("/printer/objects/query?gcode_move=gcode_position&rotary_frame=a,b,c,point", nullptr,
+              QUERY_TIMEOUT_MS, body) == 200) {
     result.linearKnown = readArray(body, body.indexOf("\"gcode_position\""), result.values, 3);
     int frame = body.indexOf("\"rotary_frame\"");
     result.rotaryKnown = frame >= 0 &&
@@ -93,6 +102,5 @@ MachinePosition Moonraker::queryPosition() {
                          readNumber(body, frame, "c", result.values[5]) &&
                          readArray(body, body.indexOf("\"point\"", frame), result.rotationPoint, 3);
   }
-  http.end();
   return result;
 }
