@@ -11,8 +11,10 @@
 // Wheel (Encoder, optional): on the axis list it scrolls like the top and bottom buttons, on the jog
 // screen each detent is one step (clockwise positive), always: the Jogger counts what it has sent,
 // so turning faster than the machine only makes it arrive later. Turning it keeps the screen on; with ENCODER_POWER_PIN its supply is off while the screen is dark.
-// Power: the screen dims after a while without a button press and goes dark later (not on USB power). A press on the
-// dark screen only wakes it. After 5 minutes without a press on battery it turns itself off, the
+// Power: the screen dims after a while without a button press and goes dark later (on USB power it
+// stays dimmed, so it charges faster but can still be read). A press on the
+// dark screen only wakes it. After a minute without a press it also goes back to the axis list, so a
+// later touch doesn't move an axis and the WiFi can save power. After 5 minutes without a press on battery it turns itself off, the
 // power button on the left side turns it on again. The CPU runs at 80 MHz, the battery state is
 // shown at the bottom right.
 //
@@ -40,6 +42,7 @@
 static const unsigned long REPEAT_DELAY_MS = 400;  // hold this long before a jog repeats
 static const unsigned long DIM_AFTER_MS = 20000;   // without a button press
 static const unsigned long OFF_AFTER_MS = 60000;
+static const unsigned long AXES_AFTER_MS = 60000;  // back to the axis list
 static const unsigned long POWER_OFF_AFTER_MS = 300000;  // on battery, turns the handwheel off
 static const unsigned long BATTERY_POLL_MS = 5000;
 static const uint8_t BRIGHTNESS_ON = 80;  // of 255, the backlight is one of the biggest loads
@@ -124,8 +127,11 @@ bool ignoreWakeButton(const Buttons::Event &event) {
 // Returns true if the screen has to be redrawn
 bool updateLight() {
   if (wakeButton >= 0 && wakeButtonHeld && !buttons.heldFor(static_cast<Buttons::Id>(wakeButton), 0)) wakeButton = -1;
-  // on USB power the screen stays on, plugging in wakes it
-  if (onExternalPower) {
+  // plugging in or out counts as a press: it wakes the screen, and the time on USB power doesn't
+  // turn the handwheel off as soon as it is unplugged
+  static bool wasExternal = false;
+  if (onExternalPower != wasExternal) {
+    wasExternal = onExternalPower;
     lastActivity = millis();
     bool wasOff = light == Light::Off;
     if (wasOff) M5.Display.wakeup();
@@ -137,9 +143,15 @@ bool updateLight() {
     if (buttons.heldFor(static_cast<Buttons::Id>(b), 0)) lastActivity = millis();
   unsigned long idle = millis() - lastActivity;
   // switches the IP5306 boost back to auto off and sleeps, the IP5306 then cuts the power
-  if (idle >= POWER_OFF_AFTER_MS) M5.Power.powerOff();
-  if (idle >= OFF_AFTER_MS) setLight(Light::Off);
+  if (!onExternalPower && idle >= POWER_OFF_AFTER_MS) M5.Power.powerOff();
+  // on USB power it only dims
+  if (!onExternalPower && idle >= OFF_AFTER_MS) setLight(Light::Off);
   else if (idle >= DIM_AFTER_MS) setLight(Light::Dim);
+  // a jog that is still running stays on the screen until it is done
+  if (idle >= AXES_AFTER_MS && mode != Mode::Select && jogger.idle()) {
+    setMode(Mode::Select);
+    return true;
+  }
   return false;
 }
 
