@@ -155,8 +155,16 @@ TEXTS = {
         'Drehung',
     'Incircle Diameter':
         'Inkreisdurchmesser',
-    'Mills a regular polygon pocket with the first corner at the Rotation angle from X+. First clears the incircle like a circular pocket, then mills out the corners.':
-        'Fräst eine regelmäßige Polygontasche mit der ersten Ecke im Drehwinkel von X+. Räumt zuerst den Inkreis wie eine Kreistasche aus und fräst dann die Ecken aus.',
+    'Mills a regular polygon pocket with the first corner at the Rotation angle from X+. First clears the incircle like a circular pocket, then mills out the corners with smaller and smaller arcs.':
+        'Fräst eine regelmäßige Polygontasche mit der ersten Ecke im Drehwinkel von X+. Räumt zuerst den Inkreis wie eine Kreistasche aus und fräst dann die Ecken mit immer kleineren Bögen aus.',
+    'Corner Radius: radius of the finished corners. **0 leaves the radius of the tool**, else it must be at least the tool radius and at most half the Incircle Diameter. **A radius clearly larger than the tool is easier on it**, in a corner as small as the tool more of the cutter is engaged.':
+        'Eckenradius: Radius der fertigen Ecken. **0 lässt den Radius des Werkzeugs stehen**, sonst muss er mindestens der Werkzeugradius und höchstens der halbe Inkreisdurchmesser sein. **Ein deutlich größerer Radius als der des Werkzeugs schont es**, in einer Ecke so klein wie das Werkzeug ist mehr vom Fräser im Eingriff.',
+    'Corner Radius ({radius}) must be 0 (the radius of the tool) or at least the tool radius ({tool}).':
+        'Eckenradius ({radius}) muss 0 (der Radius des Werkzeugs) oder mindestens der Werkzeugradius ({tool}) sein.',
+    'Corner Radius ({radius}) must be at most Incircle Diameter / 2 ({maximum}).':
+        'Eckenradius ({radius}) darf höchstens Inkreisdurchmesser / 2 ({maximum}) sein.',
+    'Corner Radius ({radius}) must not be negative.':
+        'Eckenradius ({radius}) darf nicht negativ sein.',
     'Center of the polygon.':
         'Mittelpunkt des Polygons.',
     'Corners: number of corners, **at least 3**. With Rotation 0 the first corner is in X+: 6 has its flats parallel to X, 4 is a diamond.':

@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 
-from Backend.profilePath import Path, PathError, Segment, closed_offset, number
+from Backend.profilePath import TANGENT_TURN, Path, PathError, Segment, closed_offset, cross, number
 from Backend.i18n import tr
 
 
@@ -38,6 +38,21 @@ class Loop:
         return sum(segment.length() for segment in self.path.segments)
 
 
+def start_beside_corner(ring):
+    # a ring that starts in a corner, started in the middle of its longest segment instead: the tool steps from ring to
+    # ring at the start, in a corner it would go diagonally into the material there
+    first, last = ring.segments[0], ring.segments[-1]
+    ta, tb = last.tangent_end(), first.tangent_start()
+    if first.full_circle() or (abs(cross(ta, tb)) < TANGENT_TURN and np.dot(ta, tb) > 0):
+        return ring
+    longest = max(ring.segments, key=lambda segment: segment.length())
+    middle = (longest.start + longest.end) / 2
+    if longest.is_arc():
+        angle = longest.angle(longest.start) + longest.sweep() / 2 * (1 if longest.ccw else -1)
+        middle = longest.center + longest.radius() * np.array([np.cos(angle), np.sin(angle)])
+    return ring.started_at(middle)
+
+
 def ring_paths(path, distance, wall):
     # the closed paths of the tool center at the signed distance from path. Parts where the tool doesn't fit are left
     # out, a ring can split into several loops. The wall is exact, the other rings may be lines (much faster)
@@ -60,7 +75,7 @@ def ring_paths(path, distance, wall):
 def build_rings(path, side, distance, step, count):
     # the loops at the wall (several where the path is too narrow for the tool), with the rings up to count - 1 steps
     # away as children
-    roots = [Loop(ring, distance) for ring in ring_paths(path, side * distance, True)]
+    roots = [Loop(start_beside_corner(ring), distance) for ring in ring_paths(path, side * distance, True)]
     previous = roots
     for k in range(1, count):
         loops = []

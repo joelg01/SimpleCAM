@@ -21,6 +21,7 @@ class CycleMillPolygonPocket(Cycle):
         "CORNERS": [tr("Corners"), 6],
         "ROTATION": [tr("Rotation"), 0],
         "WIDTH": [tr("Incircle Diameter"), 10],
+        "CORNER_RADIUS": [tr("Corner Radius"), 0],
         "Z": [tr("Z Position"), 5],
         "STOCK_Z": [tr("Stock in Z"), 5],
         "HELIX_RATIO": [tr("Helix Ratio"), 0.6],
@@ -28,13 +29,14 @@ class CycleMillPolygonPocket(Cycle):
         "FINISH_PASSES": [tr("Finishing Passes"), 1],
     }
     _points = [("X_START", "Y_START")]
-    description = tr('Mills a regular polygon pocket with the first corner at the Rotation angle from X+. First clears the incircle like a circular pocket, then mills out the corners.')
+    description = tr('Mills a regular polygon pocket with the first corner at the Rotation angle from X+. First clears the incircle like a circular pocket, then mills out the corners with smaller and smaller arcs.')
     _hints = {
         'X_START': tr('Center of the polygon.'),
         'Y_START': tr('Center of the polygon.'),
         'CORNERS': tr('Corners: number of corners, **at least 3**. With Rotation 0 the first corner is in X+: 6 has its flats parallel to X, 4 is a diamond.'),
         'ROTATION': tr('Rotation: angle of the first corner in degrees from X+, **counterclockwise**. E.g. 45 turns a square with 4 corners so that its sides are parallel to X and Y.'),
         'WIDTH': tr('Incircle Diameter: diameter of the circle touching all flats. For an even number of corners this is the **width across flats**, e.g. 13 for an M8 nut.'),
+        'CORNER_RADIUS': tr('Corner Radius: radius of the finished corners. **0 leaves the radius of the tool**, else it must be at least the tool radius and at most half the Incircle Diameter. **A radius clearly larger than the tool is easier on it**, in a corner as small as the tool more of the cutter is engaged.'),
         'HELIX_RATIO': tr('Helix Ratio: radius of the helix entry of the circular pocket that clears the center, as a fraction of the tool radius (helix radius = tool radius × ratio).'),
     }
 
@@ -42,17 +44,25 @@ class CycleMillPolygonPocket(Cycle):
         # the current number of corners, the rotation larger than 0 so that its angle can be seen
         corners = min(max(int(self.value("CORNERS")), 3), 12)
         width, rotation = 36, 25
-        cut = sketch.polygon(0, 0, corners, width, rotation)
-        size = width / 2 / np.cos(np.pi / corners) + 5
+        r_corner = 5
+        reach = (width / 2 - r_corner) / np.cos(np.pi / corners) # to the centers of the corner radii
+        middles = sketch.polygon(0, 0, corners, width - 2 * r_corner, rotation)
+        directions = [rotation + 360 * i / corners for i in range(corners)]
+        cut = [point for (x, y), direction in zip(middles, directions)
+               for point in sketch.arc(x, y, r_corner, direction - 180 / corners, direction + 180 / corners, 8)]
+        tips = [((reach + r_corner) * np.cos(np.deg2rad(direction)), (reach + r_corner) * np.sin(np.deg2rad(direction)))
+                for direction in directions]
+        size = reach + r_corner + 5
         flat = np.deg2rad(rotation + 180 / corners)
         across = (width / 2 * np.cos(flat), width / 2 * np.sin(flat))
         return [sketch.Area([(-size, -size), (size, -size), (size, size), (-size, size)], "stock"),
                 sketch.Area(cut, "cut"),
                 sketch.Line(cut + cut[:1], "wall"),
-                *[sketch.Point(corner, ("CORNERS",)) for corner in cut],
+                *[sketch.Point(corner, ("CORNERS",)) for corner in tips],
                 sketch.Line([(0, 0), (size, 0)], "axis"),
-                sketch.Line([(0, 0), cut[0]], "edge", ("ROTATION",)),
+                sketch.Line([(0, 0), tips[0]], "edge", ("ROTATION",)),
                 sketch.angle(0, 0, 12, 0, rotation, ("ROTATION",)),
+                sketch.radius(*middles[1], r_corner, directions[1], ("CORNER_RADIUS",)),
                 sketch.Line(sketch.circle(0, 0, 4), "path", ("HELIX_RATIO",)),
                 sketch.Point((0, 0), ("X_START", "Y_START")),
                 sketch.Dim((-across[0], -across[1]), across, ("WIDTH",))]
@@ -60,12 +70,27 @@ class CycleMillPolygonPocket(Cycle):
     def corners(self):
         return max(int(self.value("CORNERS")), 3)
 
+    def corner_radius(self, tool_radius):
+        # of the finished corners: CORNER_RADIUS, but at least what the tool leaves and at most the incircle
+        return max(min(self.value("CORNER_RADIUS"), self.value("WIDTH") / 2), tool_radius)
+
     def errors(self, tool):
         errors = self.stock_z_errors(tool)
         errors += self.finish_errors(tool)
         if int(self.value("CORNERS")) < 3:
             errors.append(CycleError(tr("Corners ({count}) must be at least 3.").format(count=int(self.value('CORNERS'))),
                                      "CORNERS"))
+        r_corner = self.value("CORNER_RADIUS")
+        if r_corner < 0:
+            errors.append(CycleError(tr("Corner Radius ({radius}) must not be negative.").format(radius=f"{r_corner:g}"),
+                                     "CORNER_RADIUS"))
+        elif r_corner > self.value("WIDTH") / 2:
+            errors.append(CycleError(tr("Corner Radius ({radius}) must be at most Incircle Diameter / 2 ({maximum}).").format(
+                radius=f"{r_corner:g}", maximum=f"{self.value('WIDTH') / 2:g}"), "CORNER_RADIUS"))
+        elif tool is not None and 0 < r_corner < tool.values["diameter"] / 2:
+            errors.append(CycleError(tr("Corner Radius ({radius}) must be 0 (the radius of the tool) or at least the "
+                                        "tool radius ({tool}).").format(
+                radius=f"{r_corner:g}", tool=f"{tool.values['diameter'] / 2:g}"), "CORNER_RADIUS"))
         if tool is not None:
             r_tool = tool.values["diameter"] / 2
             inside = r_tool + self.finish_allowance(tool)
@@ -79,12 +104,13 @@ class CycleMillPolygonPocket(Cycle):
         self.params["ROTATION"][1] += angle_deg
 
     def cut_shape(self, tool_radius):
-        return RegularPolygon(self.value("X_START"), self.value("Y_START"), self.corners(), self.value("WIDTH"), tool_radius,
-                              self.value("ROTATION"))
+        return RegularPolygon(self.value("X_START"), self.value("Y_START"), self.corners(), self.value("WIDTH"),
+                              self.corner_radius(tool_radius), self.value("ROTATION"))
 
     def outline(self, tool_radius):
-        # outline in machine coordinates: the flats are on the incircle, the corners rounded with the tool radius
+        # outline in machine coordinates: the flats are on the incircle, the corners rounded with corner_radius()
         corners = self.corners()
+        tool_radius = self.corner_radius(tool_radius)
         s = max(0, self.params["WIDTH"][1] / 2 - tool_radius) / np.cos(np.pi / corners) # center to corner of the tool path
         points = []
         for corner in range(corners):

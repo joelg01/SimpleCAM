@@ -595,20 +595,76 @@ def polygon_geometry(corners, rotation):
     return t_cos, flat, directions
 
 
+def corner_engagement(r_from, r_to, half, r_tool):
+    # largest engagement angle of the tool while it cuts a corner with a path radius of r_to, after the same corner was
+    # cut with r_from. Both arcs touch the two flats, half: angle from the normal of a flat to the corner (radians)
+    shift = (r_from - r_to) / math.cos(half) # between the centers of the arcs, towards the corner
+    largest = 0
+    for k in range(5): # from the start of the arc to its middle, afterwards it gets less
+        angle = half * k / 4 # of the tool center on the new arc, from the normal of the flat
+        x = shift * math.cos(half) + r_to * math.cos(angle)
+        y = shift * math.sin(half) + r_to * math.sin(angle)
+        distance = math.hypot(x, y) # from the center of the old arc
+        if distance == 0:
+            continue
+        cos = ((r_from + r_tool) ** 2 - distance ** 2 - r_tool ** 2) / (2 * distance * r_tool)
+        largest = max(largest, math.acos(min(max(cos, -1), 1)) + math.atan2(y, x) - angle)
+    return largest
+
+
+def corner_radii(r_start, r_end, half, step_xy, r_tool):
+    # path radii that clear a corner from the arc r_start down to r_end, each as small as the engagement of a straight
+    # cut with step_xy allows. The last bit goes in one thin cut: into a corner as small as the tool the angle can't stay
+    allowed = math.acos(max(1 - step_xy / r_tool, -1))
+    depth = 1 / math.cos(half) - 1 # cut into the corner per radius
+    radii = []
+    r = r_start
+    while r - r_end > 1e-6:
+        if (r - r_end) * depth <= step_xy / 4 or corner_engagement(r, r_end, half, r_tool) <= allowed:
+            r = r_end
+        else:
+            low, high = r_end, r # too much, nothing to cut
+            for _ in range(30):
+                middle = (low + high) / 2
+                if corner_engagement(r, middle, half, r_tool) <= allowed:
+                    high = middle
+                else:
+                    low = middle
+            r = max(min(high, r - step_xy / 10), r_end) # always goes on
+        radii.append(r)
+    return radii
+
+
 def mill_polygon_pocket(path, p, t):
     x0, y0, corners, rotation = p["X_START"], p["Y_START"], int(p["CORNERS"]), p["ROTATION"]
     r_final, z0, stock_z, helix_ratio = p["WIDTH"] / 2, p["Z"], p["STOCK_Z"], p["HELIX_RATIO"]
+    r_corner = p["CORNER_RADIUS"]
     allowance = finish_allowance(p, t.a)
-    r_pocket = r_final - allowance # of the roughing
     r_tool = t.r_tool
-    t_cos, flat, directions = polygon_geometry(corners, rotation)
-    stock_xy = (r_pocket - r_tool) / t_cos - (r_pocket - r_tool)
+    half = math.pi / corners
+    t_cos, _, directions = polygon_geometry(corners, rotation)
+    normals = [polygon_geometry(corners, rotation + 360 * k / corners)[1] for k in range(corners)] # after corner k
     save = z_save(p)
     passes_z = ceil((stock_z + STARTING_DISTANCE) / t.step_z)
     step_z = (stock_z + STARTING_DISTANCE) / passes_z
-    step_xy = min(t.a / min(step_z, stock_z), r_tool * 1.5, r_tool * 1.75 * t_cos, stock_xy)
-    passes_xy = ceil(stock_xy / step_xy)
-    step_xy = stock_xy / passes_xy
+    step_xy = min(t.a / min(step_z, stock_z), r_tool * 1.5)
+
+    def path_radius(d):
+        # corner radius of the tool path d inside the finished walls, 0: a sharp corner, the tool leaves its own radius
+        r = min(r_corner, r_final) - r_tool - d
+        return r if r > 0.01 else 0
+
+    def tangent(r, radius, k, normal):
+        # where the arc in corner k (path radius, flats of the path at r) touches the flat with this normal
+        s = (r - radius) / t_cos
+        return x0 + s * directions[k][0] + radius * normal[0], y0 + s * directions[k][1] + radius * normal[1]
+
+    def corner_arc(r, radius, k, f = None):
+        # along the flat before corner k to its arc and around it
+        before = normals[k - 1]
+        path.line(*tangent(r, radius, k, before), f=f)
+        if radius > 0:
+            path.arc(True, *tangent(r, radius, k, normals[k]), 0 - radius * before[0], 0 - radius * before[1])
 
     # the incircle first (roughed only, the finishing passes go around the polygon), the corners afterwards
     mill_circular_pocket(path, {"X_START": x0, "Y_START": y0, "DIAMETER": 2 * r_final, "Z": z0, "STOCK_Z": stock_z,
@@ -617,28 +673,31 @@ def mill_polygon_pocket(path, p, t):
     path.start(t.tool, t.rpm, save)
     path.line(x0, y0)
     path.line(z=save, f=TRAVEL_FEED)
-    # every pass enters in the middle of a flat, that is always inside the cleared incircle
+    # every corner with arcs of a smaller and smaller radius, so the tool never runs straight into it. The way back to
+    # the next arc is straight through the cleared area
+    r = r_final - allowance - r_tool # from the center to the flats of the roughing path
+    radii = corner_radii(r, path_radius(allowance), half, step_xy, r_tool)
+    feed = t.feed / 1.5 # the outside of the tool path is faster on the arcs
+    inside = max(r - 0.5, 0) # where the tool goes down, in the cleared incircle
+    flat = normals[-1]
     for i in range(passes_z):
         z = z0 + (passes_z - 1 - i) * step_z
-        for j in range(passes_xy):
-            offset = (passes_xy - 1 - j) * step_xy + r_tool
-            r = r_pocket - offset
-            s = r / t_cos
-            path.line(x0 + r * flat[0], y0 + r * flat[1])
-            path.line(z=z, f=t.feed)
-            for k in range(1, corners + 1):
-                corner = directions[k % corners]
-                path.line(x0 + s * corner[0], y0 + s * corner[1])
-            path.line(x0 + r * flat[0], y0 + r * flat[1])
-    r = r_pocket - r_tool
+        path.line(x0 + inside * flat[0], y0 + inside * flat[1], f=TRAVEL_FEED)
+        path.line(z=z, f=t.feed)
+        for k in range(corners):
+            previous = r
+            for radius in radii:
+                path.line(*tangent(r, previous, k, normals[k - 1]), f=TRAVEL_FEED)
+                corner_arc(r, radius, k, feed)
+                path.line(*tangent(r, previous, k, normals[k])) # to where the previous arc has cut
+                previous = radius
+    path.line(x0 + inside * flat[0], y0 + inside * flat[1], f=TRAVEL_FEED)
     for offset in finish_offsets(p):
         r = r_final - r_tool - offset
-        s = r / t_cos
         path.line(x0 + r * flat[0], y0 + r * flat[1], f=t.feed_finish)
-        for k in range(1, corners + 1):
-            corner = directions[k % corners]
-            path.line(x0 + s * corner[0], y0 + s * corner[1])
+        for k in range(corners):
+            corner_arc(r, path_radius(offset), k)
         path.line(x0 + r * flat[0], y0 + r * flat[1])
-    path.line(x0 + (r - 0.1) * flat[0], y0 + (r - 0.1) * flat[1])
+    path.line(x0 + inside * flat[0], y0 + inside * flat[1])
     path.line(z=save, f=TRAVEL_FEED)
     finish(path)

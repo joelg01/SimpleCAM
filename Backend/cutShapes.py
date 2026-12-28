@@ -154,7 +154,7 @@ class RoundedRect:
 
 
 class RegularPolygon:
-    """Regular polygon with its first corner rotation degrees from X+, width is the incircle diameter, corners rounded with radius (the tool radius)."""
+    """Regular polygon with its first corner rotation degrees from X+, width is the incircle diameter, corners rounded with radius (at least the tool radius)."""
     def __init__(self, x, y, corners, width, radius, rotation = 0):
         self.x = x
         self.y = y
