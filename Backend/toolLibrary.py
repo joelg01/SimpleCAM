@@ -6,6 +6,7 @@ import re
 import shutil
 
 from Backend.i18n import tr
+from Backend.machineLimits import DEFAULT_LIMITS
 from Backend.tool import Tool, speed_and_feed
 
 DEFAULT_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "../Tools/tools.json"))
@@ -155,8 +156,9 @@ class ToolLibrary:
     cutter and length. A program chooses its material (on the Stock entry), its tool changes write the data of the
     tool in that material (resolve()). Tool numbers, cutter ids and material names are unique.
     """
-    def __init__(self, file_path = DEFAULT_PATH):
+    def __init__(self, file_path = DEFAULT_PATH, machine_model = None):
         self.file_path = file_path
+        self.machine_model = machine_model # its spindle and axes limit the RPM and feeds, None: the defaults
         self.cutters = []
         self.materials = []
         self.cutting_data = []
@@ -365,10 +367,12 @@ class ToolLibrary:
         return sorted((entry for entry in self.cutting_data if entry.material == name),
                       key=lambda entry: order.get(entry.cutter, len(order)))
 
-    @staticmethod
-    def calculated(cutter, entry):
+    def limits(self):
+        return DEFAULT_LIMITS if self.machine_model is None else self.machine_model.machine_limits()
+
+    def calculated(self, cutter, entry):
         # (rpm, feed, finishing feed, plunge feed) of a cutter with cutting data, like the Tool macro
-        return speed_and_feed({**cutter.values, **entry.values})
+        return speed_and_feed({**cutter.values, **entry.values}, self.limits())
 
     ############################### Tools as the machine gets them
 
@@ -384,6 +388,7 @@ class ToolLibrary:
         result.values["length"] = tool.length
         result.shank_diameter = cutter.shank()
         result.corner_radius = cutter.corner()
+        result.limits = self.limits()
         return result
 
     def resolve(self, number, material):

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication, QColorDialog, QFileDialog, QGridLayo
 
 from Backend.expression import evaluate
 from Backend.i18n import tr
+from Backend.machineLimits import LINEAR
 from Backend.machineModel import AXES, ConfigurationError, DEFAULT_DIRECTION, DIRECTIONS, ROTARY, TOOL, WORKPIECE
 from Frontend.colors import Colors, selected_item_style
 from Frontend.CustomElements.bottomBar import ActionBar
@@ -32,7 +33,16 @@ OVERVIEW = tr("The 3D model of the machine: one **STL file per part that moves a
               "part that carries it and choose the axis that moves it. The sliders below the view move the axes to check "
               "it.\nExport all STL files **in mm, Z up, from the same zero with every axis at 0**, then they fit together "
               "without placing them. Changes are saved right away.")
+MACHINE_OVERVIEW = tr("**Machine Data**: what the spindle and the axes can do. The programs use it for the RPM, the feeds and the "
+                      "time of the simulation, **also without a 3D model**. Changes are saved right away.")
 HINTS = {
+    "spindle": tr("**Spindle Speed**: the slowest and fastest RPM of the spindle. A tool whose cutting speed needs another one "
+                  "runs at the limit, its feeds follow the RPM. **The Klipper macros Set_Spindle_RPM and Tool have limits of "
+                  "their own (3500 and 25000), change them too**: below its minimum Set_Spindle_RPM turns the spindle off."),
+    "velocities": tr("**Max. Velocity** of the axis in mm/min (Klipper has mm/s: times 60, max_velocity and max_z_velocity in "
+                     "printer.cfg). Moves in the job and the simulation are slowed down so that no axis has to be faster. "
+                     "**Travel moves run at 15000 mm/min at most.** With B turned the limits stay with the axes of the "
+                     "machine."),
     "name": tr("**Name** of the part in the list."),
     "parent": tr("**Attached to**: the part that carries this one and takes it along when it moves, e.g. the spindle head "
                  "on the Z carriage. The frame isn't attached to anything."),
@@ -160,7 +170,7 @@ class MachineModelPage(QWidget):
         self.load_tree(part)
         self.load_sliders()
         self.select(part)
-        if not self.view.fitted:
+        if self.model.parts and not self.view.fitted:
             QTimer.singleShot(0, self.view.fit) # once the sliders have taken their space
 
     ############################### Parts
@@ -180,6 +190,9 @@ class MachineModelPage(QWidget):
                 add(part, child)
                 if part is selected:
                     self.tree.setCurrentItem(child)
+        machine = QTreeWidgetItem(self.tree.invisibleRootItem(), [tr("Machine Data")]) # no part, always the first one
+        if selected is None:
+            self.tree.setCurrentItem(machine)
         add(None, self.tree.invisibleRootItem())
         self.tree.expandAll()
         self.tree.blockSignals(False)
@@ -190,6 +203,8 @@ class MachineModelPage(QWidget):
         return f"{name}  [{part.axis}]" if part.axis else name
 
     def tree_item(self, part, item = None):
+        if part is None:
+            return self.tree.topLevelItem(0) # the machine data
         item = item or self.tree.invisibleRootItem()
         for index in range(item.childCount()):
             child = item.child(index)
@@ -204,13 +219,17 @@ class MachineModelPage(QWidget):
 
     def select(self, part):
         self.active = self.view.selected = part
-        if part is not None:
-            self.tree.blockSignals(True)
-            self.tree.setCurrentItem(self.tree_item(part))
-            self.tree.blockSignals(False)
+        self.tree.blockSignals(True)
+        self.tree.setCurrentItem(self.tree_item(part))
+        self.tree.blockSignals(False)
         self.view.refresh()
         self.load_params()
-        self.hint_label.setText(OVERVIEW, "" if part is None else self.view.file_errors.get(part.id, ""))
+        if part is None and self.model.parts:
+            self.hint_label.setText(MACHINE_OVERVIEW)
+        elif part is None:
+            self.hint_label.setText(MACHINE_OVERVIEW + "\n" + OVERVIEW)
+        else:
+            self.hint_label.setText(OVERVIEW, self.view.file_errors.get(part.id, ""))
 
     def add_clicked(self):
         files, _ = QFileDialog.getOpenFileNames(self, tr("Add STL Files"), "", tr("STL Files (*.stl);;All Files (*)"))
@@ -284,7 +303,6 @@ class MachineModelPage(QWidget):
     def show_configuration_menu(self, pos):
         menu = QMenu()
         save = menu.addAction(tr("Save Configuration"))
-        save.setEnabled(bool(self.model.parts))
         load = menu.addAction(tr("Import Configuration"))
         action = menu.exec(pos)
         if action == save:
@@ -317,7 +335,7 @@ class MachineModelPage(QWidget):
 
     def confirm_replace(self):
         # the import replaces the model and there is no undo: save it first, replace it or cancel
-        if not self.model.parts:
+        if not self.model.parts and not self.model.has_machine_data():
             return True
         box = QMessageBox(QMessageBox.Question, tr("Import Configuration"),
                           tr("The import replaces the current machine model. Save it as a configuration first?"),
@@ -349,7 +367,10 @@ class MachineModelPage(QWidget):
         self.param_widgets = {}
         part = self.active
         if part is None:
-            self.param_label.setText(tr("No part selected"))
+            self.param_label.setText(tr("Machine Data"))
+            self.add_numbers("spindle", [tr("Min. Spindle Speed"), tr("Max. Spindle Speed")], self.model.spindle)
+            self.add_numbers("velocities", [tr("Max. Velocity {axis}").format(axis=axis) for axis in LINEAR],
+                             [self.model.velocities[axis] for axis in LINEAR])
             return
         self.param_label.setText(self.part_label(part))
         row = ParameterItemWidget(tr("Name"), part.name)
@@ -397,7 +418,8 @@ class MachineModelPage(QWidget):
 
     def add_numbers(self, key, labels, values):
         for index, (label, value) in enumerate(zip(labels, values)):
-            row = ParameterItemWidget(label, value)
+            whole = key in ("spindle", "velocities") and value == int(value) # shown without decimals
+            row = ParameterItemWidget(label, int(value) if whole else value)
             row.input.textChanged.connect(partial(self.number_changed, key, index, values))
             self.add_row(key, row, index)
 
@@ -437,15 +459,23 @@ class MachineModelPage(QWidget):
         value = evaluate(text)
         if value is None:
             return # incomplete input like "" or "-", keep the last value
-        if key == "limits":
+        if key == "velocities":
+            valid = value > 0
+            self.param_widgets[key, index].set_error(not valid)
+            if valid: # else the last valid one stays
+                self.model.velocities[LINEAR[index]] = float(value)
+                self.model.save()
+            return
+        if key in ("limits", "spindle"):
             limits = [value if i == index else evaluate(self.param_widgets[key, i].input.text()) for i in range(2)]
-            valid = None not in limits and limits[0] < limits[1]
+            valid = None not in limits and (limits[0] < limits[1] if key == "limits" else self.model.valid_spindle(*limits))
             for i in range(2):
                 self.param_widgets[key, i].set_error(not valid)
             if not valid:
-                return # the last valid travel stays
-            values[:] = limits
-            self.load_sliders()
+                return # the last valid values stay
+            values[:] = [float(limit) for limit in limits]
+            if key == "limits":
+                self.load_sliders()
         else:
             values[index] = value
         self.model.save()

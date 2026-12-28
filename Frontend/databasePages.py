@@ -30,7 +30,7 @@ LIST_STYLE = f"""
 TABLE_HINTS = {
     "": tr("Click a value or its column for an explanation. **Double-click or type to change it**, it is saved right "
            "away. A right-click deletes the cutting data of a row."),
-    "rpm": tr("RPM: calculated like the machine does: cutting speed × 1000 / (π × diameter), limited to 3500 - 25000."),
+    "rpm": tr("RPM: calculated like the machine does: cutting speed × 1000 / (π × diameter), within the range of the spindle in the machine data (Settings)."),
     "feed": tr("Feed in mm/min: RPM × feed per tooth × tooth count."),
     "feed_finish": tr("Finish Feed in mm/min: RPM × finishing feed per tooth × tooth count."),
     "feed_plunge": tr("Plunge Feed in mm/min: RPM × plunge feed per tooth × tooth count."),

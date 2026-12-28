@@ -47,8 +47,8 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
 
         # Create pages
-        self.library = ToolLibrary() # one tool library for all pages
         self.machine_model = MachineModel()
+        self.library = ToolLibrary(machine_model=self.machine_model) # one tool library for all pages
         self.main_page = MainPage(self.library, self.machine_model) # simulates the program on the machine model
         self.machine_page = MachinePage(self.main_page, self.library) # runs the program of the main page
         self.prepare_page = PreparePage(self.library) # tools, DXF import

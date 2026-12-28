@@ -1,5 +1,6 @@
 import math
 
+from Backend.machineLimits import DEFAULT_LIMITS
 from Backend.profilePath import number
 
 
@@ -33,8 +34,11 @@ class Toolpath:
     pocket inside a polygon pocket). spindle_rpm: the spindle already runs at this RPM when the path begins (the
     previous cycle of the job kept it running), keep_spindle: the next cycle of the job runs at the same RPM, text()
     leaves out the stop at the end.
+    limits: the MachineLimits, a move is written with a lower feed where an axis can't move as fast. The events keep the
+    feed the cycle gave, TRAVEL_FEED marks the travel moves in them.
     """
-    def __init__(self, spindle_rpm = None, keep_spindle = False):
+    def __init__(self, spindle_rpm = None, keep_spindle = False, limits = DEFAULT_LIMITS):
+        self.limits = limits
         self.lines = []
         self.moves = []
         self.events = [] # everything in order as the cycle gave it: ("move", Move), ("spindle", rpm), ("dwell", ms),
@@ -90,9 +94,10 @@ class Toolpath:
     def retract(self, z, feed):
         # up to z, or stays where it is if it is higher: the only move that depends on where the machine is
         self.flush_stop()
-        self.lines.append(f"Retract_Z Z={number(z)} F={number(feed)}")
+        written = self.limits.line_feed((0, 0, 0), (0, 0, 1), feed)
+        self.lines.append(f"Retract_Z Z={number(z)} F={number(written)}")
         self.events.append(("retract", z, feed))
-        self.feed = self.written_feed = feed
+        self.feed, self.written_feed = feed, written
         self.position[2] = None if self.position[2] is None else max(self.position[2], z)
 
     def line(self, x = None, y = None, z = None, f = None):
@@ -103,10 +108,11 @@ class Toolpath:
         given = [value is not None for value in (x, y, z)]
         known = all(value is not None for value in start)
         length = math.dist(start, end) if known else 0.0
-        count = self.pieces(length, feed) if known else 1
+        written = self.limits.line_feed(start, end, feed)
+        count = self.pieces(length, written) if known else 1
         for k in range(1, count + 1):
             point = [s + (e - s) * k / count if known else e for s, e in zip(start, end)]
-            self.write_move("G1", point, given, feed)
+            self.write_move("G1", point, given, written)
         self.add_move(start, end, feed)
 
     def arc(self, ccw, x, y, i, j, z = None, f = None):
@@ -120,7 +126,8 @@ class Toolpath:
         sweep = arc_sweep(start, end, center, ccw)
         radius = math.hypot(i, j)
         dz = (end[2] - start[2]) if start[2] is not None and end[2] is not None else 0.0
-        count = self.pieces(math.hypot(radius * abs(sweep), dz), feed)
+        written = self.limits.arc_feed(radius * abs(sweep), dz, feed)
+        count = self.pieces(math.hypot(radius * abs(sweep), dz), written)
         angle0 = math.atan2(start[1] - center[1], start[0] - center[0])
         piece_start = start
         for k in range(1, count + 1):
@@ -134,7 +141,7 @@ class Toolpath:
             if z is not None:
                 words.append(f"Z{number(point[2])}")
             words += [f"I{number(center[0] - piece_start[0])}", f"J{number(center[1] - piece_start[1])}"]
-            self.write(("G3" if ccw else "G2") + " " + " ".join(words), feed)
+            self.write(("G3" if ccw else "G2") + " " + " ".join(words), written)
             piece_start = point
         self.position = list(end)
         self.moves.append(Move(tuple(start), tuple(end), feed, center, ccw))

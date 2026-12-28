@@ -125,7 +125,7 @@ The **3D** tab shows the part after the selected cycle (or all cycles), with the
 - With a **machine model** (Settings > Edit Machine Model) the 3D view shows the machine too: it stands still, and the workpiece moves with its table. The row below shows the positions of its axes, **red past their travel**, and "Doesn't fit on the machine" counts the cycles that go past it. **Datum X, Y and Z of the Stock** place the part on the machine: where the workpiece zero is, measured from the workpiece point of the model on the table. With the zero on top of the stock, Datum Z is the thickness of the stock. With **Center on Table** the stock stands with its middle on the workpiece point. **The datum is only for the simulation, the real machine uses its own zero**. **Machine** shows or hides it, a part that hides the view can be turned off in the editor (Visible).
 - **Collisions** are checked in the background after every change: travel moves into the material, the shank of the tool where a cut is deeper than the cutter length (with a shank thicker than the cutter), and with a machine model its parts against each other, against the tool and against the stock block, also while the rotary axes turn between the cycles. Parts attached to each other and parts that can't move against each other aren't checked against each other. "Collisions" counts them per cycle, its tooltip lists them and a click goes to the next one. **Red marks on the time** show when, the text after the running cycle says what collides, and the 3D view draws the tool and the parts red.
 - **A cycle needs a tool with cutting data** for the material of the Stock, else its moves can't be calculated. "Not simulated" counts those cycles, its tooltip says why.
-- The time comes from the feeds at 100 %. Acceleration, tool changes and turning the rotary axes aren't in it, **the machine takes longer**. Custom G-code isn't simulated.
+- The time comes from the feeds at 100 % and the largest velocities of the axes in the machine data. Acceleration, tool changes and turning the rotary axes aren't in it, **the machine takes longer**. Custom G-code isn't simulated.
 """)),
     (N_("Keyboard Shortcuts"), "SHORTCUTS"),
     (N_("Tools"), tr("""
@@ -188,7 +188,7 @@ The **Machine** page runs the program of the Program page on the machine, throug
 
 - **Format**: Klipper (the job of the Machine page as a file, it needs the macros of SimpleCAM), GRBL, LinuxCNC, Mach3, Fanuc / Haas or Marlin. The dialog says what each one needs.
 - **Clearance Height**: a Z above the stock and all clamps. The tool goes there at the start, before and after a tool change and at the end. **Set the work zero before the start**, the file uses the one the machine has.
-- **Max. Spindle Speed**: a cycle that needs more runs at this speed, with its feeds reduced by the same factor. The app calculates speeds from 3500 to 25000 RPM, so check slower cycles too if the spindle has a higher minimum.
+- **Max. Spindle Speed**: a cycle that needs more runs at this speed, with its feeds reduced by the same factor. It starts at the maximum of the machine data. The minimum spindle speed comes from there too, so set it for the machine you export for.
 - **One File per Tool**: for machines without a tool change. Run the files in the order of their numbers, change the tool and set Z zero between them.
 - LinuxCNC, Mach3 and Fanuc / Haas take **the tool lengths from the table of the controller**, not from the tools of the app. The T numbers have to match.
 - **Rotary axes** (Rotate Axes, Rotary Pattern) only work in the Klipper format. Custom G-code is written unchanged.
@@ -205,7 +205,14 @@ The **Settings** page chooses the language of the app, its color theme and how t
 - Programs and the tool database are saved the same way in every language, a program can be opened in either.
 """)),
     (N_("Machine Model"), tr("""
-**Settings > Edit Machine Model** puts a 3D model of the machine together from STL files. The simulation shows it, see below.
+**Settings > Edit Machine Model** holds the data of the machine and puts a 3D model of it together from STL files. The simulation shows it, see below.
+
+## Machine Data
+The first entry of the list. The programs use it also without a 3D model.
+- **Min. and Max. Spindle Speed**: the RPM of a tool come from its cutting speed and stay in this range, its feeds follow the RPM. The Klipper macros Set_Spindle_RPM and Tool have limits of their own (3500 and 25000), **change them too**: below its minimum Set_Spindle_RPM turns the spindle off.
+- **Max. Velocity X, Y and Z** in mm/min: moves in the job for Klipper and in the simulation are slowed down so that no axis has to be faster. Travel moves run at 15000 mm/min at most. Klipper has these values in mm/s in printer.cfg (max_velocity, max_z_velocity), times 60.
+
+## 3D Model
 
 - Export **one STL file per part that moves as one piece** (frame, carriages, head, table), in mm, Z up, all from the same zero and with every axis at 0. Then they fit together without placing them.
 - **Add STL** copies the files into the folder Machine of the app. **Modify** (or a right-click on a part) replaces the file of a part or deletes the part.

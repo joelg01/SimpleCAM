@@ -1,7 +1,7 @@
 """
 The moves of a program on a time axis, for the simulation on the program page. They come from Program.job_entries(), the
 same Toolpaths the G-code job is written from, so the simulation shows the moves the machine gets.
-The times come from the feeds at 100 %: without acceleration, tool changes, turning the rotary axes and the moves to and
+The times come from the feeds at 100 % and the largest velocities of the axes (MachineLimits): without acceleration, tool changes, turning the rotary axes and the moves to and
 from the program.
 """
 import math
@@ -148,13 +148,17 @@ class Timeline:
             start, position = position, target
             if None in start or None in target or feed <= 0:
                 continue
+            travel = feed >= TRAVEL_FEED
             if center is None:
                 points, length = [tuple(target)], math.dist(start, target)
+                feed = path.limits.line_feed(start, target, feed)
             else:
                 points, length = arc_points(start, target, center, move.ccw)
+                height = target[2] - start[2]
+                feed = path.limits.arc_feed(math.sqrt(max(length ** 2 - height ** 2, 0)), height, feed)
             if length <= 0:
                 continue
-            kind = TRAVEL if feed >= TRAVEL_FEED else PLUNGE if target[2] < start[2] - 1e-9 else CUT
+            kind = TRAVEL if travel else PLUNGE if target[2] < start[2] - 1e-9 else CUT
             for point in points:
                 self.add(start, point, kind, length / feed * 60 / len(points), feed)
                 start = point

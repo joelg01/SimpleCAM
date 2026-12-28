@@ -337,7 +337,7 @@ class Cycle:
         problems = self.all_errors(tool) + [error for pattern in parents for error in pattern.errors(tool)]
         if problems:
             raise ToolpathError(" ".join(error.text for error in problems))
-        path = Toolpath(spindle_rpm)
+        path = Toolpath(spindle_rpm, limits=tool.limits)
         for line in self.create_gcode().splitlines():
             path.comment(line.lstrip("; "))
         try:

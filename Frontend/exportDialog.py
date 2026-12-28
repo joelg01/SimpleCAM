@@ -39,7 +39,7 @@ class ExportDialog(QDialog):
         self.clearance_row = ParameterItemWidget(tr("Clearance Height"), 25.0)
         self.clearance_row.setToolTip(tr("Z in program coordinates above the stock and all clamps. The tool goes there "
                                          "at the start, before and after a tool change and at the end."))
-        self.rpm_row = ParameterItemWidget(tr("Max. Spindle Speed"), 25000)
+        self.rpm_row = ParameterItemWidget(tr("Max. Spindle Speed"), 0)
         self.rpm_row.setToolTip(tr("RPM of the spindle of this machine. A cycle that needs more runs at this speed, with "
                                    "its feeds reduced by the same factor."))
         self.separate_row = ParameterCheckboxWidget(tr("One File per Tool"))
@@ -88,7 +88,7 @@ class ExportDialog(QDialog):
         self.warnings = [] if self.problems else cls.warnings(self.program, self.library)
         self.description.setText(HintBar.to_html(cls.description))
         prefix = f"export/{cls.key}/"
-        defaults = ExportOptions(separate=cls.default_separate)
+        defaults = ExportOptions(max_rpm=round(self.library.limits().spindle[1]), separate=cls.default_separate)
         self.clearance_row.input.setText(f"{settings().value(prefix + 'clearance', defaults.clearance, type=float):g}")
         self.rpm_row.input.setText(str(settings().value(prefix + "max_rpm", defaults.max_rpm, type=int)))
         self.separate_row.input.setChecked(cls.separate_only

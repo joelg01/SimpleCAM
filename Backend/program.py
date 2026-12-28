@@ -410,6 +410,7 @@ class Program:
                 entries.append(JobEntry(row, frame, cycle.program_gcode(tool, self.parents(row))))
                 running = None
                 continue
+            tool.limits = tool.limits.turned(frame) # the Tool was made for this step
             rpm = tool.speed_and_feed()[0]
             keeps = running == (tool.number, rpm)
             try:

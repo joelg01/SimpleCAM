@@ -1,11 +1,13 @@
 from Backend.i18n import tr
+from Backend.machineLimits import DEFAULT_LIMITS
 
 
 class Tool:
     """
     The complete data of a tool as the machine gets it: the cutter, its length in the holder and the cutting data for
     one material (Backend/toolLibrary.py puts it together). The fields match the parameters of the Klipper macro Tool
-    (Macros/CNC_Mill/Tool.cfg). speed_and_feed() calculates RPM and feeds for the moves, the same way as the macro.
+    (Macros/CNC_Mill/Tool.cfg). speed_and_feed() calculates RPM and feeds for the moves, the same way as the macro
+    but with the spindle range of the machine data (limits).
     """
     # key: (parameter of the Tool macro, display label, type, default)
     # the order is the input order on the tools page and in the macro
@@ -37,7 +39,7 @@ class Tool:
         "cutter_length": tr("Cutter Length: usable length of the cutting edges. A cycle that cuts deeper aborts with an error."),
         "tooth_count": tr("Tooth Count: number of flutes, used for the feed (RPM * feed per tooth * tooth count)."),
         "feed_per_tooth": tr("Feed per Tooth in mm, from the cutting data of the tool and material."),
-        "cutting_speed": tr("Cutting Speed in m/min, gives the RPM. The spindle is limited to 3500 - 25000 RPM."),
+        "cutting_speed": tr("Cutting Speed in m/min, gives the RPM, within the range of the spindle in the machine data (Settings)."),
         "cutting_area": tr("Cutting Cross-Section in mm²: maximum engaged area (depth * width), "
                         "the cycles use it to limit the stepover (area / depth) and the depth of full-width cuts like slots."),
         "step_z": tr("Step Z: maximum depth per pass in mm."),
@@ -60,6 +62,7 @@ class Tool:
         self.material = "" # the material of the cutting data, for the comment in a program
         self.shank_diameter = None # of the cutter above the cutting part, only for the drawing (None: the diameter)
         self.corner_radius = 0.0 # of the cutting edge at the tip, at most the radius (ball end mill); CAM only
+        self.limits = DEFAULT_LIMITS # MachineLimits, the library sets those of the machine model
         self.values = {key: field[3] for key, field in self.fields.items()}
 
     def set_value(self, key, value):
@@ -71,7 +74,7 @@ class Tool:
         return f"T{self.number}"
 
     def speed_and_feed(self):
-        return speed_and_feed(self.values)
+        return speed_and_feed(self.values, self.limits)
 
     ############################### G-code for the machine
 
@@ -130,13 +133,13 @@ class Tool:
         return tool
 
 
-def speed_and_feed(values):
-    # same calculation as the Tool macro: (rpm, feed, finishing feed, plunge feed) from the values of Tool.fields
+def speed_and_feed(values, limits = DEFAULT_LIMITS):
+    # same calculation as the Tool macro, within the spindle range of the MachineLimits: (rpm, feed, finishing feed, plunge feed) from the values of Tool.fields
     d = values["diameter"]
     if d <= 0:
         return 0, 0, 0, 0
     rpm = int(values["cutting_speed"] * 1000 / 3.14159265 / d)
-    rpm = min(25000, max(rpm, 3500))
+    rpm = limits.rpm(rpm)
     z = values["tooth_count"]
     return (rpm, int(rpm * values["feed_per_tooth"] * z), int(rpm * values["feed_per_tooth_finish"] * z),
             int(rpm * values["feed_per_tooth_plunge"] * z))
