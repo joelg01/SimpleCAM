@@ -2,7 +2,7 @@ import numpy as np
 from PySide6.QtWidgets import QMessageBox
 
 from Backend.cycle import Cycle
-from Backend.contours import ContourSelection
+from Backend.contours import POCKET, ContourSelection
 from Backend.history import History
 import Backend.Cycles # registers all cycle classes
 from Backend.Cycles.cycleRotateAxes import CycleRotateAxes
@@ -54,17 +54,21 @@ class MainPageHandler:
         return end
 
     def add_from_contours(self, kind, library):
-        # makes a cycle of each chosen contour that can become this kind, returns them
+        # makes a cycle of each chosen contour that can become this kind. Returns them, and for pockets the number of
+        # lines in them that aren't islands because they are open
         program = self.active_program
         drawing = self.active_cycle
         end = self.section_end(self.active_cycle_index)
         radius = program.tool_radius(end - 1, library)
-        cycles = [contour.cycle(kind, drawing.value("Z"), radius) for contour in self.contour_selection().contours()
-                  if contour.possible(kind)]
+        if kind == POCKET:
+            chosen, lost = self.contour_selection().pockets()
+        else:
+            chosen, lost = [(contour, ()) for contour in self.contour_selection().contours() if contour.possible(kind)], 0
+        cycles = [contour.cycle(kind, drawing.value("Z"), radius, islands) for contour, islands in chosen]
         self.change_level(cycles, drawing.level)
         program.program_array[end:end] = cycles
         program.fix_structure()
-        return cycles
+        return cycles, lost
 
     def shown_rows(self):
         # the selected cycles as the views highlight them, a pattern with the cycles in it

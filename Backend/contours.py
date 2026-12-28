@@ -1,7 +1,10 @@
 import numpy as np
+from manifold3d import CrossSection, FillRule
 
+from Backend.contourPocket import islands_text
 from Backend.Cycles.cycleDrillHole import CycleDrillHole
 from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
+from Backend.Cycles.cycleMillContourPocket import CycleMillContourPocket
 from Backend.Cycles.cycleMillProfile import CycleMillProfile
 from Backend.profilePath import PathError
 
@@ -11,6 +14,7 @@ from Backend.profilePath import PathError
 
 # what a contour can become, the closed ones first
 POCKET, INSIDE, OUTSIDE, DRILL, LEFT, RIGHT = "pocket", "inside", "outside", "drill", "left", "right"
+INSIDE_TOLERANCE = 0.01 # how far a contour can stick out of one it is inside
 CIRCLE_TOLERANCE = 1e-3 # between the centers and radii of arcs that are one circle
 
 
@@ -40,13 +44,31 @@ class Contour:
         x = x0[crossing] + (point[1] - y0[crossing]) * (x1 - x0)[crossing] / (y1 - y0)[crossing]
         return bool(np.count_nonzero(x > point[0]) % 2)
 
+    def bounds(self):
+        points = self.path.points()
+        return points.min(axis=0), points.max(axis=0)
+
+    def section(self):
+        # the area inside a closed contour
+        return CrossSection([self.path.points()], fillrule=FillRule.EvenOdd)
+
+    def inside(self, other):
+        # whether this closed contour lies completely inside another one, they can touch
+        low, high = self.bounds()
+        other_low, other_high = other.bounds()
+        if np.any(low < other_low - INSIDE_TOLERANCE) or np.any(high > other_high + INSIDE_TOLERANCE):
+            return False
+        area = self.section()
+        size = area.area()
+        return size < 0.999 * other.section().area() and (area - other.section()).area() <= 1e-3 * size
+
     def possible(self, kind):
         if kind in (LEFT, RIGHT):
             return not self.closed
         return self.closed and (kind != DRILL or self.circle is not None)
 
     def path_for(self, cycle):
-        # the text for the path of a Mill Profile cycle. A closed contour keeps the side of a closed path it replaces
+        # the path for a Mill Profile cycle. A closed contour keeps the side of a closed path it replaces
         # (inside or outside), else its inside gets milled
         path = self.path
         if self.closed:
@@ -59,11 +81,15 @@ class Contour:
                 pass
             if (path.signed_area() > 0) != (inside == (cycle.side() > 0)):
                 path = path.reversed()
-        return path.text()
+        return path
 
-    def cycle(self, kind, top, tool_radius):
-        # the new cycle, its material begins at the height top
-        if kind == DRILL or (kind == POCKET and self.circle is not None):
+    def cycle(self, kind, top, tool_radius, islands = ()):
+        # the new cycle, its material begins at the height top. islands: the Contours that stay standing in a pocket
+        if kind == POCKET and (islands or self.circle is None):
+            cycle = CycleMillContourPocket()
+            cycle.params["PATH"][1] = self.path.text()
+            cycle.params["ISLANDS"][1] = islands_text([island.path for island in islands])
+        elif kind in (DRILL, POCKET):
             center, radius = self.circle
             if kind == DRILL:
                 cycle = CycleDrillHole()
@@ -81,12 +107,7 @@ class Contour:
                 # the material on the left of the path: the inside of a counter-clockwise one
                 if (path.signed_area() > 0) != (kind != OUTSIDE):
                     path = path.reversed()
-                points = path.points()
-                # one tool diameter wide, or for a pocket as far as the middle can be from the wall
-                width = 2 * tool_radius
-                if kind == POCKET:
-                    width = max(width, float((points.max(axis=0) - points.min(axis=0)).min()) / 2)
-                cycle.params["STOCK_XY"][1] = round(width, 3)
+                cycle.params["STOCK_XY"][1] = round(2 * tool_radius, 3) # one tool diameter wide
             elif kind == RIGHT:
                 cycle.params["RIGHT"][1] = 1
             cycle.params["PATH"][1] = path.text()
@@ -138,15 +159,45 @@ class ContourSelection:
             found.append((order[0] if order else len(self.clicked), Contour(path)))
         return [contour for _, contour in sorted(found, key=lambda entry: entry[0])]
 
-    def has_islands(self, contours):
-        # whether a shown element that isn't chosen lies inside one of the closed contours
+    def pockets(self):
+        """
+        The pockets of the chosen closed contours: ([(Contour, its islands)], the number of lines inside them that can't
+        be islands because they are open or branch). Where chosen contours lie inside each other they are pocket and
+        island in turns. Else every closed contour of the drawing directly inside a pocket is an island.
+        """
+        chosen = [contour for contour in self.contours() if contour.closed]
+        around = {contour: [other for other in chosen if other is not contour and contour.inside(other)] for contour in chosen}
+        if any(around.values()):
+            pockets = [contour for contour in chosen if len(around[contour]) % 2 == 0]
+            return [(pocket, [contour for contour in chosen if len(around[contour]) == len(around[pocket]) + 1
+                              and pocket in around[contour]]) for pocket in pockets], 0
+        result, lost = [], 0
+        for contour in chosen:
+            islands, open_lines = self.others_inside(contour)
+            result.append((contour, islands))
+            lost += open_lines
+        return result, lost
+
+    def others_inside(self, contour):
+        # (the closed contours of the drawing directly inside a contour, the number of its other lines inside it)
         drawing = self.cycle.shown()
         matrix, offset = self.cycle.placement()
-        starts = [matrix @ drawing.segments[index].start + offset for index in drawing.shown if index not in self.elements]
-        return any(contour.contains(start) for contour in contours if contour.closed for start in starts)
-
-
-def nested(contours):
-    # whether one of the closed contours lies inside another one
-    closed = [contour for contour in contours if contour.closed]
-    return any(a is not b and a.contains(b.path.start) for a in closed for b in closed)
+        others = [index for index in drawing.shown if index not in self.elements]
+        if not others:
+            return [], 0
+        starts = np.array([drawing.segments[index].start for index in others]) @ matrix.T + offset
+        low, high = contour.bounds()
+        near = np.all((starts >= low - INSIDE_TOLERANCE) & (starts <= high + INSIDE_TOLERANCE), axis=1)
+        found, lost = [], 0
+        for group in drawing.chains(index for index, close in zip(others, near) if close):
+            try:
+                path = drawing.path(group, min(group)).transformed(lambda p: matrix @ p + offset, lambda v: matrix @ v)
+            except PathError:
+                path = None # it branches
+            if path is not None and path.closed():
+                other = Contour(path)
+                if other.inside(contour):
+                    found.append(other)
+            else:
+                lost += contour.contains(matrix @ drawing.segments[min(group)].start + offset)
+        return [island for island in found if not any(island.inside(other) for other in found if other is not island)], lost

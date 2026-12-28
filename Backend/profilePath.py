@@ -731,15 +731,16 @@ def closed_polygons(path, distance):
 
 def closed_offset(path, distance):
     # closed_polygons as paths of lines
-    paths = []
-    for polygon in closed_polygons(path, distance):
-        points = [polygon[0]]
-        for point in polygon[1:]:
-            if np.linalg.norm(point - points[-1]) > 1e-3 and np.linalg.norm(point - points[0]) > 1e-3:
-                points.append(point)
-        if len(points) > 2:
-            paths.append(Path([Segment(a, b) for a, b in zip(points, points[1:] + points[:1])]))
-    return paths
+    return [path for path in map(polygon_path, closed_polygons(path, distance)) if path is not None]
+
+
+def polygon_path(polygon):
+    # the closed path of lines along a polygon, None if nothing is left of it
+    points = [polygon[0]]
+    for point in polygon[1:]:
+        if np.linalg.norm(point - points[-1]) > 1e-3 and np.linalg.norm(point - points[0]) > 1e-3:
+            points.append(point)
+    return Path([Segment(a, b) for a, b in zip(points, points[1:] + points[:1])]) if len(points) > 2 else None
 
 
 def line_circle(point, direction, center, radius):

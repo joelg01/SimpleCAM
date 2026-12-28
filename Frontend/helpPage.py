@@ -152,11 +152,12 @@ The tool database is stored apart from the programs, so every program uses the s
 - **Place it** with X, Y, Z, Rotation Angle and Scale or drag one of its lines while it is selected. Its Reference Point (the white square) snaps to the stock and to other cycles, hold Alt to move it freely. The points of other cycles snap to the corners and centers of the drawing. **Z is the surface to mill**: new cycles begin there.
 - **Click a contour** in the 2D view, **Ctrl + click** adds more, **Ctrl + Shift + click** a single element. The red arrows show its direction, a closed contour starts where you clicked it.
 - **Choose above the view what to mill**: Pocket, Profile Inside or Outside, Drill for circles, Profile Left or Right for open contours. The new cycles use the last tool below the drawing, set their depth next.
-- **An existing Mill Profile** takes a contour too: press **From DXF** beside its Path, then click the contour.
+- **Pocket** leaves the closed contours inside the chosen one standing as **islands**. To mill over some of them, choose the outer contour and with Ctrl + click only the ones that stay. To mill over all of them, empty Islands of the new cycle.
+- **An existing Mill Profile or Contour Pocket** takes a contour too: press **From DXF** beside its Path or Islands, then click the contour. For Islands every click adds one or removes it.
 - **The cycles hold a copy of the contour**: change them like any other cycle. Moving, replacing or deleting the drawing doesn't change them.
 - **After Rotate Axes the drawing lies in the tilted plane.** Plane View (above the views) then shows that plane straight from above, untick it to see the part along its own axes.
 - The drawing is saved in the program, the DXF file isn't needed any more. **Replace File** loads a changed one in its place.
-- A pocket with islands isn't possible yet: it would mill away the contours inside it.
+- Drawings to try are in the folder **Examples/DXF** of the app.
 
 ## The path as text
 **Prepare > DXF Import** turns a drawing into the path text of a **Mill Profile** cycle, with a direction and start point of your choice.

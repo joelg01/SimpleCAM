@@ -11,16 +11,15 @@ from Frontend.colors import Colors
 
 # (what to make, its button, its tooltip) in the order of the buttons
 ACTIONS = (
-    (kinds.POCKET, tr("Pocket"), tr("Clears everything inside each contour: Mill Circular Pocket for a circle, else Mill "
-                                    "Profile with a Stock in XY that reaches to the middle")),
+    (kinds.POCKET, tr("Pocket"), tr("Clears the inside of each contour, the closed contours in it stay standing as islands. To "
+                                    "keep only some of them, choose those too (Ctrl + click). Contour Pocket, or Circular "
+                                    "Pocket for a circle without islands")),
     (kinds.INSIDE, tr("Profile Inside"), tr("Mill Profile along the inside of each contour, one tool diameter wide")),
     (kinds.OUTSIDE, tr("Profile Outside"), tr("Mill Profile around each contour, one tool diameter wide")),
     (kinds.DRILL, tr("Drill"), tr("Drill Hole in the center of each circle, with the diameter of the tool")),
     (kinds.LEFT, tr("Profile Left"), tr("Mill Profile, the material on the left of each open contour along its arrows")),
     (kinds.RIGHT, tr("Profile Right"), tr("Mill Profile, the material on the right of each open contour along its arrows")),
 )
-ISLANDS = tr("A chosen contour lies inside another one, which would be milled away. A pocket with islands isn't possible "
-             "yet, choose only the outer or the inner one")
 
 
 class ContourBar(QWidget):
@@ -45,12 +44,12 @@ class ContourBar(QWidget):
         top.addWidget(self.label, 1)
         top.addWidget(self.replace_button)
         self.buttons = {}
-        self.tooltips = {}
         row = QHBoxLayout()
         for kind, text, tooltip in ACTIONS:
             button = QPushButton(text)
             button.clicked.connect(partial(self.createRequested.emit, kind))
-            self.buttons[kind], self.tooltips[kind] = button, tooltip
+            button.setToolTip(tooltip)
+            self.buttons[kind] = button
             row.addWidget(button)
         row.addStretch(1)
         box = QVBoxLayout(self)
@@ -78,9 +77,6 @@ class ContourBar(QWidget):
         self.label.setToolTip(text)
         self.label.setStyleSheet(f"color: {Colors.text_selected}; background-color: {Colors.error};" if error else
                                  f"color: {Colors.text}; background-color: transparent;")
-        islands = kinds.nested(contours)
         for kind, button in self.buttons.items():
             button.setVisible(any(contour.closed != (kind in (kinds.LEFT, kinds.RIGHT)) for contour in contours))
-            blocked = islands and kind == kinds.POCKET
-            button.setEnabled(not blocked and any(contour.possible(kind) for contour in contours))
-            button.setToolTip(ISLANDS if blocked else self.tooltips[kind])
+            button.setEnabled(any(contour.possible(kind) for contour in contours))

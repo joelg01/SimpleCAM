@@ -14,6 +14,7 @@ from Backend.Cycles.cycleMillSlot import CycleMillSlot
 from Backend.Cycles.cycleDrillHole import CycleDrillHole
 from Backend.Cycles.cycleMillCircularStem import CycleMillCircularStem
 from Backend.Cycles.cycleMillPolygonPocket import CycleMillPolygonPocket
+from Backend.Cycles.cycleMillContourPocket import CycleMillContourPocket
 from Backend.Cycles.cycleMillProfile import CycleMillProfile
 from Backend.Cycles.cycleDxfDrawing import CycleDxfDrawing
 from Backend.Cycles.cycleCustomGcode import CycleCustomGcode

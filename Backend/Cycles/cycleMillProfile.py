@@ -372,11 +372,7 @@ class CycleMillProfile(Cycle):
         # a copy of a pattern. A mirror turns left into right: the mirrored path runs backwards, so the material stays
         # on the same side of it
         path = self.path()
-        origin = np.array(point(0.0, 0.0))
-        path = path.transformed(lambda p: np.array(point(*p)), lambda v: np.array(point(*v)) - origin)
-        if mirrored:
-            path = Path([Segment(s.start, s.end, s.center, not s.ccw, s.line) for s in path.segments]).reversed()
-        self.params["PATH"][1] = path.text()
+        self.params["PATH"][1] = placed_path(path, point, mirrored).text()
 
     def handle_points(self):
         # the corners of the path: its start and the end of each segment
@@ -471,16 +467,7 @@ class CycleMillProfile(Cycle):
             return
         shape = self.cut_shape(tool_radius)
         if shape is not None:
-            area = QPainterPath()
-            for polygon in shape.outline():
-                area.moveTo(polygon[0][0], -polygon[0][1])
-                for x, y in polygon[1:]:
-                    area.lineTo(x, -y)
-                area.closeSubpath()
-            area.setFillRule(Qt.OddEvenFill)
-            border = QPen(Qt.black)
-            border.setCosmetic(True)
-            scene.addPath(area, border, QBrush(QColor(*self.color, self.helper.set_transparency(highlight))))
+            paint_polygons(scene, shape.outline(), QColor(*self.color, self.helper.set_transparency(highlight)))
 
         line = QPainterPath()
         points = path.points()
@@ -512,6 +499,29 @@ class CycleMillProfile(Cycle):
         pen.setCosmetic(True)
         brush = QBrush(QColor(*self.color, self.helper.set_transparency(highlight)))
         scene.addRect(x_min, -self.value("Z") - self.value("STOCK_Z"), x_max - x_min, self.value("STOCK_Z"), pen, brush)
+
+
+def placed_path(path, point, mirrored):
+    # the path of a copy of a pattern, see Cycle.transform()
+    origin = np.array(point(0.0, 0.0))
+    path = path.transformed(lambda p: np.array(point(*p)), lambda v: np.array(point(*v)) - origin)
+    if mirrored:
+        path = Path([Segment(s.start, s.end, s.center, not s.ccw, s.line) for s in path.segments]).reversed()
+    return path
+
+
+def paint_polygons(scene, polygons, color):
+    # an area in the XY view, a polygon inside another one is a hole
+    area = QPainterPath()
+    for polygon in polygons:
+        area.moveTo(polygon[0][0], -polygon[0][1])
+        for x, y in polygon[1:]:
+            area.lineTo(x, -y)
+        area.closeSubpath()
+    area.setFillRule(Qt.OddEvenFill)
+    border = QPen(Qt.black)
+    border.setCosmetic(True)
+    scene.addPath(area, border, QBrush(color))
 
 
 def quarter(center, start_direction, end_direction, radius):

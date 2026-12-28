@@ -190,6 +190,8 @@ class Cycle:
     text_params = []
     # text parameters with a path, which can also be taken from a drawing of the program
     drawing_params = []
+    # True: only closed contours fit into its drawing_params, take_contour(key, path) puts one in
+    takes_closed_contours = False
     # the function of Backend/cycleMoves.py that writes the moves of the cycle (path, parameter values, ToolData),
     # None for a cycle without moves (tool change, rotation, custom G-code). A cycle with moves needs a known tool
     moves = None

@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout, QListWidget, QListWidgetItem
     QMessageBox, QSizePolicy, QListView, QApplication
 
 from Backend.cycle import Cycle
-from Backend.contours import POCKET, ContourSelection
+from Backend.contours import ContourSelection
 from Backend.Cycles.cycleDxfDrawing import CycleDxfDrawing
 from Backend.dxfDrawing import DxfError
 from Backend.i18n import tr
@@ -48,6 +48,7 @@ REDO_KEY = "Ctrl+Y"
 SAVED_MESSAGE_MS = 3000 # how long the hint bar confirms a save
 CLIPBOARD_FORMAT = "application/x-simplecam-cycles" # copied cycles as JSON, besides their G-code as plain text
 DRAWING_FOLDER_KEY = "drawing_folder" # setting: where the last drawing was loaded from
+EXAMPLES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Examples", "DXF") # drawings to try
 PROGRAM_FILTER = tr("SimpleCAM Programs (*{extension});;All Files (*)").format(extension=EXTENSION)
 
 
@@ -486,7 +487,8 @@ class MainPage(QWidget):
 
     def load_drawing(self, load, file_types, name = ""):
         # asks for a file and loads it with load(path), returns its result. None if cancelled or not readable
-        folder = settings().value(DRAWING_FOLDER_KEY, os.path.expanduser("~"))
+        # the first time in the examples
+        folder = settings().value(DRAWING_FOLDER_KEY, EXAMPLES if os.path.isdir(EXAMPLES) else os.path.expanduser("~"))
         file_path, _ = QFileDialog.getOpenFileName(self, tr("Open DXF File"), os.path.join(folder, name), file_types)
         if not file_path:
             return None
@@ -540,6 +542,11 @@ class MainPage(QWidget):
         self.show_pick_hint()
 
     def show_pick_hint(self, error = ""):
+        if self.pick_key == "ISLANDS":
+            self.show_hint(tr("**Click the closed contours of the drawing in the 2D view that stay standing**, a click on an "
+                              "island removes it. Ctrl + Shift + click puts one together from single elements. Escape or "
+                              "\"From DXF\" ends it."), error)
+            return
         self.show_hint(tr("**Click a contour of the drawing in the 2D view**, its copy replaces the path. Ctrl + click adds "
                           "connected contours, Ctrl + Shift + click a single element. Escape or \"From DXF\" ends it."), error)
 
@@ -556,7 +563,8 @@ class MainPage(QWidget):
         # a click while a path is taken from a drawing. With add the choice goes on, to put the path together
         cycle = self.handler.active_cycle
         drawing = self.handler.active_program.program_array[row]
-        if not add or self.pick_selection is None or self.pick_selection.cycle is not drawing:
+        islands = self.pick_key == "ISLANDS" # every click adds or removes one, only single elements are put together
+        if not (single if islands else add) or self.pick_selection is None or self.pick_selection.cycle is not drawing:
             self.pick_selection = ContourSelection(drawing)
         self.pick_selection.click(element, add, single)
         try:
@@ -568,25 +576,31 @@ class MainPage(QWidget):
             self.show_pick_hint(tr("The chosen contours aren't connected, the path has to be a single line."))
         if len(contours) != 1:
             return
-        cycle.update_parameter(self.pick_key, contours[0].path_for(cycle))
+        if not contours[0].closed and cycle.takes_closed_contours:
+            self.show_pick_hint(tr("This contour isn't closed, a pocket and its islands need closed ones."))
+            return
+        if cycle.takes_closed_contours:
+            cycle.take_contour(self.pick_key, contours[0].path)
+        else:
+            cycle.update_parameter(self.pick_key, contours[0].path_for(cycle).text())
         self.show_dragged_values()
         self.record_change()
-        if add:
+        if islands:
+            self.pick_selection = None
+        if add or islands:
             self.show_pick_hint()
         else:
             self.stop_picking()
 
     def create_from_contours(self, kind):
         # cycles from the chosen contours, they get selected to set their depth
-        selection = self.handler.contour_selection()
-        islands = kind == POCKET and selection.has_islands(selection.contours())
-        cycles = self.handler.add_from_contours(kind, self.library)
+        cycles, lost = self.handler.add_from_contours(kind, self.library)
         if not cycles:
             return
         self.select_cycles(cycles, cycles[0])
-        if islands:
-            self.show_problem(tr("The drawing has more contours inside the pocket. The pocket mills them away too, "
-                                 "islands aren't possible yet."))
+        if lost:
+            self.show_problem(tr("{count} open lines inside the pocket aren't islands, it mills over them. Only closed "
+                                 "contours stay standing.").format(count=lost))
 
     @staticmethod
     def new_pattern(pattern_class, inner_class):
@@ -773,8 +787,8 @@ class MainPage(QWidget):
                 button = tr("From DXF") if key in cycle.drawing_params else None
                 widget = ParameterTextWidget(para[key][0], para[key][1], button=button)
                 if button is not None:
-                    widget.button.setToolTip(tr("Copies a contour of a DXF drawing into the path: press it, then click the "
-                                                "contour in the 2D view. Without a drawing in this plane it loads one"))
+                    widget.button.setToolTip(tr("Copies contours of a DXF drawing: press it, then click them in the 2D view. "
+                                                "Without a drawing in this plane it loads one"))
                     widget.button.clicked.connect(lambda checked, k=key: self.pick_clicked(k, checked))
                 widget.input.textChanged.connect(
                     lambda k=key, w=widget: self.parameter_changed(k, w.input.toPlainText())
