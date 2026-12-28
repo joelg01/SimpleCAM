@@ -64,9 +64,27 @@ class Frame:
         # shift of the program positions in the frame machine()
         return (0.0, 0.0, 0.0) if self.turned() else tuple(self.point.tolist())
 
+    def seen_from(self, view):
+        # this frame in the program coordinates of the frame view instead of those of the part
+        return SeenFrame(self, view) if view.turned() else self
+
     def to_program(self, points):
         # array of part coordinates to program coordinates
         return (np.asarray(points) - self.point) @ self.rotation
+
+
+class SeenFrame(Frame):
+    """A frame in the coordinates of another one (view), not turned if both are the same."""
+    def __init__(self, frame, view):
+        self.a, self.b, self.c = frame.a, frame.b, frame.c
+        self.rotation = view.rotation.T @ frame.rotation
+        self.point = view.rotation.T @ (frame.point - view.point)
+        self._turned = not (np.allclose(self.rotation, np.eye(3), atol=1e-9) and np.allclose(self.point, 0, atol=1e-9))
+        if not self._turned:
+            self.rotation, self.point = np.eye(3), np.zeros(3)
+
+    def turned(self):
+        return self._turned
 
 
 IDENTITY = Frame()

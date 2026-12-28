@@ -93,8 +93,8 @@ class Timeline:
                     self.runs.append(Run(row, first, len(self._kinds), radius, min(tool.corner_radius, radius), tool.values["length"],
                                          tool.values["cutter_length"], shank, (frame.a, frame.b, frame.c),
                                          frame.tool_axis(), frame.rotation))
-            elif cycles[row].pattern:
-                continue # the cycles in it have the moves
+            elif cycles[row].pattern or cycles[row].reference:
+                continue # the cycles in a pattern have the moves, a drawing has none
             elif cycles[row].makes_toolpath():
                 skipped = Skipped(row, entry.split('MSG="', 1)[-1].rstrip('"'))
                 if skipped not in self.skipped: # once, not for every copy of a rotary pattern

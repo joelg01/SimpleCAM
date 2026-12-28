@@ -193,8 +193,6 @@ TEXTS = {
         'Frei hinter Material',
     'Mills along a path of G1, G2 and G3 lines, the finished wall follows the path at the Offset. The material (Stock in XY wide) lies **on the left of the path**, or on the right with "Material on the Right". A closed path is entered on a ramp and cut in rings. **Where the tool does not fit (a notch or gap narrower than the tool), it passes by and leaves that material.** **The CAM calculates the toolpath with the tool of the last Tool Change before it.**':
         'Fräst entlang eines Pfads aus G1-, G2- und G3-Zeilen, die fertige Wand folgt dem Pfad im Abstand Versatz. Das Material (Material in XY breit) liegt **links vom Pfad**, oder rechts mit "Material rechts". Ein geschlossener Pfad wird über eine Rampe angefahren und in Ringen gefräst. **Wo das Werkzeug nicht hineinpasst (eine Kerbe oder Lücke schmaler als das Werkzeug), fährt es vorbei und lässt das Material stehen.** **Das CAM berechnet die Werkzeugbahn mit dem Werkzeug des letzten Werkzeugwechsels davor.**',
-    'Path: one move per line. The first line is the start point (G1 X0 Y0), then G1 X Y for a line, G2 (clockwise) or G3 (counterclockwise) X Y I J for an arc with its center at I J relative to the start of the arc. A missing X or Y keeps the last value. Text after ; is ignored. **If the path ends at its start it is closed and milled all around.** "Prepare", "DXF Import" makes such a path from a drawing.':
-        'Pfad: eine Bewegung pro Zeile. Die erste Zeile ist der Startpunkt (G1 X0 Y0), dann G1 X Y für eine Gerade, G2 (im Uhrzeigersinn) oder G3 (gegen den Uhrzeigersinn) X Y I J für einen Bogen mit dem Mittelpunkt bei I J relativ zum Bogenanfang. Ein fehlendes X oder Y behält den letzten Wert. Text nach ; wird ignoriert. **Endet der Pfad an seinem Start, ist er geschlossen und wird rundum gefräst.** "Vorbereiten", "DXF-Import" erzeugt einen solchen Pfad aus einer Zeichnung.',
     'Material on the Right: the material to remove lies **on the right of the path**, seen in its direction. Off: on the left.':
         'Material rechts: das zu entfernende Material liegt **rechts vom Pfad**, in seiner Richtung gesehen. Aus: links.',
     'Offset: distance from the path to the finished wall, **towards the material**. 0 mills the wall exactly on the path, a positive value leaves material for a later pass, a negative value (down to minus the tool radius) cuts beyond the path.':
@@ -913,8 +911,6 @@ TEXTS = {
         '\nDie Werkzeugdatenbank wird getrennt von den Programmen gespeichert, so verwendet jedes Programm dieselben Werkzeuge. Änderungen werden sofort gespeichert. Sie hat drei Seiten unter **Vorbereiten**:\n\n- **Fräser**: der Katalog der Fräsertypen mit ihrer Geometrie (Durchmesser, Schneidenlänge, Schneiden, der Eckenradius an der Spitze, der Schaftdurchmesser über der Schneidenlänge, standardmäßig der Durchmesser) und einem Kommentar. Die Tabelle rechts enthält **die Schnittdaten des Fräsers in jedem Werkstoff**: Schnittgeschwindigkeit, Vorschub pro Zahn, Schlicht- und Eintauch-Vorschub pro Zahn, Spanungsquerschnitt, Zustellung Z und einen Kommentar. Drehzahl und Vorschübe werden berechnet wie auf der Maschine.\n- **Werkstoffe**: die Werkstoffe mit einem Kommentar und dieselben Schnittdaten vom Werkstoff aus gesehen: eine Zeile pro Fräser.\n- **Werkzeuge**: die nummerierten Werkzeuge der Maschine. Jedes ist **ein Fräser aus dem Katalog und seine Länge** im Halter. Derselbe Fräser kann in mehreren Werkzeugen sein. Ein Werkzeug ist nach seinem Fräser benannt und zeigt dessen Geometrie, die sich auch dort ändern lässt (das ändert den Fräser, also jedes Werkzeug damit). **Ein Doppelklick auf ein Werkzeug öffnet seinen Fräser**, für seine Schnittdaten.\n\n**Schnittdaten hinzufügen** fügt eine Zeile für einen Werkstoff (oder Fräser) hinzu, der noch keine hat, **Doppelklicken oder Tippen** in eine Zelle ändert sie, ein **Rechtsklick** auf eine Zeile löscht sie. **Ändern** (oder ein Rechtsklick in der Liste) dupliziert oder löscht einen Eintrag, ein Duplikat behält seine Schnittdaten.\n\n## In einem Programm\n- Wähle den **Werkstoff** beim Rohteil.\n- **Werkzeugwechsel** (M6 T<n>) wählt ein Werkzeug für die Zyklen danach. **Der Auftrag für die Maschine schreibt das Werkzeug mit seinen Schnittdaten in diesem Werkstoff vor M6**, so muss die Maschine das Werkzeug nicht gespeichert haben. Ein Werkzeugwechsel ist rot, wenn die Datenbank die Daten nicht liefern kann: kein Werkstoff, kein Fräser oder keine Schnittdaten für die Kombination.\n- Die Maschine hält für einen Wechsel von Hand nicht an. Die Ansichten verwenden den Radius des Fräsers des Werkzeugs, vor dem ersten Werkzeugwechsel einen Radius von 2.5 mm.\n\n## Maschine\n- **An Maschine exportieren** (Werkzeugseite) schreibt eine .gcode-Datei mit einer Tool-Zeile pro Werkzeug in einem Werkstoff deiner Wahl. Führe sie auf der Maschine aus, um die Werkzeuge von Hand zu verwenden.\n- **Von Maschine importieren** liest die CNC_Mill/variables.cfg der Maschine oder eine exportierte Werkzeugdatei. Jedes Werkzeug bekommt einen Fräser mit derselben Geometrie (einen neuen, wenn es keinen gibt) und seine Schnittdaten für den Werkstoff, den du angibst.\n',
     'DXF Import':
         'DXF-Import',
-    '\n**Prepare > DXF Import** turns a drawing into a path for a **Mill Profile** cycle.\n\n- **Load DXF** reads an ASCII DXF: lines, arcs, circles, polylines, ellipses, splines and blocks, converted to mm.\n- **Click** an element to select its whole contour, **Ctrl + click** adds or removes a single element.\n- **Set Zero** chooses the point that becomes X0 Y0.\n- **Reverse Path** changes the direction and with it the side of the material, **Next Start Point** moves the start of a closed path.\n- **Copy G-Code** copies the path. Paste it into Path of a Mill Profile cycle.\n':
-        '\n**Vorbereiten > DXF-Import** macht aus einer Zeichnung einen Pfad für einen Zyklus **Kontur fräsen**.\n\n- **DXF laden** liest ein ASCII-DXF: Linien, Bögen, Kreise, Polylinien, Ellipsen, Splines und Blöcke, in mm umgerechnet.\n- **Klicke** auf ein Element, um seine ganze Kontur auszuwählen, **Strg + Klick** fügt ein einzelnes Element hinzu oder entfernt es.\n- **Nullpunkt setzen** wählt den Punkt, der X0 Y0 wird.\n- **Pfad umkehren** ändert die Richtung und damit die Seite des Materials, **Nächster Startpunkt** verschiebt den Start eines geschlossenen Pfads.\n- **G-Code kopieren** kopiert den Pfad. Füge ihn in Pfad eines Zyklus Kontur fräsen ein.\n',
     'Rotary Axes':
         'Drehachsen',
     '\n**Add Other > Rotate Axes** turns the rotary axes and mills the cycles after it on the turned part. A turns the table around X, C is mounted on A and turns around Z, B tilts the head around Y.\n\n- The point X Y Z becomes **the zero of the cycles after it**, so a point on the face to mill makes Z0 that surface.\n- **Reset Rotation** turns all axes back to 0 and the original zero.\n- The views show cycles on the turned part in purple, where they land on the part.\n- The views assume all axes are at 0 when the program starts.\n':
@@ -1595,4 +1591,86 @@ TEXTS = {
         '**Beschleunigung** der Achse in mm/s² (Klipper: max_accel und max_z_accel in printer.cfg). **Nur für die Zeit der Simulation**, der Job ändert sich nicht: Die Steuerung der Maschine beschleunigt selbst.',
     'Acceleration {axis}':
         'Beschleunigung {axis}',
+    'DXF Drawing':
+        'DXF-Zeichnung',
+    "Shows a DXF drawing on the part and mills nothing. **Drag one of its lines to move it.** **Click a contour in the 2D view** (Ctrl + click adds more) and choose above the view what to mill there: the new cycle gets **a copy of the contour** that you can change, moving the drawing later doesn't move it. **After Rotate Axes the drawing lies in the tilted plane.**":
+        'Zeigt eine DXF-Zeichnung auf dem Teil und fräst nichts. **Ziehe an einer ihrer Linien, um sie zu verschieben.** **Klicke in der 2D-Ansicht auf eine Kontur** (Strg + Klick fügt weitere hinzu) und wähle über der Ansicht, was dort gefräst wird: Der neue Zyklus bekommt **eine Kopie der Kontur**, die du ändern kannst, ein späteres Verschieben der Zeichnung bewegt ihn nicht. **Nach Achsen drehen liegt die Zeichnung in der geneigten Ebene.**',
+    'X Position: where the Reference Point of the drawing lies. Dragging the drawing in the view moves it too.':
+        'X-Position: wo der Bezugspunkt der Zeichnung liegt. Die Zeichnung in der Ansicht zu ziehen verschiebt ihn auch.',
+    'Y Position: where the Reference Point of the drawing lies. Dragging the drawing in the view moves it too.':
+        'Y-Position: wo der Bezugspunkt der Zeichnung liegt. Die Zeichnung in der Ansicht zu ziehen verschiebt ihn auch.',
+    'Z Position: height of the plane the drawing lies in. **New cycles start there**: it is the top of their material, so usually the surface to mill.':
+        'Z-Position: Höhe der Ebene, in der die Zeichnung liegt. **Neue Zyklen beginnen dort**: Sie ist die Oberkante ihres Materials, also meist die zu fräsende Fläche.',
+    'Reference Point: the point of the drawing that lies at X and Y, and that it turns and scales around.':
+        'Bezugspunkt: der Punkt der Zeichnung, der auf X und Y liegt und um den sie gedreht und skaliert wird.',
+    'Rotation Angle: turns the drawing counterclockwise around its Reference Point, in degrees.':
+        'Drehwinkel: dreht die Zeichnung gegen den Uhrzeigersinn um ihren Bezugspunkt, in Grad.',
+    'Reference Point':
+        'Bezugspunkt',
+    'Ticked: the elements of this layer are shown and can be selected.':
+        'Angehakt: Die Elemente dieser Ebene werden gezeigt und können ausgewählt werden.',
+    'Its Zero':
+        'Ihr Nullpunkt',
+    'Lower Left':
+        'Unten links',
+    'The drawing is far from its zero, so its lower left corner is the Reference Point.':
+        'Die Zeichnung liegt weit von ihrem Nullpunkt entfernt, deshalb ist ihre linke untere Ecke der Bezugspunkt.',
+    'The program file holds no drawing for it. Load the DXF file again with "Replace File".':
+        'Die Programmdatei enthält keine Zeichnung dafür. Lade die DXF-Datei mit "Datei ersetzen" neu.',
+    'Layer {name}':
+        'Ebene {name}',
+    'Scale ({value}) must be above 0.':
+        'Maßstab ({value}) muss über 0 liegen.',
+    "The drawing has more contours inside the pocket. The pocket mills them away too, islands aren't possible yet.":
+        'Die Zeichnung hat weitere Konturen innerhalb der Tasche. Die Tasche fräst sie mit weg, Inseln sind noch nicht möglich.',
+    "A chosen contour lies inside another one, which would be milled away. A pocket with islands isn't possible yet, choose only the outer or the inner one":
+        'Eine gewählte Kontur liegt in einer anderen, sie würde weggefräst. Eine Tasche mit Inseln ist noch nicht möglich, wähle nur die äußere oder die innere',
+    'Pocket':
+        'Tasche',
+    'Clears everything inside each contour: Mill Circular Pocket for a circle, else Mill Profile with a Stock in XY that reaches to the middle':
+        'Räumt alles innerhalb jeder Kontur aus: Kreistasche für einen Kreis, sonst Kontur fräsen mit einem Material in XY, das bis zur Mitte reicht',
+    'Profile Inside':
+        'Innen',
+    'Mill Profile along the inside of each contour, one tool diameter wide':
+        'Kontur fräsen entlang der Innenseite jeder Kontur, einen Werkzeugdurchmesser breit',
+    'Profile Outside':
+        'Außen',
+    'Mill Profile around each contour, one tool diameter wide':
+        'Kontur fräsen außen um jede Kontur, einen Werkzeugdurchmesser breit',
+    'Drill':
+        'Bohren',
+    'Drill Hole in the center of each circle, with the diameter of the tool':
+        'Bohrung in der Mitte jedes Kreises, mit dem Durchmesser des Werkzeugs',
+    'Profile Left':
+        'Links',
+    'Mill Profile, the material on the left of each open contour along its arrows':
+        'Kontur fräsen, das Material links von jeder offenen Kontur entlang ihrer Pfeile',
+    'Profile Right':
+        'Rechts',
+    'Mill Profile, the material on the right of each open contour along its arrows':
+        'Kontur fräsen, das Material rechts von jeder offenen Kontur entlang ihrer Pfeile',
+    'Replace File':
+        'Datei ersetzen',
+    "Loads a changed or another DXF file into this drawing, which keeps its place. The cycles made from it don't change":
+        'Lädt eine geänderte oder andere DXF-Datei in diese Zeichnung, die ihren Platz behält. Die daraus gemachten Zyklen ändern sich nicht',
+    'Click a contour in the 2D view. Ctrl + click adds more, Ctrl + Shift + click a single element.':
+        'Klicke in der 2D-Ansicht auf eine Kontur. Strg + Klick fügt weitere hinzu, Strg + Umschalt + Klick ein einzelnes Element.',
+    'Mill the chosen contours ({closed} closed, {open} open):':
+        'Die gewählten Konturen fräsen ({closed} geschlossen, {open} offen):',
+    'Plane View':
+        'Ebenenansicht',
+    'Ticked: the 2D views show the part in the tilted plane of the selected cycle, XY looks along the tool. Not ticked: along the axes of the part':
+        'Angehakt: Die 2D-Ansichten zeigen das Teil in der geneigten Ebene des ausgewählten Zyklus, XY blickt entlang des Werkzeugs. Ohne Haken: entlang der Achsen des Teils',
+    'Path: one move per line. The first line is the start point (G1 X0 Y0), then G1 X Y for a line, G2 (clockwise) or G3 (counterclockwise) X Y I J for an arc with its center at I J relative to the start of the arc. A missing X or Y keeps the last value. Text after ; is ignored. **If the path ends at its start it is closed and milled all around.** **"From DXF" copies a contour of a drawing**: press it, then click the contour in the view.':
+        'Pfad: eine Bewegung pro Zeile. Die erste Zeile ist der Startpunkt (G1 X0 Y0), dann G1 X Y für eine Gerade, G2 (im Uhrzeigersinn) oder G3 (gegen den Uhrzeigersinn) X Y I J für einen Bogen mit dem Mittelpunkt bei I J relativ zum Bogenanfang. Ein fehlendes X oder Y behält den letzten Wert. Text nach ; wird ignoriert. **Endet der Pfad an seinem Start, ist er geschlossen und wird rundum gefräst.** **"Aus DXF" kopiert eine Kontur einer Zeichnung**: Drücke es, dann klicke in der Ansicht auf die Kontur.',
+    "\n**Add Other > DXF Drawing** puts a drawing into the program, below the selected cycle like a tool change. It mills nothing: it shows where the contours lie, and makes cycles from them.\n\n- **Place it** with X, Y, Z, Rotation Angle and Scale or drag one of its lines while it is selected. Its Reference Point (the white square) snaps to the stock and to other cycles, hold Alt to move it freely. The points of other cycles snap to the corners and centers of the drawing. **Z is the surface to mill**: new cycles begin there.\n- **Click a contour** in the 2D view, **Ctrl + click** adds more, **Ctrl + Shift + click** a single element. The red arrows show its direction, a closed contour starts where you clicked it.\n- **Choose above the view what to mill**: Pocket, Profile Inside or Outside, Drill for circles, Profile Left or Right for open contours. The new cycles use the last tool below the drawing, set their depth next.\n- **An existing Mill Profile** takes a contour too: press **From DXF** beside its Path, then click the contour.\n- **The cycles hold a copy of the contour**: change them like any other cycle. Moving, replacing or deleting the drawing doesn't change them.\n- **After Rotate Axes the drawing lies in the tilted plane.** Plane View (above the views) then shows that plane straight from above, untick it to see the part along its own axes.\n- The drawing is saved in the program, the DXF file isn't needed any more. **Replace File** loads a changed one in its place.\n- A pocket with islands isn't possible yet: it would mill away the contours inside it.\n\n## The path as text\n**Prepare > DXF Import** turns a drawing into the path text of a **Mill Profile** cycle, with a direction and start point of your choice.\n\n- **Load DXF** reads an ASCII DXF: lines, arcs, circles, polylines, ellipses, splines and blocks, converted to mm.\n- **Click** an element to select its whole contour, **Ctrl + click** adds or removes a single element.\n- **Set Zero** chooses the point that becomes X0 Y0.\n- **Reverse Path** changes the direction and with it the side of the material, **Next Start Point** moves the start of a closed path.\n- **Copy G-Code** copies the path. Paste it into Path of a Mill Profile cycle.\n":
+        '\n**Weiteres hinzufügen > DXF-Zeichnung** fügt eine Zeichnung in das Programm ein, unter dem ausgewählten Zyklus wie ein Werkzeugwechsel. Sie fräst nichts: Sie zeigt, wo die Konturen liegen, und macht Zyklen daraus.\n\n- **Platziere sie** mit X, Y, Z, Drehwinkel und Maßstab oder ziehe an einer ihrer Linien, während sie ausgewählt ist. Ihr Bezugspunkt (das weiße Quadrat) rastet am Rohteil und an anderen Zyklen ein, mit Alt bewegst du sie frei. Die Punkte anderer Zyklen rasten an den Ecken und Mittelpunkten der Zeichnung ein. **Z ist die zu fräsende Fläche**: Neue Zyklen beginnen dort.\n- **Klicke in der 2D-Ansicht auf eine Kontur**, **Strg + Klick** fügt weitere hinzu, **Strg + Umschalt + Klick** ein einzelnes Element. Die roten Pfeile zeigen ihre Richtung, eine geschlossene Kontur beginnt dort, wo du sie angeklickt hast.\n- **Wähle über der Ansicht, was gefräst wird**: Tasche, Innen oder Außen an der Kontur entlang, Bohren für Kreise, Links oder Rechts für offene Konturen. Die neuen Zyklen verwenden das letzte Werkzeug unter der Zeichnung, stelle danach ihre Tiefe ein.\n- **Ein vorhandenes Kontur fräsen** übernimmt auch eine Kontur: Drücke **Aus DXF** neben seinem Pfad, dann klicke auf die Kontur.\n- **Die Zyklen enthalten eine Kopie der Kontur**: Ändere sie wie jeden anderen Zyklus. Die Zeichnung zu verschieben, zu ersetzen oder zu löschen ändert sie nicht.\n- **Nach Achsen drehen liegt die Zeichnung in der geneigten Ebene.** Ebenenansicht (über den Ansichten) zeigt diese Ebene dann gerade von oben, ohne Haken siehst du das Teil entlang seiner eigenen Achsen.\n- Die Zeichnung wird im Programm gespeichert, die DXF-Datei wird nicht mehr gebraucht. **Datei ersetzen** lädt eine geänderte an ihre Stelle.\n- Eine Tasche mit Inseln ist noch nicht möglich: Sie würde die Konturen darin wegfräsen.\n\n## Der Pfad als Text\n**Vorbereiten > DXF-Import** macht aus einer Zeichnung den Pfadtext eines Zyklus **Kontur fräsen**, mit Richtung und Startpunkt nach Wahl.\n\n- **DXF laden** liest ein ASCII-DXF: Linien, Bögen, Kreise, Polylinien, Ellipsen, Splines und Blöcke, in mm umgerechnet.\n- **Klicke** auf ein Element, um seine ganze Kontur auszuwählen, **Strg + Klick** fügt ein einzelnes Element hinzu oder entfernt es.\n- **Nullpunkt setzen** wählt den Punkt, der X0 Y0 wird.\n- **Pfad umkehren** ändert die Richtung und damit die Seite des Materials, **Nächster Startpunkt** verschiebt den Start eines geschlossenen Pfads.\n- **G-Code kopieren** kopiert den Pfad. Füge ihn in Pfad eines Zyklus Kontur fräsen ein.\n',
+    '**Click a contour of the drawing in the 2D view**, its copy replaces the path. Ctrl + click adds connected contours, Ctrl + Shift + click a single element. Escape or "From DXF" ends it.':
+        '**Klicke in der 2D-Ansicht auf eine Kontur der Zeichnung**, ihre Kopie ersetzt den Pfad. Strg + Klick fügt verbundene Konturen hinzu, Strg + Umschalt + Klick ein einzelnes Element. Escape oder "Aus DXF" beendet es.',
+    "The chosen contours aren't connected, the path has to be a single line.":
+        'Die gewählten Konturen sind nicht verbunden, der Pfad muss eine einzelne Linie sein.',
+    'From DXF':
+        'Aus DXF',
+    'Copies a contour of a DXF drawing into the path: press it, then click the contour in the 2D view. Without a drawing in this plane it loads one':
+        'Kopiert eine Kontur einer DXF-Zeichnung in den Pfad: Drücke es, dann klicke in der 2D-Ansicht auf die Kontur. Ohne Zeichnung in dieser Ebene lädt es eine',
 }

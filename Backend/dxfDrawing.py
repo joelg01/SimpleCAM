@@ -1,7 +1,10 @@
+import copy
+import hashlib
+
 import numpy as np
 
 from Backend.arcFit import fit
-from Backend.profilePath import EPS, Path, PathError, Segment, left_normal, unit
+from Backend.profilePath import EPS, Path, PathError, Segment, left_normal, number, unit
 from Backend.i18n import tr
 
 
@@ -127,14 +130,229 @@ def spline_spans(entity):
     return [(span(k), knots[k], knots[k + 1]) for k in range(degree, len(points)) if knots[k + 1] - knots[k] > 1e-12]
 
 
-class DxfDrawing:
+class Drawing:
+    """
+    Lines and arcs on layers, and how they are connected. Only show_layers() changes it, so copies (undo steps, the cycles
+    of a drawing) share it: they use shown_with() instead.
+    """
+    def __init__(self, segments, segment_layers, layers, marks):
+        self.segments = segments
+        self.segment_layers = segment_layers # layer of each segment
+        self.layers = layers # name: shown by default (not off or frozen), only layers with segments
+        self._marks = marks # (layer, point, center) of the corners and the center points (center True)
+        self.marks = [] # (point, center) of the shown layers
+        self._node_points = []
+        self._nodes = self._connect() # (node of the start, node of the end) of each segment
+        self.shown = [] # indices of the segments that can be selected
+        self._ends = {} # node: shown segments that start or end there
+        self._variants = {} # shown layers: the drawing with them
+        self.cache = {} # what others calculate from the shown segments (e.g. the lines of the views)
+        self._data = self._key = None
+        self.show_layers([name for name, shown in self.layers.items() if shown])
+
+    def __deepcopy__(self, memo):
+        return self
+
+    def shown_with(self, layers):
+        # the same drawing with only these layers shown
+        layers = frozenset(layers)
+        if layers not in self._variants:
+            variant = copy.copy(self)
+            variant.cache = {}
+            variant.show_layers(layers)
+            self._variants[layers] = variant
+        return self._variants[layers]
+
+    ############################### program file
+
+    def to_data(self):
+        # for a program file: the layers and all elements as one text, each one its layer (its index) and coordinates:
+        # x y x y a line, x y x y x y 1 an arc (start, end, center, 1: counter-clockwise), x y 1 a mark (1: a center)
+        if self._data is None:
+            names = {name: index for index, name in enumerate(self.layers)}
+            parts = []
+            for segment, layer in zip(self.segments, self.segment_layers):
+                points = [segment.start, segment.end] + ([segment.center] if segment.is_arc() else [])
+                parts.append([names[layer], *points, *([int(segment.ccw)] if segment.is_arc() else [])])
+            parts += [[names[layer], point, int(center)] for layer, point, center in self._marks if layer in names]
+            self._data = {"layers": dict(self.layers), "elements": ";".join(
+                " ".join(str(value) if isinstance(value, int) else " ".join(number(v, 5) for v in value) for value in part)
+                for part in parts)}
+        return self._data
+
+    @staticmethod
+    def from_data(data):
+        names = list(data["layers"])
+        segments, segment_layers, marks = [], [], []
+        for part in data["elements"].split(";"):
+            layer, *values = part.split()
+            layer, values = names[int(layer)], [float(value) for value in values]
+            points = np.array(values[:len(values) // 2 * 2]).reshape(-1, 2)
+            if len(values) == 3:
+                marks.append((layer, points[0], bool(values[-1])))
+                continue
+            if len(values) not in (4, 7):
+                raise ValueError(part)
+            segments.append(Segment(*points, ccw=bool(values[-1])) if len(values) == 7 else Segment(*points))
+            segment_layers.append(layer)
+        return Drawing(segments, segment_layers, {name: bool(shown) for name, shown in data["layers"].items()}, marks)
+
+    def key(self):
+        # short text that differs for another drawing
+        if self._key is None:
+            data = self.to_data()
+            self._key = hashlib.sha1((repr(data["layers"]) + data["elements"]).encode("utf-8")).hexdigest()
+        return self._key
+
+    ############################### connections
+
+    def _connect(self):
+        cells = {} # points in a grid, only the neighbor cells can hold a close one
+
+        def node(point):
+            x, y = np.floor(point / JOIN_TOLERANCE).astype(int).tolist()
+            for cell in ((i, j) for i in range(x - 1, x + 2) for j in range(y - 1, y + 2)):
+                for index in cells.get(cell, []):
+                    if np.linalg.norm(self._node_points[index] - point) <= JOIN_TOLERANCE:
+                        return index
+            self._node_points.append(point)
+            cells.setdefault((x, y), []).append(len(self._node_points) - 1)
+            return len(self._node_points) - 1
+
+        return [(node(segment.start), node(segment.end)) for segment in self.segments]
+
+    def show_layers(self, layers):
+        # only the segments of these layers can be selected. The same segment drawn twice counts once
+        marks = {}
+        for layer, point, center in self._marks:
+            if layer in layers:
+                marks.setdefault((*np.round(point / JOIN_TOLERANCE).astype(int).tolist(), center), (point, center))
+        self.marks = list(marks.values())
+        self.shown = []
+        self._ends = {}
+        known = {} # nodes: middle points of the segments between them
+        for index, segment in enumerate(self.segments):
+            a, b = self._nodes[index]
+            if self.segment_layers[index] not in layers or (a == b and segment.length() < 2 * JOIN_TOLERANCE):
+                continue
+            middle = middle_point(segment)
+            # a circle has its start as its only node, its middle is the opposite point
+            middles = known.setdefault((min(a, b), max(a, b)), [])
+            if any(np.linalg.norm(middle - other) <= JOIN_TOLERANCE for other in middles):
+                continue
+            middles.append(middle)
+            self.shown.append(index)
+            for node in (a, b):
+                self._ends.setdefault(node, []).append(index)
+
+    def bounds(self):
+        points = np.vstack([self.segments[index].points() for index in (self.shown or range(len(self.segments)))])
+        return points.min(axis=0), points.max(axis=0)
+
+    def contour(self, index):
+        # the segments connected to this one, in both directions up to an open end or a branch
+        found = {index}
+        for node in self._nodes[index]:
+            current = index
+            while len(self._ends[node]) == 2:
+                current = next((i for i in self._ends[node] if i != current), current)
+                if current in found:
+                    break
+                found.add(current)
+                a, b = self._nodes[current]
+                node = b if node == a else a
+        return found
+
+    def chains(self, selected):
+        # the selected segments in groups that are connected to each other
+        ends, groups, left = {}, [], set(selected)
+        for index in left:
+            for node in self._nodes[index]:
+                ends.setdefault(node, []).append(index)
+        while left:
+            group, waiting = set(), [min(left)]
+            while waiting:
+                index = waiting.pop()
+                if index not in group:
+                    group.add(index)
+                    waiting += [i for node in self._nodes[index] for i in ends[node]]
+            groups.append(group)
+            left -= group
+        return groups
+
+    def pieces(self):
+        # the shown segments as straight pieces: starts (n, 2), ends (n, 2) and the index of the segment of each one
+        if "pieces" not in self.cache:
+            lines = [self.segments[index].points() for index in self.shown]
+            starts = [line[:-1] for line in lines] or [np.zeros((0, 2))]
+            ends = [line[1:] for line in lines] or [np.zeros((0, 2))]
+            self.cache["pieces"] = (np.vstack(starts), np.vstack(ends),
+                                    np.repeat(np.array(self.shown, dtype=int), [len(line) - 1 for line in lines]))
+        return self.cache["pieces"]
+
+    def path(self, selected, first, reverse = False, turn = 0):
+        """
+        The selected segments as one Path in mm. It runs in the direction of the segment first, a closed path also
+        starts there. turn: moves the start of a closed path on by so many segments. reverse: the other direction.
+        """
+        ends = {}
+        for index in selected:
+            for node in self._nodes[index]:
+                ends.setdefault(node, []).append(index)
+        if any(len(indices) > 2 for indices in ends.values()):
+            raise PathError(tr("The selected elements branch, a path has to be a single line. "
+                               "Ctrl + click removes an element."))
+
+        def walk(index, node):
+            # [(segment, forward)] from the segment that starts at node to the end of the line
+            chain, visited = [], set()
+            while True:
+                forward = self._nodes[index][0] == node
+                chain.append((index, forward))
+                visited.add(index)
+                node = self._nodes[index][1 if forward else 0]
+                following = [i for i in ends[node] if i not in visited]
+                if not following:
+                    return chain, node
+                index = following[0]
+
+        start, end = self._nodes[first]
+        chain, last_node = walk(first, start)
+        closed = last_node == start
+        if not closed: # the part before the first segment
+            back, _ = walk(first, end)
+            chain = [(i, not forward) for i, forward in reversed(back)] + chain[1:]
+        if len(chain) != len(selected):
+            raise PathError(tr("The selected elements aren't connected to each other. Ctrl + click adds the missing "
+                               "ones or removes an element."))
+        path = Path([self._joined(index, forward) for index, forward in chain])
+        if closed:
+            path = turned(path, turn)
+        return path.reversed() if reverse else path
+
+    def _joined(self, index, forward):
+        # the segment with its ends exactly at the nodes
+        segment = self.segments[index]
+        a, b = (self._node_points[node] for node in self._nodes[index])
+        center = segment.center
+        if segment.is_arc():
+            chord = b - a
+            if np.linalg.norm(chord) > JOIN_TOLERANCE:
+                along = unit(chord)
+                center = center + along * np.dot((a + b) / 2 - center, along) # same distance to both ends
+            else:
+                center = center + (a - segment.start)
+        joined = Segment(a, b, center, segment.ccw)
+        return joined if forward else joined.reversed()
+
+class DxfDrawing(Drawing):
+    """The drawing of a DXF file."""
     def __init__(self, file_path):
         self.segments = []
-        self.segment_layers = [] # layer of each segment
-        self._marks = [] # (layer, point, center) of the corners and the center points (center True)
-        self.marks = [] # (point, center) of the shown layers
+        self.segment_layers = []
+        self._marks = []
         self._entity_marks = [] # (point, center) of the entity that is read
-        self.layers = {} # name: shown by default (not off or frozen), only layers with segments
+        self.layers = {}
         self.ignored = {} # kind of entity that can't be milled: count
         self.unit = tr("no unit, read as mm")
         self._blocks = {} # name: BLOCK entity
@@ -147,11 +365,7 @@ class DxfDrawing:
             raise DxfError(tr("The file is damaged ({error}).").format(error=error))
         if not self.segments:
             raise DxfError(tr("The file has no lines, arcs, polylines, ellipses or splines in the XY plane."))
-        self._node_points = []
-        self._nodes = self._connect() # (node of the start, node of the end) of each segment
-        self.shown = [] # indices of the segments that can be selected
-        self._ends = {} # node: shown segments that start or end there
-        self.show_layers([name for name, shown in self.layers.items() if shown])
+        super().__init__(self.segments, self.segment_layers, self.layers, self._marks)
 
     ############################### reading
 
@@ -341,120 +555,6 @@ class DxfDrawing:
         if sweep < 1e-6 or sweep > 2 * np.pi - 1e-6:
             sweep = 2 * np.pi
         return self._fit_round(entity.point(), major, minor, start, sweep, transform)
-
-    ############################### connections
-
-    def _connect(self):
-        cells = {} # points in a grid, only the neighbor cells can hold a close one
-
-        def node(point):
-            x, y = np.floor(point / JOIN_TOLERANCE).astype(int).tolist()
-            for cell in ((i, j) for i in range(x - 1, x + 2) for j in range(y - 1, y + 2)):
-                for index in cells.get(cell, []):
-                    if np.linalg.norm(self._node_points[index] - point) <= JOIN_TOLERANCE:
-                        return index
-            self._node_points.append(point)
-            cells.setdefault((x, y), []).append(len(self._node_points) - 1)
-            return len(self._node_points) - 1
-
-        return [(node(segment.start), node(segment.end)) for segment in self.segments]
-
-    def show_layers(self, layers):
-        # only the segments of these layers can be selected. The same segment drawn twice counts once
-        marks = {}
-        for layer, point, center in self._marks:
-            if layer in layers:
-                marks.setdefault((*np.round(point / JOIN_TOLERANCE).astype(int).tolist(), center), (point, center))
-        self.marks = list(marks.values())
-        self.shown = []
-        self._ends = {}
-        known = {} # nodes: middle points of the segments between them
-        for index, segment in enumerate(self.segments):
-            a, b = self._nodes[index]
-            if self.segment_layers[index] not in layers or (a == b and segment.length() < 2 * JOIN_TOLERANCE):
-                continue
-            middle = middle_point(segment)
-            # a circle has its start as its only node, its middle is the opposite point
-            middles = known.setdefault((min(a, b), max(a, b)), [])
-            if any(np.linalg.norm(middle - other) <= JOIN_TOLERANCE for other in middles):
-                continue
-            middles.append(middle)
-            self.shown.append(index)
-            for node in (a, b):
-                self._ends.setdefault(node, []).append(index)
-
-    def bounds(self):
-        points = np.vstack([self.segments[index].points() for index in (self.shown or range(len(self.segments)))])
-        return points.min(axis=0), points.max(axis=0)
-
-    def contour(self, index):
-        # the segments connected to this one, in both directions up to an open end or a branch
-        found = {index}
-        for node in self._nodes[index]:
-            current = index
-            while len(self._ends[node]) == 2:
-                current = next((i for i in self._ends[node] if i != current), current)
-                if current in found:
-                    break
-                found.add(current)
-                a, b = self._nodes[current]
-                node = b if node == a else a
-        return found
-
-    def path(self, selected, first, reverse = False, turn = 0):
-        """
-        The selected segments as one Path in mm. It runs in the direction of the segment first, a closed path also
-        starts there. turn: moves the start of a closed path on by so many segments. reverse: the other direction.
-        """
-        ends = {}
-        for index in selected:
-            for node in self._nodes[index]:
-                ends.setdefault(node, []).append(index)
-        if any(len(indices) > 2 for indices in ends.values()):
-            raise PathError(tr("The selected elements branch, a path has to be a single line. "
-                               "Ctrl + click removes an element."))
-
-        def walk(index, node):
-            # [(segment, forward)] from the segment that starts at node to the end of the line
-            chain, visited = [], set()
-            while True:
-                forward = self._nodes[index][0] == node
-                chain.append((index, forward))
-                visited.add(index)
-                node = self._nodes[index][1 if forward else 0]
-                following = [i for i in ends[node] if i not in visited]
-                if not following:
-                    return chain, node
-                index = following[0]
-
-        start, end = self._nodes[first]
-        chain, last_node = walk(first, start)
-        closed = last_node == start
-        if not closed: # the part before the first segment
-            back, _ = walk(first, end)
-            chain = [(i, not forward) for i, forward in reversed(back)] + chain[1:]
-        if len(chain) != len(selected):
-            raise PathError(tr("The selected elements aren't connected to each other. Ctrl + click adds the missing "
-                               "ones or removes an element."))
-        path = Path([self._joined(index, forward) for index, forward in chain])
-        if closed:
-            path = turned(path, turn)
-        return path.reversed() if reverse else path
-
-    def _joined(self, index, forward):
-        # the segment with its ends exactly at the nodes
-        segment = self.segments[index]
-        a, b = (self._node_points[node] for node in self._nodes[index])
-        center = segment.center
-        if segment.is_arc():
-            chord = b - a
-            if np.linalg.norm(chord) > JOIN_TOLERANCE:
-                along = unit(chord)
-                center = center + along * np.dot((a + b) / 2 - center, along) # same distance to both ends
-            else:
-                center = center + (a - segment.start)
-        joined = Segment(a, b, center, segment.ccw)
-        return joined if forward else joined.reversed()
 
 
 def middle_point(segment):

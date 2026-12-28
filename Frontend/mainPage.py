@@ -9,7 +9,11 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout, QListWidget, QListWidgetItem
     QMessageBox, QSizePolicy, QListView, QApplication
 
 from Backend.cycle import Cycle
+from Backend.contours import POCKET, ContourSelection
+from Backend.Cycles.cycleDxfDrawing import CycleDxfDrawing
+from Backend.dxfDrawing import DxfError
 from Backend.i18n import tr
+from Backend.profilePath import PathError
 from Backend.program import EXTENSION, Program
 from Backend.expression import evaluate
 import Backend.Cycles # registers all cycle classes
@@ -27,7 +31,7 @@ from Frontend.CustomElements.pushButton import PushButton
 from Frontend.colors import Colors
 from Frontend.exportDialog import ExportDialog
 from Frontend.mainPageHandler import MainPageHandler
-from Frontend.recentPrograms import add_recent_program, menu_labels, recent_programs
+from Frontend.recentPrograms import add_recent_program, menu_labels, recent_programs, settings
 from Frontend.CustomElements.userLabels import UserBigLabel
 
 
@@ -43,6 +47,7 @@ UNDO_KEY = "Ctrl+Z"
 REDO_KEY = "Ctrl+Y"
 SAVED_MESSAGE_MS = 3000 # how long the hint bar confirms a save
 CLIPBOARD_FORMAT = "application/x-simplecam-cycles" # copied cycles as JSON, besides their G-code as plain text
+DRAWING_FOLDER_KEY = "drawing_folder" # setting: where the last drawing was loaded from
 PROGRAM_FILTER = tr("SimpleCAM Programs (*{extension});;All Files (*)").format(extension=EXTENSION)
 
 
@@ -151,6 +156,10 @@ class MainPage(QWidget):
         # the cycle under the mouse in the list or a 2D view is highlighted in all of them and in the 3D view
         for source in (self.cycles_list, self.xy_visualization, self.xz_visualization):
             source.cycleHovered.connect(self.set_hovered_cycle)
+        for view in (self.xy_visualization, self.xz_visualization):
+            view.elementClicked.connect(self.element_clicked)
+        self.visualization.contour_bar.createRequested.connect(self.create_from_contours)
+        self.visualization.contour_bar.replaceRequested.connect(self.replace_drawing)
         self.visualization.cycleSimulated.connect(self.cycles_list.set_running)
         for view in (self.xy_visualization, self.xz_visualization):
             view.pointDragStarted.connect(self.point_drag_started)
@@ -159,6 +168,11 @@ class MainPage(QWidget):
             view.pointDragCancelled.connect(self.point_drag_cancelled)
         self.drag_start_values = {} # parameter values of the points when a drag in the view started
         self.add_shortcuts()
+        self.pick_key = None # the parameter that gets a contour of a drawing while handler.pick_rows is set
+        self.pick_selection = None # the elements clicked for it
+        self.pick_cancel = QShortcut(QKeySequence(Qt.Key_Escape), self)
+        self.pick_cancel.setEnabled(False) # Escape also cancels a drag in the views
+        self.pick_cancel.activated.connect(self.stop_picking)
         self.saved_timer = QTimer(self) # a new save starts it again
         self.saved_timer.setSingleShot(True)
         self.saved_timer.setInterval(SAVED_MESSAGE_MS)
@@ -360,6 +374,8 @@ class MainPage(QWidget):
 
     def load_all(self, cycle_index = 9999, selection = None):
         # rebuilds the page with cycle_index active (its parameters shown) and the rows of selection selected with it
+        self.handler.pick_rows = None
+        self.pick_cancel.setEnabled(False)
         self.cycles_list.update()
         self.fit_cycles_width()
         if cycle_index == 9999:
@@ -454,12 +470,123 @@ class MainPage(QWidget):
                 QMessageBox.information(self, subclass.name, tr("There are no tools yet. "
                                                                 "Define a tool first with \"Prepare\"."))
                 return
+            if subclass.file_types is not None:
+                cycle = self.load_drawing(subclass.from_file, subclass.file_types)
+                if cycle is None:
+                    return
+                create_cycle = lambda: cycle
             self.handler.add_cycle(create_cycle)
             for key in subclass.tool_params:
                 # only existing tools: start with the first tool if the default number doesn't exist
                 if self.library.get(int(self.handler.active_cycle.params[key][1])) is None:
                     self.handler.update_parameter(key, self.library.tools[0].number)
             self.load_all(self.handler.active_cycle_index)
+
+    ############################### drawings
+
+    def load_drawing(self, load, file_types, name = ""):
+        # asks for a file and loads it with load(path), returns its result. None if cancelled or not readable
+        folder = settings().value(DRAWING_FOLDER_KEY, os.path.expanduser("~"))
+        file_path, _ = QFileDialog.getOpenFileName(self, tr("Open DXF File"), os.path.join(folder, name), file_types)
+        if not file_path:
+            return None
+        try:
+            result = load(file_path)
+        except (DxfError, OSError) as error:
+            QMessageBox.critical(self, tr("Load DXF"), tr("Failed to read {file}:\n{error}").format(
+                file=os.path.basename(file_path), error=error))
+            return None
+        settings().setValue(DRAWING_FOLDER_KEY, os.path.dirname(file_path))
+        return result
+
+    def replace_drawing(self):
+        # another file into the selected drawing, its place and hidden layers stay
+        cycle = self.handler.active_cycle
+        if self.load_drawing(lambda path: cycle.load_file(path) or cycle, cycle.file_types, cycle.file_name) is not None:
+            self.load_all(self.handler.active_cycle_index)
+
+    def element_clicked(self, row, element, add, single):
+        # an element of a drawing in a view: chooses its contour, and selects the drawing if it isn't
+        if self.handler.pick_rows is not None:
+            self.pick_contour(row, element, add, single)
+            return
+        if row != self.handler.active_cycle_index:
+            self.load_all(row)
+        self.handler.contour_selection().click(element, add, single)
+        self.visualization.refresh_2d()
+
+    def pick_clicked(self, key, checked):
+        # the button of a path: the next click on a contour in the views copies it into the path, again: cancels
+        if not checked:
+            self.stop_picking()
+            return
+        self.pick_key, self.pick_selection = key, None
+        rows = self.handler.drawings_in_plane()
+        if not rows:
+            # no drawing it could be from: a new one above the cycle, in the same plane
+            drawing = self.load_drawing(CycleDxfDrawing.from_file, CycleDxfDrawing.file_types)
+            if drawing is None:
+                self.stop_picking()
+                return
+            row = self.handler.active_cycle_index
+            drawing.level = self.handler.active_cycle.level
+            self.handler.active_program.program_array.insert(row, drawing)
+            self.load_all(row + 1)
+            self.parameter_widgets[key].button.setChecked(True)
+            rows = [row]
+        self.handler.pick_rows = rows
+        self.pick_cancel.setEnabled(True)
+        self.visualization.show_for_picking()
+        self.show_pick_hint()
+
+    def show_pick_hint(self, error = ""):
+        self.show_hint(tr("**Click a contour of the drawing in the 2D view**, its copy replaces the path. Ctrl + click adds "
+                          "connected contours, Ctrl + Shift + click a single element. Escape or \"From DXF\" ends it."), error)
+
+    def stop_picking(self):
+        self.handler.pick_rows = None
+        self.pick_cancel.setEnabled(False)
+        widget = self.parameter_widgets.get(self.pick_key)
+        if widget is not None and widget.button is not None:
+            widget.button.setChecked(False)
+        self.visualization.refresh_2d()
+        self.show_cycle_hint()
+
+    def pick_contour(self, row, element, add, single):
+        # a click while a path is taken from a drawing. With add the choice goes on, to put the path together
+        cycle = self.handler.active_cycle
+        drawing = self.handler.active_program.program_array[row]
+        if not add or self.pick_selection is None or self.pick_selection.cycle is not drawing:
+            self.pick_selection = ContourSelection(drawing)
+        self.pick_selection.click(element, add, single)
+        try:
+            contours = self.pick_selection.contours()
+        except PathError as error:
+            self.show_pick_hint(error.text)
+            return
+        if len(contours) > 1:
+            self.show_pick_hint(tr("The chosen contours aren't connected, the path has to be a single line."))
+        if len(contours) != 1:
+            return
+        cycle.update_parameter(self.pick_key, contours[0].path_for(cycle))
+        self.show_dragged_values()
+        self.record_change()
+        if add:
+            self.show_pick_hint()
+        else:
+            self.stop_picking()
+
+    def create_from_contours(self, kind):
+        # cycles from the chosen contours, they get selected to set their depth
+        selection = self.handler.contour_selection()
+        islands = kind == POCKET and selection.has_islands(selection.contours())
+        cycles = self.handler.add_from_contours(kind, self.library)
+        if not cycles:
+            return
+        self.select_cycles(cycles, cycles[0])
+        if islands:
+            self.show_problem(tr("The drawing has more contours inside the pocket. The pocket mills them away too, "
+                                 "islands aren't possible yet."))
 
     @staticmethod
     def new_pattern(pattern_class, inner_class):
@@ -643,7 +770,12 @@ class MainPage(QWidget):
                     lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
                 )
             elif key in cycle.text_params:
-                widget = ParameterTextWidget(para[key][0], para[key][1])
+                button = tr("From DXF") if key in cycle.drawing_params else None
+                widget = ParameterTextWidget(para[key][0], para[key][1], button=button)
+                if button is not None:
+                    widget.button.setToolTip(tr("Copies a contour of a DXF drawing into the path: press it, then click the "
+                                                "contour in the 2D view. Without a drawing in this plane it loads one"))
+                    widget.button.clicked.connect(lambda checked, k=key: self.pick_clicked(k, checked))
                 widget.input.textChanged.connect(
                     lambda k=key, w=widget: self.parameter_changed(k, w.input.toPlainText())
                 )

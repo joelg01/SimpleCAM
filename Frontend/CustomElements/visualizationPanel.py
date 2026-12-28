@@ -11,11 +11,13 @@ from Backend import collisions, i18n
 from Backend.i18n import tr
 from Backend.machineKinematics import MachineKinematics
 from Backend.materialRemoval import MaterialRemoval, supported
+from Backend.rotaryFrame import IDENTITY
 from Backend.simulation import Timeline
 from Frontend import appSettings
 from Frontend.colors import Colors, tab_style
 from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
 from Frontend.CustomElements.XZVisualizationScene import XZVisualizationScene
+from Frontend.CustomElements.contourBar import ContourBar
 from Frontend.CustomElements.machineParts import MachineParts
 from Frontend.CustomElements.simulationBar import SimulationBar
 from Frontend.CustomElements.userLabels import UserBigLabel
@@ -84,7 +86,15 @@ class VisualizationPanel(UserNoInteractWidget):
         self.machine_box = QCheckBox(tr("Machine"))
         self.machine_box.setChecked(appSettings.saved_machine())
         self.machine_box.hide() # until there is a model
-        for box in (self.show_all_box, self.grid_box, self.machine_box):
+        # the 2D views in the program coordinates of the selected cycle when the axes are turned there. A drawing turns it
+        # on, so that its contours aren't distorted, until the user unticks it
+        self.plane_box = QCheckBox(tr("Plane View"))
+        self.plane_box.setToolTip(tr("Ticked: the 2D views show the part in the tilted plane of the selected cycle, XY looks "
+                                     "along the tool. Not ticked: along the axes of the part"))
+        self.plane_box.hide()
+        self.plane_auto = True
+        self.view_frame = IDENTITY # the Frame the 2D views show the part in
+        for box in (self.show_all_box, self.grid_box, self.machine_box, self.plane_box):
             box.setStyleSheet(f"QCheckBox {{ background-color: {Colors.background_button}; color: {Colors.text}; "
                               f"font-weight: bold; padding: 0px 8px; }}")
         header = QHBoxLayout()
@@ -118,6 +128,7 @@ class VisualizationPanel(UserNoInteractWidget):
         QApplication.instance().aboutToQuit.connect(lambda: self.stop_collision_checks())
         header.addWidget(self.simulate_button)
         header.addWidget(self.machine_box)
+        header.addWidget(self.plane_box)
         header.addWidget(self.grid_box)
         header.addWidget(self.show_all_box)
         header.addWidget(self.tab_2d)
@@ -125,6 +136,9 @@ class VisualizationPanel(UserNoInteractWidget):
         box = QVBoxLayout(self)
         box.setContentsMargins(0, 0, 0, 0)
         box.addLayout(header)
+        self.contour_bar = ContourBar() # while a drawing is selected
+        self.contour_bar.hide()
+        box.addWidget(self.contour_bar)
         box.addWidget(self.stack, 1)
         box.addWidget(self.simulation)
 
@@ -144,6 +158,7 @@ class VisualizationPanel(UserNoInteractWidget):
         self.grid_box.toggled.connect(self.view_3d.set_grid_visible)
         self.show_all_box.toggled.connect(self.set_show_all)
         self.simulate_button.toggled.connect(self.set_simulating)
+        self.plane_box.toggled.connect(self.set_plane_view)
         self.simulation.stateChanged.connect(self.show_simulation_state)
         self.machine_box.toggled.connect(appSettings.save_machine)
         self.machine_box.toggled.connect(self.update_live_machine)
@@ -164,8 +179,7 @@ class VisualizationPanel(UserNoInteractWidget):
     def refresh(self):
         # draws the program again, the 3D view only while it is shown (carving takes time)
         self.handler.active_program.sync_stock(self.library, self.handler.machine_model)
-        self.xy.update_visu(self.handler, self.library)
-        self.xz.update_visu(self.handler, self.library)
+        self.refresh_2d()
         if self.simulating():
             if self.simulated_program is not self.handler.active_program:
                 self.calculate_simulation() # another program, its moves right away
@@ -174,6 +188,47 @@ class VisualizationPanel(UserNoInteractWidget):
         self.refresh_3d()
         if not self.editable:
             self.update_live_machine()
+
+    def refresh_2d(self):
+        # the 2D views, and the bar for the contours of a selected drawing
+        cycles = self.handler.active_program.program_array
+        row = self.handler.active_cycle_index
+        cycle = cycles[row] if 0 <= row < len(cycles) else None
+        drawing = self.editable and cycle is not None and cycle.reference
+        self.contour_bar.setVisible(drawing and not self.simulating())
+        if drawing:
+            self.contour_bar.show_selection(self.handler.contour_selection())
+        frame = IDENTITY
+        if self.editable and cycle is not None:
+            frame = self.handler.active_program.frames()[row]
+            if cycle.handle_frame(frame) is not frame:
+                frame = IDENTITY # the rotation point itself, dragging it would move the view
+        # the moves and the tool of the simulation are drawn along the axes of the part
+        possible = frame.turned() and not self.simulating() and self.stack.currentWidget() is not self.view_3d
+        self.plane_box.setVisible(possible)
+        if possible and (drawing or self.handler.pick_rows is not None) and self.plane_auto and not self.plane_box.isChecked():
+            self.plane_box.blockSignals(True)
+            self.plane_box.setChecked(True)
+            self.plane_box.blockSignals(False)
+        view_frame = frame if possible and self.plane_box.isChecked() else IDENTITY
+        old, self.view_frame = self.view_frame, view_frame
+        for view in self.views_2d():
+            view.update_visu(self.handler, self.library, view_frame)
+        if (old.a, old.b, old.c) != (view_frame.a, view_frame.b, view_frame.c):
+            # the same place in the middle: the zero of the plane, where the drawing usually is
+            center = view_frame.to_program((frame if frame.turned() else old).point)
+            self.xy.centerOn(center[0], -center[1])
+            self.xz.centerOn(center[0], -center[2])
+
+    def show_for_picking(self):
+        # the 2D views without the simulation, to choose a contour in them
+        self.simulate_button.setChecked(False)
+        self.tab_2d.setChecked(True)
+        self.refresh_2d()
+
+    def set_plane_view(self, checked):
+        self.plane_auto = checked
+        self.refresh_2d()
 
     def refresh_3d(self):
         # while simulating the 3D view cuts the stock itself (MaterialRemoval). Where that isn't possible, with
@@ -194,6 +249,7 @@ class VisualizationPanel(UserNoInteractWidget):
         for view in (self.xy, self.xz):
             view.tool_hint = tr("Simulated tool") if simulating else tr("Tool of the machine")
         if simulating:
+            self.refresh_2d() # without the plane view
             self.calculate_simulation()
             return
         self.simulation_timer.stop()
@@ -204,6 +260,7 @@ class VisualizationPanel(UserNoInteractWidget):
             view.set_timeline(None)
         self.show_simulation_state(None)
         self.update_machine()
+        self.refresh_2d()
 
     def calculate_simulation(self):
         self.simulation_timer.stop()
@@ -357,6 +414,8 @@ class VisualizationPanel(UserNoInteractWidget):
 
     def show_simulation_state(self, state):
         # the State of the Timeline in all views, None: no tool and no running cycle
+        if not self.simulating():
+            state = None # the player still reports one when its collisions are cleared
         self.simulated_state = state
         self.set_tool(None if state is None else (state.part, state.axis, state.radius))
         for view in (self.xy, self.xz, self.view_3d):

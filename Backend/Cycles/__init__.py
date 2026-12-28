@@ -15,6 +15,7 @@ from Backend.Cycles.cycleDrillHole import CycleDrillHole
 from Backend.Cycles.cycleMillCircularStem import CycleMillCircularStem
 from Backend.Cycles.cycleMillPolygonPocket import CycleMillPolygonPocket
 from Backend.Cycles.cycleMillProfile import CycleMillProfile
+from Backend.Cycles.cycleDxfDrawing import CycleDxfDrawing
 from Backend.Cycles.cycleCustomGcode import CycleCustomGcode
 from Backend.Cycles.cyclePattern import CyclePatternGrid, CyclePatternCircle, CyclePatternMirror, \
     CyclePatternRotary

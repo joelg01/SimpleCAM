@@ -169,6 +169,10 @@ class Cycle:
     pinned = False
     # True: repeats the cycles in it (Backend/Cycles/cyclePattern.py), its menu entry asks for the first one
     pattern = False
+    # True: only shown in the views, e.g. a drawing. Its line in the job is a comment
+    reference = False
+    # filter of the file dialog for a cycle made from a file (from_file()), None: added without one
+    file_types = None
     # True: a pattern that turns the rotary axes between its copies, so all cycles in it run once per copy (Program.steps)
     turns = False
     # how many patterns the cycle is in. The cycles of a pattern follow it in the program with a higher level, until one
@@ -184,6 +188,8 @@ class Cycle:
     bool_params = []
     # text parameters with several lines (e.g. a path), shown as a text box
     text_params = []
+    # text parameters with a path, which can also be taken from a drawing of the program
+    drawing_params = []
     # the function of Backend/cycleMoves.py that writes the moves of the cycle (path, parameter values, ToolData),
     # None for a cycle without moves (tool change, rotation, custom G-code). A cycle with moves needs a known tool
     moves = None
@@ -398,6 +404,10 @@ class Cycle:
             data["enabled"] = False
         return data
 
+    def history_data(self):
+        # what an undo step compares, like to_data() but without large data that never changes
+        return self.to_data()
+
     @staticmethod
     def from_data(data):
         # the cycle of to_data(), a CycleCustomGcode with its line if no class has its code (or it can't be read)
@@ -532,6 +542,10 @@ class Cycle:
         length = np.hypot(x2 - x1, y2 - y1)
         ux, uy = ((x2 - x1) / length, (y2 - y1) / length) if length > 0 else (1.0, 0.0)
         return SizeHandle(key, ((x1 + x2) / 2, (y1 + y2) / 2), (-uy, ux))
+
+    def snap_points(self):
+        # (x, y, z) in program coordinates of further points the handles of other cycles snap to
+        return []
 
     def drag_state(self):
         # the parameters a drag changes, as they are when it starts

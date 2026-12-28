@@ -134,6 +134,15 @@ def inside_cut(points, cut, frame):
     return inside
 
 
+def stock_silhouette(stock, view, frame):
+    # polygons of the raw material like silhouette(), seen in the program coordinates of a frame
+    inverse = np.column_stack((frame.rotation.T, -frame.rotation.T @ frame.point))
+    solid = stock_solid(stock).transform(inverse)
+    if view == "xz":
+        solid = solid.transform(XZ_VIEW)
+    return solid.project().to_polygons()
+
+
 def silhouette(cut, view, frame):
     # polygons of the area a cut covers in one of its frames, from its floor to the top of its material, seen along Z ("xy") or Y ("xz").
     # In coordinates of the view (x, y) or (x, z), a polygon inside another one is a hole

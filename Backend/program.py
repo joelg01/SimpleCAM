@@ -247,7 +247,7 @@ class Program:
         # a cycle the CAM can't move (free G-code) in a copy of a rotary pattern whose axes are all back at 0: the
         # machine uses the original zero there, only the calculated moves are shifted to the place of the copy
         cycle = self.program_array[row]
-        if cycle.makes_toolpath() or cycle.pattern or cycle.tool_params or self.rotary_pattern(row) is None:
+        if cycle.makes_toolpath() or cycle.pattern or cycle.reference or cycle.tool_params or self.rotary_pattern(row) is None:
             return ""
         frames = self.frames() if frames is None else frames
         if any(any(frame.offset()) for frame in self.copy_frames(row, frames[row])):
@@ -378,7 +378,7 @@ class Program:
         active = self.active_tool(before[0] - 1) if before else wanted
         for row in before:
             active = self.program_array[row].tool_after(active)
-        first = next((row for row in rows if not self.program_array[row].pattern), None)
+        first = next((row for row in rows if not (self.program_array[row].pattern or self.program_array[row].reference)), None)
         if wanted is None or wanted == active or first is None or self.program_array[first].tool_params:
             return []
         return [CycleToolChange(f"M6 T{wanted}").program_gcode(library.resolve(wanted, self.material()))]
@@ -394,8 +394,8 @@ class Program:
         running = None # (tool number, RPM) the last Toolpath ends with, None if the spindle stops
         for row, frame, offset, text, turns in self.steps(rows, library, continues):
             cycle = self.program_array[row]
-            if text is not None or cycle.pattern:
-                # the cycles in a pattern have the moves, the spindle only stops if the axes turn
+            if text is not None or cycle.pattern or cycle.reference:
+                # the cycles in a pattern have the moves, a drawing has none. The spindle only stops if the axes turn
                 entries.append(JobEntry(row, frame, "; " + cycle.create_gcode() if text is None else text))
                 if turns:
                     running = None

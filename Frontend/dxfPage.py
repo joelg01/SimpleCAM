@@ -111,7 +111,7 @@ class DxfPage(QWidget):
         main_layout.addWidget(middle_widget)
 
         self.layers_list.itemChanged.connect(self.layers_changed)
-        self.view.elementClicked.connect(self.element_clicked)
+        self.view.elementChosen.connect(self.element_clicked)
         self.view.markClicked.connect(self.zero_picked)
         QShortcut(QKeySequence("Esc"), self).activated.connect(lambda: self.set_picking(False))
         self.update_path()

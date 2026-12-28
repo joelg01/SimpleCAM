@@ -32,6 +32,7 @@ class CycleMillProfile(Cycle):
     color = (39, 191, 36) # light green
     moves = True # the moves come from write_toolpath
     text_params = ["PATH"]
+    drawing_params = ["PATH"]
     bool_params = ["RIGHT", "RETURN_PATH", "FREE"]
     _default_params = {
         "PATH": [tr("Path"), "G1 X0 Y0\nG1 X40 Y0\nG3 X50 Y10 I0 J10\nG1 X50 Y30"],
@@ -54,7 +55,7 @@ class CycleMillProfile(Cycle):
         'PATH': tr('Path: one move per line. The first line is the start point (G1 X0 Y0), then G1 X Y for a line, '
                 'G2 (clockwise) or G3 (counterclockwise) X Y I J for an arc with its center at I J relative to the start '
                 'of the arc. A missing X or Y keeps the last value. Text after ; is ignored. **If the path ends at its start '
-                'it is closed and milled all around.** "Prepare", "DXF Import" makes such a path from a drawing.'),
+                'it is closed and milled all around.** **"From DXF" copies a contour of a drawing**: press it, then click the contour in the view.'),
         'RIGHT': tr('Material on the Right: the material to remove lies **on the right of the path**, seen in its direction. '
                  'Off: on the left.'),
         'OFFSET': tr('Offset: distance from the path to the finished wall, **towards the material**. 0 mills the wall exactly '

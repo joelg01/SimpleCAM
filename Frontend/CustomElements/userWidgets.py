@@ -1,11 +1,12 @@
 from PySide6.QtCore import QRegularExpression, QSize, Signal
 from PySide6.QtGui import QFontDatabase, QRegularExpressionValidator
-from PySide6.QtWidgets import QWidget, QLineEdit, QHBoxLayout, QCheckBox, QComboBox, QPlainTextEdit, QVBoxLayout
+from PySide6.QtWidgets import QWidget, QLineEdit, QHBoxLayout, QCheckBox, QComboBox, QPlainTextEdit, QPushButton, \
+    QVBoxLayout
 
 from Backend.expression import ALLOWED_CHARACTERS, evaluate, is_calculation
 from Backend.i18n import tr
 from Frontend.CustomElements.userLabels import UserSmallLabel
-from Frontend.colors import Colors
+from Frontend.colors import Colors, tab_style
 
 
 class UserInteractWidget(QWidget):
@@ -208,9 +209,10 @@ class UserPlainTextEdit(QPlainTextEdit):
 class ParameterTextWidget(ParameterErrorMixin, QWidget):
     """
     Parameter with several lines of text, the label above a text box: code (e.g. the path of Mill Profile) in a fixed
-    font without wrapping, else (a comment) wrapped in the normal font.
+    font without wrapping, else (a comment) wrapped in the normal font. button: text of a button beside the label that
+    stays pressed, None without one.
     """
-    def __init__(self, label_text, value, parent=None, code=True):
+    def __init__(self, label_text, value, parent=None, code=True, button=None):
         super().__init__(parent)
         self.label = UserSmallLabel(label_text)
         self.input = UserPlainTextEdit()
@@ -221,6 +223,14 @@ class ParameterTextWidget(ParameterErrorMixin, QWidget):
         self.input.setPlainText(str(value))
         self.input.setFixedHeight(120)
         layout = QVBoxLayout(self)
-        layout.addWidget(self.label)
+        header = QHBoxLayout()
+        header.addWidget(self.label, 1)
+        self.button = None
+        if button is not None:
+            self.button = QPushButton(button)
+            self.button.setCheckable(True)
+            self.button.setStyleSheet(tab_style() + "QPushButton { padding: 2px 8px; }")
+            header.addWidget(self.button)
+        layout.addLayout(header)
         layout.addWidget(self.input)
         layout.setContentsMargins(0, 0, 0, 0)

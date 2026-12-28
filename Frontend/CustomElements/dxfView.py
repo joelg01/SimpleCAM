@@ -1,6 +1,6 @@
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QColor, QPainterPath, QPen
 from PySide6.QtWidgets import QGraphicsItem
 
 from Frontend.CustomElements.XYVisualizationScene import XYVisualizationScene
@@ -18,7 +18,7 @@ MARK_COLOR = QColor(11, 70, 165)
 
 class DxfView(VisualizationView):
     """Shows the elements of a drawing and the selected path, with its start point and direction."""
-    elementClicked = Signal(int, bool) # index of the element (-1: none), with Ctrl
+    elementChosen = Signal(int, bool) # index of the element (-1: none), with Ctrl
     markClicked = Signal(int) # index of the corner or center point
 
     def __init__(self):
@@ -62,7 +62,7 @@ class DxfView(VisualizationView):
                 self.markClicked.emit(int(np.argmin(distances)))
             return
         index = self.element_at(point)
-        self.elementClicked.emit(index, bool(event.modifiers() & Qt.ControlModifier))
+        self.elementChosen.emit(index, bool(event.modifiers() & Qt.ControlModifier))
 
     def element_at(self, point):
         best, best_distance = -1, PICK_DISTANCE / self.transform().m11()
@@ -100,19 +100,7 @@ class DxfView(VisualizationView):
             self.place(mark, point)
         if path is None:
             return
-        # arrows in the direction of the path
-        steps = np.diff(path, axis=0)
-        lengths = np.linalg.norm(steps, axis=1)
-        steps, lengths, ends = steps[lengths > 0], lengths[lengths > 0], path[1:][lengths > 0]
-        reached = np.cumsum(lengths)
-        for part in (0.25, 0.75):
-            index = min(int(np.searchsorted(reached, part * reached[-1])), len(steps) - 1)
-            position = ends[index] - steps[index] * (reached[index] - part * reached[-1]) / lengths[index]
-            arrow = self.scene.addPolygon(QPolygonF([QPointF(9, 0), QPointF(-7, 7), QPointF(-7, -7)]),
-                                          QPen(Qt.NoPen), QBrush(PATH_COLOR))
-            arrow.setRotation(np.rad2deg(np.arctan2(-steps[index][1], steps[index][0])))
-            self.place(arrow, position)
-        self.place(self.scene.addEllipse(-6, -6, 12, 12, QPen(Qt.white), QBrush(PATH_COLOR)), path[0])
+        self.add_direction(path)
 
     def add_line(self, points, color, width):
         line = QPainterPath(QPointF(points[0][0], -points[0][1]))

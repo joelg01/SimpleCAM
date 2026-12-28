@@ -29,7 +29,7 @@ class History:
     def signature(cycles):
         # per cycle what the program file holds of it: every parameter, the pattern it is in (its level), custom G-code
         # and whether it is turned off
-        return [json.dumps([cycle.level, cycle.to_data()], sort_keys=True) for cycle in cycles]
+        return [json.dumps([cycle.level, cycle.history_data()], sort_keys=True) for cycle in cycles]
 
     def commit(self, cycles, merge_key = None):
         signature = self.signature(cycles)

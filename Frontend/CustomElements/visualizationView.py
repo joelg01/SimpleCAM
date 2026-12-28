@@ -1,7 +1,7 @@
 import math
 
 import numpy as np
-from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPen, QPolygonF, QTransform
 from PySide6.QtCore import Qt, Signal, QPoint, QPointF
 from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem, QGraphicsPolygonItem, \
     QGraphicsRectItem, QGraphicsView
@@ -9,7 +9,9 @@ from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPath
 from Backend.i18n import tr
 from Frontend.colors import Colors
 from Frontend.CustomElements.toolpathItem import ToolpathItem
-from Backend.solid import silhouette
+from Backend.profilePath import PathError
+from Backend.rotaryFrame import IDENTITY
+from Backend.solid import silhouette, stock_silhouette
 
 
 TURNED_COLOR = (190, 120, 255) # cycles milled with the rotary axes turned, seen in the coordinates of the part
@@ -28,6 +30,10 @@ IN_PLANE = 1e-6 # largest part of a direction along the line of sight that still
 AXIS_NAMES = "XYZ"
 TOOL_COLOR = (20, 150, 60) # the tool of the machine at its live position (machine page) or of the simulation
 TOOL_LENGTH = 30 # mm of the tool drawn above its tip
+DRAWING_COLOR = (40, 40, 40) # the elements of a DXF drawing
+CONTOUR_COLOR = QColor(255, 0, 0) # its chosen contours, with their direction
+CONTOUR_PICK = 8 # px between the mouse and an element of a drawing that still pick it
+EDGE_ON = 0.05 # a drawing seen flatter than this part of its size can't be picked, its elements lie over each other
 
 
 def in_view(frame, direction, view):
@@ -54,11 +60,38 @@ def to_part(frame, program):
     return frame.point + frame.rotation @ np.asarray(program, dtype=float)
 
 
+def drawing_map(cycle, frame, view):
+    # 2 x 3 matrix from the points of a drawing (CycleDxfDrawing) to (right, up) in a view
+    matrix, offset = cycle.placement()
+    rows = [0, 1 if view == "xy" else 2]
+    start = to_part(frame, (*offset, cycle.value("Z")))
+    return np.column_stack((frame.rotation[rows, :2] @ matrix, start[rows]))
+
+
+class DrawingItem(QGraphicsPathItem):
+    """The lines of a drawing. The mouse doesn't find it as an item (its shape would be the areas inside the contours),
+    VisualizationView.drawing_element_at measures the distance to its elements."""
+    def __init__(self, path):
+        super().__init__(path)
+        # Qt would take it from the empty shape, then the lines aren't painted again after something over them changed.
+        # The pen is a few px wide, a px is at most 1 mm (scaleView)
+        self._bounds = path.controlPointRect().adjusted(-4, -4, 4, 4)
+
+    def boundingRect(self):
+        return self._bounds
+
+    def shape(self):
+        return QPainterPath()
+
+
 class VisualizationView(QGraphicsView):
     scaleChanged = Signal(float)  # emit current zoom factor
     hScrollChanged = Signal(int)
     cycleClicked = Signal(int) # index of the cycle clicked in the view (a click, not a pan)
     cycleHovered = Signal(int) # index of the cycle under the mouse, -1 for none
+    # an element of a drawing clicked: index of its cycle, the element (-1: beside all of them, the choice is cleared),
+    # True to add it to the chosen contours (Ctrl), True for only this element instead of its contour (Ctrl + Shift)
+    elementClicked = Signal(int, int, bool, bool)
     # dragging a handle of the selected cycle: True for the floor or the top, the index of the handle (Cycle.drag_handle
     # or drag_z), its new program X and Y (or Z as the second value) and True if the whole cycle moves with it (Shift)
     pointDragStarted = Signal(bool)
@@ -108,6 +141,10 @@ class VisualizationView(QGraphicsView):
         self._hovered = -1 # the cycle under the mouse in this view, as last emitted
         self._highlighted = frozenset() # rows of the cycles outlined, hovered here or in the cycle list
         self._highlight_item = None
+        self._highlight_lines = None # the lines of a highlighted drawing
+        self._drawings = {} # index of a shown drawing: (its Drawing, drawing_map)
+        self._active_drawing = False # whether the selected cycle is one of them
+        self._pick_rows = None # while a contour for a path is chosen: the drawings it can be from, clicks do nothing else
         self.horizontalScrollBar().valueChanged.connect(self._emit_hscroll)
 
     def resizeEvent(self, event):
@@ -186,6 +223,12 @@ class VisualizationView(QGraphicsView):
                 self._drag = {"handle": handle, "press": self.mapToScene(self._press_pos), "moved": False}
                 self.pointDragStarted.emit(handle["kind"] == "z")
                 return
+            handle = self.drawing_handle_at(self._press_pos)
+            if handle is not None:
+                # a line of the selected drawing: moves the drawing, without moving the mouse it chooses the contour
+                self._drag = {"handle": handle, "press": self.mapToScene(self._press_pos), "moved": False}
+                self.pointDragStarted.emit(False)
+                return
             self.viewport().setCursor(Qt.ClosedHandCursor)
         super().mousePressEvent(event)
 
@@ -194,7 +237,9 @@ class VisualizationView(QGraphicsView):
         if self._drag is not None:
             if not self._drag["moved"] and (pos - self._press_pos).manhattanLength() < DRAG_START:
                 return
-            self._drag["moved"] = True
+            if not self._drag["moved"]:
+                self._drag["moved"] = True
+                self.viewport().setCursor(Qt.ClosedHandCursor)
             whole = bool(event.modifiers() & Qt.ShiftModifier)
             snap = not event.modifiers() & Qt.AltModifier
             handle = self._drag["handle"]
@@ -221,7 +266,13 @@ class VisualizationView(QGraphicsView):
             return
         if not event.buttons():
             # the cursor tells whether a press would move a point or pan the view
-            self.viewport().setCursor(Qt.CrossCursor if self.handle_at(pos) is not None else Qt.OpenHandCursor)
+            if self.handle_at(pos) is not None:
+                cursor = Qt.CrossCursor
+            elif self.drawing_element_at(pos, self.pickable_rows()) is not None:
+                cursor = Qt.PointingHandCursor # a click chooses the contour
+            else:
+                cursor = Qt.OpenHandCursor
+            self.viewport().setCursor(cursor)
             self.emit_hovered(self.cycle_at(pos))
         super().mouseMoveEvent(event)
 
@@ -234,7 +285,43 @@ class VisualizationView(QGraphicsView):
         for item in self.items(pos):
             if item.data(0) is not None:
                 return item.data(0)
-        return -1
+        found = self.drawing_element_at(pos, self._drawings)
+        return -1 if found is None else found[0]
+
+    def pickable_rows(self):
+        # the drawings whose contours a click chooses
+        if self._pick_rows is not None:
+            return self._pick_rows
+        return [self._active_index] if self._active_drawing and self.editable else []
+
+    def drawing_handle_at(self, pos):
+        # the handle of the selected drawing if one of its lines is at a viewport position, else None
+        if not self._active_drawing or not self.editable or self.drawing_element_at(pos, [self._active_index]) is None:
+            return None
+        return next((handle for handle in self._handles if handle["kind"] == "point"), None)
+
+    def drawing_element_at(self, pos, rows):
+        # (index of the cycle, element) of the drawings of rows nearest to a viewport position, None beside all of them
+        point = self.mapToScene(pos)
+        point = np.array([point.x(), -point.y()])
+        best, best_distance = None, CONTOUR_PICK / self.transform().m11()
+        for row in rows:
+            if row not in self._drawings:
+                continue
+            drawing, matrix = self._drawings[row]
+            size = np.linalg.norm(matrix[:, 0]) * np.linalg.norm(matrix[:, 1])
+            if abs(np.linalg.det(matrix[:, :2])) <= EDGE_ON * size:
+                continue
+            starts, ends, owners = drawing.pieces()
+            if not len(owners):
+                continue
+            starts, steps = starts @ matrix[:, :2].T + matrix[:, 2], (ends - starts) @ matrix[:, :2].T
+            along = np.sum((point - starts) * steps, axis=1) / np.maximum(np.sum(steps ** 2, axis=1), 1e-12)
+            distances = np.linalg.norm(starts + np.clip(along, 0, 1)[:, None] * steps - point, axis=1)
+            nearest = int(np.argmin(distances))
+            if distances[nearest] < best_distance:
+                best, best_distance = (row, int(owners[nearest])), distances[nearest]
+        return best
 
     def emit_hovered(self, index):
         if index != self._hovered:
@@ -284,8 +371,17 @@ class VisualizationView(QGraphicsView):
         if self._highlight_item is not None:
             self.scene.removeItem(self._highlight_item)
             self._highlight_item = None
+        if self._highlight_lines is not None:
+            self.scene.removeItem(self._highlight_lines)
+            self._highlight_lines = None
         if not self._highlighted:
             return
+        lines = QPainterPath()
+        for item in self.scene.items():
+            if item.data(0) in self._highlighted and isinstance(item, DrawingItem):
+                lines.addPath(item.path())
+        if not lines.isEmpty():
+            self._highlight_lines = self.add_lines(lines, QColor(*HOVER_COLOR), 2.5, 900, DrawingItem)
         outline = QPainterPath()
         for item in self.scene.items():
             if item.data(0) in self._highlighted and self.has_area(item):
@@ -359,19 +455,35 @@ class VisualizationView(QGraphicsView):
 
     def mouseReleaseEvent(self, event):
         if self._drag is not None and event.button() == Qt.LeftButton:
-            self._drag = None
+            moved, self._drag = self._drag["moved"], None
             self.pointDragFinished.emit()
-            return
+            if moved or self.handle_at(self._press_pos) is not None:
+                self.viewport().setCursor(Qt.OpenHandCursor)
+                return
         self.viewport().setCursor(Qt.OpenHandCursor)
         super().mouseReleaseEvent(event)
         # a click without panning selects the topmost cycle under the mouse
         pos = event.position().toPoint()
         if event.button() != Qt.LeftButton or (pos - self._press_pos).manhattanLength() > 4:
             return
+        # the elements of the selected drawing first, they lie over the cycles made from them
+        add = bool(event.modifiers() & Qt.ControlModifier)
+        single = add and bool(event.modifiers() & Qt.ShiftModifier)
+        found = self.drawing_element_at(pos, self.pickable_rows())
+        if found is not None:
+            self.elementClicked.emit(*found, add, single)
+            return
+        if self._pick_rows is not None:
+            return
         for item in self.items(pos):
             if item.data(0) is not None:
                 self.cycleClicked.emit(item.data(0))
                 return
+        found = self.drawing_element_at(pos, self._drawings)
+        if found is not None:
+            self.elementClicked.emit(*found, False, False) # selects the drawing with this contour
+        elif self._active_drawing and not add:
+            self.elementClicked.emit(self._active_index, -1, False, False)
 
     def set_tool(self, tool):
         # the tool of the machine: (tip in part coordinates, unit vector up the tool, radius), None hides it. Only its
@@ -474,8 +586,12 @@ class VisualizationView(QGraphicsView):
         for item in self._preview_items:
             item.setZValue(item.zValue() + 500) # above the program, below the tool
 
-    def update_visu(self, handler, library):
+    def update_visu(self, handler, library, view_frame = IDENTITY):
+        # view_frame: the views show the part in the program coordinates of this Frame, so XY looks along the tool
         self.scene.clear()
+        self._drawings = {}
+        self._active_drawing = False
+        self._highlight_lines = None
         self._tool_items = [] # deleted with the scene, drawn again at the end
         self._preview_items = []
         self._highlight_item = None # deleted with the scene
@@ -487,16 +603,26 @@ class VisualizationView(QGraphicsView):
 
         frames = program.frames()
         cuts = program.cuts(library)
+        if view_frame.turned():
+            cuts = [cut and cut._replace(frame=cut.frame.seen_from(view_frame),
+                                         copies=tuple(frame.seen_from(view_frame) for frame in cut.copies)) for cut in cuts]
         selected = handler.shown_rows()
-        for i in range(handler.last_shown_index() + 1):
+        self._pick_rows = handler.pick_rows if self.editable else None
+        # a contour can also be taken from a drawing below the selected cycle
+        for i in sorted({*range(handler.last_shown_index() + 1), *(self._pick_rows or ())}):
             if not cycles[i].enabled and i not in selected:
                 continue # turned off, shown only while it is selected to edit it
             tool_radius = program.tool_radius(i, library)
             highlight = i in selected
             painted = set(self.scene.items())
-            if frames[i].turned():
+            frame = frames[i].seen_from(view_frame)
+            if cycles[i].pinned and view_frame.turned():
+                self.paint_turned_stock(cycles[i], view_frame, highlight)
+            elif cycles[i].reference:
+                self.paint_drawing(i, cycles[i], frame, handler)
+            elif frame.turned():
                 if cuts[i] is not None: # a tool change or similar has nothing to show
-                    self.paint_turned(cuts[i], frames[i], cycles[i].helper.set_transparency(highlight))
+                    self.paint_turned(cuts[i], frame, cycles[i].helper.set_transparency(highlight))
             else:
                 for copy in cycles[i].copies(program.parents(i)): # in every place its patterns put it
                     match self.scene.Axes:
@@ -504,20 +630,21 @@ class VisualizationView(QGraphicsView):
                             copy.paint_xy(self.scene, tool_radius, highlight)
                         case "xz":
                             copy.paint_xz(self.scene, tool_radius, highlight)
-            for frame in cuts[i].copies if cuts[i] is not None else (): # the copies of a rotary pattern
-                self.paint_turned(cuts[i], frame, cycles[i].helper.set_transparency(highlight))
+            for copied in cuts[i].copies if cuts[i] is not None else (): # the copies of a rotary pattern
+                self.paint_turned(cuts[i], copied, cycles[i].helper.set_transparency(highlight))
             if cycles[i].pinned:
                 continue # selecting the stock by a click would hide all cycles, it is drawn below them
             for item in set(self.scene.items()) - painted:
-                item.setData(0, i) # the cycle index, for selecting it with a click
-        self.add_handles(program, frames, handler.active_cycle_index, handler.last_shown_index())
+                if not cycles[i].reference or isinstance(item, DrawingItem): # not the arrows on its contours
+                    item.setData(0, i) # the cycle index, for selecting it with a click
+        self.add_handles(program, frames, handler.active_cycle_index, handler.last_shown_index(), view_frame)
         self.paint_highlight()
         self.paint_preview()
         self.paint_path()
         self.paint_tool()
         self.viewport().update()
 
-    def add_handles(self, program, frames, active_index, last_index):
+    def add_handles(self, program, frames, active_index, last_index, view_frame):
         # handles of the selected cycle: its points and sizes, the floor and the top, each in the views that show the
         # direction it moves in (an unturned cycle: points and sizes in XY, floor and top in XZ). And the points to
         # snap to, on the part: those of the shown cycles, a defined stock and the zero
@@ -529,19 +656,21 @@ class VisualizationView(QGraphicsView):
         block = stock.block if stock is not None else None
         # not a stock sized from the cycles: it grows with the dragged point, snapping would push it further each move
         if block is not None and not stock.value("AUTO"):
-            self._snap_points += [(point, -1, None, -1) for point in block.snap_points()]
+            self._snap_points += [(view_frame.to_program(point), -1, None, -1) for point in block.snap_points()]
         for i in range(min(last_index + 1, len(cycles))):
-            frame = cycles[i].handle_frame(frames[i])
+            frame = cycles[i].handle_frame(frames[i]).seen_from(view_frame)
+            if i != active_index: # its own points move with it
+                self._snap_points += [(to_part(frame, point), i, None, -1) for point in cycles[i].snap_points()]
             height = cycles[i].handle_height()
             self._snap_points += [(to_part(frame, (*point, height)), i, "point", p)
                                   for p, point in enumerate(cycles[i].handle_points()) if point is not None]
             self._snap_points += [(to_part(frame, point), i, "z", p) for p, point in enumerate(cycles[i].z_handle_points())]
         self._handles = []
         self._handle_points = []
-        if not self.editable or not 0 <= active_index < len(cycles):
+        if not self.editable or self._pick_rows is not None or not 0 <= active_index < len(cycles):
             return
         cycle = cycles[active_index]
-        frame = cycle.handle_frame(frames[active_index])
+        frame = cycle.handle_frame(frames[active_index]).seen_from(view_frame)
         height = cycle.handle_height()
         points = point_directions(frame, view)
         partial = "" if len(points) == 2 else tr(" (only {axes} here)").format(axes=tr(" and ").join(AXIS_NAMES[a] for a in points))
@@ -589,14 +718,95 @@ class VisualizationView(QGraphicsView):
 
     def paint_turned(self, cut, frame, transparency):
         # the cut as it lies on the part, the cycles only know how to paint themselves in their own program coordinates
+        self.paint_polygons(silhouette(cut, self.scene.Axes, frame), QColor(*TURNED_COLOR, transparency))
+
+    def paint_turned_stock(self, cycle, view_frame, highlight):
+        # the block seen from a turned plane
+        if cycle.block is not None and cycle.block.valid():
+            self.paint_polygons(stock_silhouette(cycle.block, self.scene.Axes, view_frame),
+                                QColor(*cycle.color, cycle.helper.set_transparency(highlight)))
+
+    def paint_drawing(self, row, cycle, frame, handler):
+        # the elements of a DXF drawing where they lie on the part, and the contours chosen in the selected one
+        drawing = cycle.shown()
+        if drawing is None or cycle.value("SCALE") <= 0:
+            return
+        matrix = drawing_map(cycle, frame, self.scene.Axes)
+        self._drawings[row] = (drawing, matrix)
+        (a, b, x), (c, d, y) = matrix.tolist()
+        lines = QTransform(a, -c, b, -d, x, -y).map(cycle.painter_path()) # the scene is flipped
+        active = row == handler.active_cycle_index
+        strong = active or row in (self._pick_rows or ())
+        self.add_lines(lines, QColor(*DRAWING_COLOR, 255 if strong else 150), 1.2, 800, DrawingItem)
+        if not active or not self.editable:
+            return
+        self._active_drawing = True
+        try:
+            contours = handler.contour_selection().contours()
+        except PathError: # elements that branch, the bar above the views says it
+            contours = []
+            path = QPainterPath()
+            for index in handler.contour_selection().elements:
+                self.add_points(path, drawing.segments[index].points() @ matrix[:, :2].T + matrix[:, 2])
+            self.add_lines(path, CONTOUR_COLOR, 3, 801, DrawingItem)
+        rows = [0, 1 if self.scene.Axes == "xy" else 2]
+        for contour in contours:
+            points = contour.path.points()
+            points = np.column_stack((points, np.full(len(points), cycle.value("Z")))) @ frame.rotation.T + frame.point
+            path = QPainterPath()
+            self.add_points(path, points[:, rows])
+            self.add_lines(path, CONTOUR_COLOR, 3, 801, DrawingItem)
+            self.add_direction(points[:, rows], 802)
+
+    @staticmethod
+    def add_points(path, points):
+        # a line through points (n, 2) of the view
+        path.moveTo(points[0][0], -points[0][1])
+        for x, y in points[1:].tolist():
+            path.lineTo(x, -y)
+
+    def add_lines(self, path, color, width, z, item_class = QGraphicsPathItem):
+        item = item_class(path)
+        pen = QPen(color)
+        pen.setCosmetic(True)
+        pen.setWidthF(width)
+        item.setPen(pen)
+        item.setZValue(z)
+        item.setAcceptedMouseButtons(Qt.NoButton)
+        self.scene.addItem(item)
+        return item
+
+    def add_direction(self, path, z = 0):
+        # two arrows along a path of points (n, 2) and a dot at its start, the same size at every zoom
+        steps = np.diff(path, axis=0)
+        lengths = np.linalg.norm(steps, axis=1)
+        steps, lengths, ends = steps[lengths > 0], lengths[lengths > 0], path[1:][lengths > 0]
+        if not len(lengths):
+            return # seen from its end
+        reached = np.cumsum(lengths)
+        marks = []
+        for part in (0.25, 0.75):
+            index = min(int(np.searchsorted(reached, part * reached[-1])), len(steps) - 1)
+            position = ends[index] - steps[index] * (reached[index] - part * reached[-1]) / lengths[index]
+            arrow = self.scene.addPolygon(QPolygonF([QPointF(9, 0), QPointF(-7, 7), QPointF(-7, -7)]),
+                                          QPen(Qt.NoPen), QBrush(CONTOUR_COLOR))
+            arrow.setRotation(np.rad2deg(np.arctan2(-steps[index][1], steps[index][0])))
+            marks.append((arrow, position))
+        marks.append((self.scene.addEllipse(-6, -6, 12, 12, QPen(Qt.white), QBrush(CONTOUR_COLOR)), path[0]))
+        for item, position in marks:
+            item.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+            item.setPos(position[0], -position[1])
+            item.setZValue(z)
+
+    def paint_polygons(self, polygons, color):
         path = QPainterPath()
         path.setFillRule(Qt.OddEvenFill)
-        for polygon in silhouette(cut, self.scene.Axes, frame):
+        for polygon in polygons:
             path.addPolygon(QPolygonF([QPointF(a, -b) for a, b in polygon.tolist()])) # the scene is flipped
             path.closeSubpath()
         pen = QPen(Qt.black)
         pen.setCosmetic(True)
-        self.scene.addPath(path, pen, QBrush(QColor(*TURNED_COLOR, transparency)))
+        self.scene.addPath(path, pen, QBrush(color))
 
 
 

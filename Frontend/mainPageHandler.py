@@ -2,6 +2,7 @@ import numpy as np
 from PySide6.QtWidgets import QMessageBox
 
 from Backend.cycle import Cycle
+from Backend.contours import ContourSelection
 from Backend.history import History
 import Backend.Cycles # registers all cycle classes
 from Backend.Cycles.cycleRotateAxes import CycleRotateAxes
@@ -22,6 +23,48 @@ class MainPageHandler:
         self.show_all_cycles = False # the views show all cycles, else those up to the selected one
         # rows selected in the cycle list, with active_cycle_index (the one whose parameters are shown)
         self.selected_indices = set()
+        self.contours = None # the ContourSelection of the drawing it was made for, see contour_selection()
+
+        # rows of the drawings while the path of the selected cycle is taken from one of them, else None
+        self.pick_rows = None
+
+    def drawings_in_plane(self):
+        # rows of the drawings in the same rotary position as the selected cycle, so that it can take their contours
+        program = self.active_program
+        frames = program.frames()
+        view = frames[self.active_cycle_index]
+        return [row for row, cycle in enumerate(program.program_array) if cycle.reference and cycle.enabled
+                and cycle.drawing is not None and cycle.value("SCALE") > 0 and not frames[row].seen_from(view).turned()]
+
+    def contour_selection(self):
+        # the contours chosen in the selected drawing, none after another one was selected
+        if self.contours is None or not self.contours.fits(self.active_cycle):
+            self.contours = ContourSelection(self.active_cycle)
+        return self.contours
+
+    def section_end(self, row):
+        # the row below the cycles that follow a drawing in the same rotary position, up to the next drawing: there the
+        # cycles made from it use the last tool
+        program = self.active_program
+        cycles, frames = program.program_array, program.frames()
+        end = program.block_end(row)
+        while (end < len(cycles) and cycles[end].level == cycles[row].level and not cycles[end].reference
+               and frames[end] is frames[row]):
+            end = program.block_end(end)
+        return end
+
+    def add_from_contours(self, kind, library):
+        # makes a cycle of each chosen contour that can become this kind, returns them
+        program = self.active_program
+        drawing = self.active_cycle
+        end = self.section_end(self.active_cycle_index)
+        radius = program.tool_radius(end - 1, library)
+        cycles = [contour.cycle(kind, drawing.value("Z"), radius) for contour in self.contour_selection().contours()
+                  if contour.possible(kind)]
+        self.change_level(cycles, drawing.level)
+        program.program_array[end:end] = cycles
+        program.fix_structure()
+        return cycles
 
     def shown_rows(self):
         # the selected cycles as the views highlight them, a pattern with the cycles in it

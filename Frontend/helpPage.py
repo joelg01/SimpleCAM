@@ -147,7 +147,19 @@ The tool database is stored apart from the programs, so every program uses the s
 - **Import from Machine** reads the machine's CNC_Mill/variables.cfg or an exported tools file. Each tool gets a cutter with the same geometry (a new one if there is none) and its cutting data for the material you name.
 """)),
     (N_("DXF Import"), tr("""
-**Prepare > DXF Import** turns a drawing into a path for a **Mill Profile** cycle.
+**Add Other > DXF Drawing** puts a drawing into the program, below the selected cycle like a tool change. It mills nothing: it shows where the contours lie, and makes cycles from them.
+
+- **Place it** with X, Y, Z, Rotation Angle and Scale or drag one of its lines while it is selected. Its Reference Point (the white square) snaps to the stock and to other cycles, hold Alt to move it freely. The points of other cycles snap to the corners and centers of the drawing. **Z is the surface to mill**: new cycles begin there.
+- **Click a contour** in the 2D view, **Ctrl + click** adds more, **Ctrl + Shift + click** a single element. The red arrows show its direction, a closed contour starts where you clicked it.
+- **Choose above the view what to mill**: Pocket, Profile Inside or Outside, Drill for circles, Profile Left or Right for open contours. The new cycles use the last tool below the drawing, set their depth next.
+- **An existing Mill Profile** takes a contour too: press **From DXF** beside its Path, then click the contour.
+- **The cycles hold a copy of the contour**: change them like any other cycle. Moving, replacing or deleting the drawing doesn't change them.
+- **After Rotate Axes the drawing lies in the tilted plane.** Plane View (above the views) then shows that plane straight from above, untick it to see the part along its own axes.
+- The drawing is saved in the program, the DXF file isn't needed any more. **Replace File** loads a changed one in its place.
+- A pocket with islands isn't possible yet: it would mill away the contours inside it.
+
+## The path as text
+**Prepare > DXF Import** turns a drawing into the path text of a **Mill Profile** cycle, with a direction and start point of your choice.
 
 - **Load DXF** reads an ASCII DXF: lines, arcs, circles, polylines, ellipses, splines and blocks, converted to mm.
 - **Click** an element to select its whole contour, **Ctrl + click** adds or removes a single element.
@@ -414,7 +426,7 @@ class HelpPage(QWidget):
         def bold(text):
             return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(text)).replace("\n", "<br>")
         parts = [f"<p>{bold(cycle.description)}</p>"]
-        if not (cycle.pinned or cycle.pattern or cycle.makes_toolpath() or cycle.code == "Custom_Gcode"):
+        if not (cycle.pinned or cycle.pattern or cycle.reference or cycle.makes_toolpath() or cycle.code == "Custom_Gcode"):
             parts.append(f"<p>{tr('Klipper macro:')} <b>{html.escape(cycle.code)}</b></p>")
         keys = list(type(cycle)._default_params)
         if keys:

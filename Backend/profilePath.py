@@ -46,9 +46,9 @@ def unit(vector):
     return vector / norm(vector)
 
 
-def number(value):
+def number(value, decimals = 4):
     # number for G-code: at most 4 decimals, no trailing zeros
-    text = f"{value:.4f}".rstrip("0").rstrip(".")
+    text = f"{value:.{decimals}f}".rstrip("0").rstrip(".")
     return "0" if text in ("-0", "") else text
 
 

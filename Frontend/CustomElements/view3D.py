@@ -36,6 +36,7 @@ TOOL_COLOR = (0.08, 0.59, 0.24, 0.75) # the tool of the machine at its live posi
 COLOR_CRASH = np.array([0.88, 0.12, 0.12]) # the tool and the parts of the machine while they collide in the simulation
 REMOVAL_TIME = 0.015 # s per picture for removing material, after a jump in time the rest follows in the next pictures
 PATH_WIDTH = 1.5 # px of the moves of the simulation
+DRAWING_COLOR = (0.12, 0.12, 0.12, 1) # the elements of the DXF drawings
 TOOL_LENGTH = 30 # mm of the tool drawn above its tip
 # elevation and azimuth of the camera that looks straight at a plane, its first axis to the right, the second one up
 PLANE_VIEWS = {"XY": (90, -90), "XZ": (0, -90), "YZ": (0, 0)}
@@ -192,6 +193,7 @@ class View3D(gl.GLViewWidget):
                                             glOptions=line_options(depth_range=(0, 0.999999)))
         self.addItem(self.axis_lines)
         self.tool = None # cylinder of the machine's tool, made when it is first shown
+        self.drawings = None # lines of the DXF drawings
         # the moves of the simulation, and the part of the running one behind the tool
         self.path = self.path_tip = None
         self.timeline = None
@@ -350,6 +352,7 @@ class View3D(gl.GLViewWidget):
     def update_visu(self, handler, library, last = None):
         # last: the last cycle that is carved, None: as chosen on the page (the selected one or all)
         program = handler.get_active_program()
+        self.show_drawings(program, handler.shown_rows(), handler.last_shown_index() if last is None else last)
         cuts = program.cuts(library)
         stock = program.stock_block(cuts)
         if stock is None or self.removal is not None or last is not None: # not in the simulation
@@ -374,6 +377,28 @@ class View3D(gl.GLViewWidget):
         self.show_mesh(vertices, faces, self.highlight_colors())
         if not stock.same_block(self.fitted_stock):
             self.fit_camera(stock)
+
+    def show_drawings(self, program, selected, last):
+        # the DXF drawings up to a cycle where they lie on the part
+        lines = []
+        for row, (cycle, frame) in enumerate(zip(program.program_array[:last + 1], program.frames())):
+            if not cycle.reference or not (cycle.enabled or row in selected) or cycle.shown() is None:
+                continue
+            starts, ends, _ = cycle.shown().pieces()
+            matrix, offset = cycle.placement()
+            points = np.stack((starts, ends), axis=1).reshape(-1, 2) @ matrix.T + offset
+            points = np.column_stack((points, np.full(len(points), cycle.value("Z"))))
+            lines.append(points @ frame.rotation.T + frame.point)
+        lines = np.vstack(lines) if lines else np.zeros((0, 3))
+        if self.drawings is None:
+            if not len(lines):
+                return
+            self.drawings = gl.GLLinePlotItem(color=DRAWING_COLOR, width=1.5, mode="lines", glOptions=line_options())
+            self.drawings.setDepthValue(1) # after the part
+            self.addItem(self.drawings)
+        self.drawings.setVisible(len(lines) > 0)
+        if len(lines):
+            self.drawings.setData(pos=lines.astype(np.float32))
 
     def set_tool(self, tool):
         # the tool of the machine: (tip in part coordinates, unit vector up the tool, radius), None hides it
