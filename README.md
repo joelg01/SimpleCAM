@@ -138,6 +138,7 @@ Backend/
   tool.py            one resolved tool: data of the Tool macro, RPM and feeds, G-code
   profilePath.py     path of lines and arcs, its offset
   closedProfile.py   toolpath of Mill Profile along a closed path
+  cornerArcs.py      arcs that clear the inside corners of Mill Profile
   dxfDrawing.py      reads DXF files, joins elements to a path
   arcFit.py          splines and ellipses as arcs
   toolLibrary.py     tool database (Tools/tools.json): cutters, materials, cutting data, tools; export/import

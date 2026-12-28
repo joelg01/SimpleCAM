@@ -3,6 +3,7 @@ import math
 import numpy as np
 from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen, Qt
 
+from Backend import cornerArcs
 from Backend.closedProfile import closed_toolpath
 from Backend.cycleMoves import ToolData, finish_allowance, finish_offsets
 from Backend.cutShapes import Polygons, arc
@@ -192,7 +193,8 @@ class CycleMillProfile(Cycle):
     def write_toolpath(self, path, tool):
         lines = self.profile_lines(tool)
         data = ToolData(tool)
-        feeds = {"TRAVEL": TRAVEL_FEED, "ROUGH": data.feed, "FINISH": data.feed_finish, "PLUNGE": data.feed_plunge}
+        feeds = {"TRAVEL": TRAVEL_FEED, "ROUGH": data.feed, "CORNER": data.feed / 1.5,
+                 "FINISH": data.feed_finish, "PLUNGE": data.feed_plunge}
         z_save = max(self.SAFE_DISTANCE_Z, self.value("Z") + self.value("STOCK_Z") + self.SAFE_DISTANCE_Z)
         path.start(tool, data.rpm, z_save)
         feed = TRAVEL_FEED
@@ -261,6 +263,33 @@ class CycleMillProfile(Cycle):
                     raise
             return offsets[step]
 
+        # the inside corners between lines, per roughing pass from the outside: arcs instead of running straight into them
+        corners = {} # side step: corners
+        outer = allowance + (passes_xy - 1) * step_xy
+        before = []
+        for j in range(passes_xy):
+            step = allowance + (passes_xy - 1 - j) * step_xy
+            corners[step] = cornerArcs.find_corners(
+                offset(step), path, side, distance + step,
+                lambda half: outer - step + cornerArcs.first_radius(half, step_xy))
+            cornerArcs.join_corners(corners[step], before, step_xy,
+                                    (lambda half: cornerArcs.first_radius(half, step_xy)) if j == 0 else lambda half: 0.0)
+            before = corners[step]
+        for corner in before:
+            corner.end = 0.0 # the last roughing pass clears the corners
+
+        def way_back(step, feed):
+            # the return path, around the material a roughing pass has left in the corners
+            back = offset(step + RETURN_OFFSET_XY, "return")
+            if feed != "ROUGH":
+                return back
+            turns = cornerArcs.find_corners(back, path, side, distance + step + RETURN_OFFSET_XY,
+                                            lambda half: outer - step + cornerArcs.first_radius(half, step_xy))
+            for turn in turns:
+                same = [corner.end for corner in corners[step] if corner.matches(turn, RETURN_OFFSET_XY)]
+                turn.radius = min(max(max(same, default=0.0) - RETURN_OFFSET_XY, 0.0), turn.limit)
+            return cornerArcs.rounded(back, turns)
+
         def point(p):
             return f"G1 X{number(p[0])} Y{number(p[1])}"
 
@@ -289,10 +318,13 @@ class CycleMillProfile(Cycle):
             lines.extend([f"Mill_Profile_Feed TYPE={feed}",
                           f"G1 Z{number(z)}",
                           point(tool_path.start)])
-            lines.extend(segment.gcode() for segment in tool_path.segments)
+            if feed == "ROUGH":
+                lines.extend(cornerArcs.gcode(cornerArcs.moves(tool_path, corners[step], step_xy, r_tool)))
+            else:
+                lines.extend(segment.gcode() for segment in tool_path.segments)
             if return_path and not last:
                 lines.extend(["Mill_Profile_Feed TYPE=TRAVEL", f"G1 Z{number(z + RETURN_LIFT_Z)}"])
-                back = offset(step + RETURN_OFFSET_XY, "return").reversed()
+                back = way_back(step, feed).reversed()
                 lines.append(point(back.start))
                 lines.extend(segment.gcode() for segment in back.segments)
                 previous_z = z

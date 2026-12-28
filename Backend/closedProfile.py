@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 
+from Backend import cornerArcs
 from Backend.profilePath import TANGENT_TURN, Path, PathError, Segment, closed_offset, cross, number
 from Backend.i18n import tr
 
@@ -32,10 +33,15 @@ class Loop:
         self.path = halved(path)
         self.distance = distance # of the tool center from the profile
         self.children = []
+        self.corners = [] # inside corners the roughing goes around on an arc (Backend/cornerArcs.py)
         self.direct = False # the tool can move straight between the starts of this loop and its parent
 
     def length(self):
         return sum(segment.length() for segment in self.path.segments)
+
+    def small(self, r_tool):
+        # too small for a ramp, cut after its parent
+        return self.direct and not self.children and self.length() < np.pi * r_tool
 
 
 def start_beside_corner(ring):
@@ -94,6 +100,21 @@ def build_rings(path, side, distance, step, count):
     return roots
 
 
+def plan_corners(loop, path, side, step, last, r_tool):
+    # the arcs in the inside corners of a loop and the loops cut before it. last: distance of the outermost ring, nothing
+    # is beyond it. A ring inside of it without a ring before (the middle of a pocket) stays sharp
+    def outermost(half):
+        return cornerArcs.first_radius(half, step) if loop.distance > last - step / 2 else 0.0
+
+    before = [child for child in loop.children if not child.small(r_tool)]
+    for child in before:
+        plan_corners(child, path, side, step, last, r_tool)
+    loop.corners = cornerArcs.find_corners(
+        loop.path, path, side, loop.distance,
+        lambda half: last - loop.distance + cornerArcs.first_radius(half, step))
+    cornerArcs.join_corners(loop.corners, [corner for child in before for corner in child.corners], step, outermost)
+
+
 def ring_count(width, step):
     # equal steps of at most step over width: (number of steps, step)
     count = math.ceil(width / step - 1e-9)
@@ -124,6 +145,11 @@ def closed_toolpath(path, side, distance, z0, stock_z, stock_xy, free, tool, z_s
         count, step = ring_count(max(rough_xy - 2 * r_tool, 0), step_xy)
         count += 1
     roots = build_rings(path, side, distance + allowance, step, count)
+    # in solid material the depth steps are made for the full width of the tool, there the corners need no arcs
+    for root in roots if free else []:
+        plan_corners(root, path, side, step, distance + allowance + (count - 1) * step, r_tool)
+        for corner in root.corners:
+            corner.end = 0.0 # nothing is cut after it, so it clears its corners
     walls = finishing_walls(path, side, distance, roots, allowance, r_tool) if allowance > 0 else {}
 
     lines = []
@@ -144,6 +170,9 @@ def closed_toolpath(path, side, distance, z0, stock_z, stock_xy, free, tool, z_s
     def lap(loop):
         lines.extend(segment.gcode() for segment in loop.path.segments)
 
+    def rough(loop):
+        lines.extend(cornerArcs.gcode(cornerArcs.moves(loop.path, loop.corners, step, r_tool)))
+
     def ramp(loop, z):
         nonlocal down
         if down:
@@ -154,31 +183,28 @@ def closed_toolpath(path, side, distance, z0, stock_z, stock_xy, free, tool, z_s
         move(loop.path.start)
         lines.append(f"G1 Z{number(top)}")
         feed("PLUNGE")
-        length = loop.length()
+        ring = cornerArcs.rounded(loop.path, loop.corners)
+        length = sum(segment.length() for segment in ring.segments)
         laps = min(max(math.ceil((top - z) / RAMP_SLOPE / length), 1), MAX_RAMP_LAPS)
         done = 0.0
         for _ in range(laps):
-            for segment in loop.path.segments:
+            for segment in ring.segments:
                 done += segment.length()
                 lines.append(f"{segment.gcode()} Z{number(top + (z - top) * done / (laps * length))}")
         feed("ROUGH")
         down = True
 
-    def small(loop):
-        # too small for a ramp, cut after its parent
-        return loop.direct and not loop.children and loop.length() < np.pi * r_tool
-
     def cut(loop, z):
-        later = [child for child in loop.children if small(child)]
+        later = [child for child in loop.children if child.small(r_tool)]
         # the child next to the start comes last, from there the tool stays down
-        first = sorted((child for child in loop.children if not small(child)), key=lambda child: child.direct)
+        first = sorted((child for child in loop.children if not child.small(r_tool)), key=lambda child: child.direct)
         for child in first:
             cut(child, z)
         if first and first[-1].direct:
             move(loop.path.start)
         else:
             ramp(loop, z)
-        lap(loop)
+        rough(loop)
         for child in later:
             move(child.path.start)
             lap(child)
