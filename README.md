@@ -160,3 +160,11 @@ Machine/             machine model and its STL files
 1. Write a function in `Backend/cycleMoves.py` that adds the moves to a `Toolpath` (`Backend/toolpath.py`) from the parameters and the `ToolData` of the active tool, raising `ToolpathError` where it can't.
 2. Add a `Cycle` subclass in `Backend/Cycles/` with a unique `code` (saved in the program files) and `moves = staticmethod(cycleMoves.<function>)`, and mirror the function's checks in `errors(tool)`. Set `_points` to the X/Y parameter pairs that shift and rotate should move, implement `paint_xy`/`paint_xz` and `cut_shape` (the area it removes, for the 3D view), and write the hint texts `description` and `_hints` shown in the top bar, plus a schematic `sketch_xy` (and `sketch_xz` if the shared pocket section doesn't fit) from `Backend/sketch.py` whose elements name the parameters they show. Wrap every text shown to the user in `tr()` and add its German to `Backend/translations/de.py` (`python -m Backend.translations.check` lists the missing ones).
 3. Import it in `Backend/Cycles/__init__.py`.
+
+## License
+
+Copyright (C) 2025-2026 joelg01
+
+SimpleCAM is free software under the GNU General Public License, version 3 (see [LICENSE](LICENSE)). You may use, change and share it. If you pass it on, changed or not, the source code has to stay available under the same license.
+
+It comes **without any warranty**. It moves a real machine: check every program in the simulation and be ready to stop the machine.
