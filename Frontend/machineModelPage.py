@@ -43,6 +43,9 @@ HINTS = {
                      "printer.cfg). Moves in the job and the simulation are slowed down so that no axis has to be faster. "
                      "**Travel moves run at 15000 mm/min at most.** With B turned the limits stay with the axes of the "
                      "machine."),
+    "accelerations": tr("**Acceleration** of the axis in mm/s² (Klipper: max_accel and max_z_accel in printer.cfg). **Only for the "
+                        "time of the simulation**, the job doesn't change: the controller of the machine accelerates by "
+                        "itself."),
     "name": tr("**Name** of the part in the list."),
     "parent": tr("**Attached to**: the part that carries this one and takes it along when it moves, e.g. the spindle head "
                  "on the Z carriage. The frame isn't attached to anything."),
@@ -371,6 +374,8 @@ class MachineModelPage(QWidget):
             self.add_numbers("spindle", [tr("Min. Spindle Speed"), tr("Max. Spindle Speed")], self.model.spindle)
             self.add_numbers("velocities", [tr("Max. Velocity {axis}").format(axis=axis) for axis in LINEAR],
                              [self.model.velocities[axis] for axis in LINEAR])
+            self.add_numbers("accelerations", [tr("Acceleration {axis}").format(axis=axis) for axis in LINEAR],
+                             [self.model.accelerations[axis] for axis in LINEAR])
             return
         self.param_label.setText(self.part_label(part))
         row = ParameterItemWidget(tr("Name"), part.name)
@@ -418,7 +423,7 @@ class MachineModelPage(QWidget):
 
     def add_numbers(self, key, labels, values):
         for index, (label, value) in enumerate(zip(labels, values)):
-            whole = key in ("spindle", "velocities") and value == int(value) # shown without decimals
+            whole = key in ("spindle", "velocities", "accelerations") and value == int(value) # shown without decimals
             row = ParameterItemWidget(label, int(value) if whole else value)
             row.input.textChanged.connect(partial(self.number_changed, key, index, values))
             self.add_row(key, row, index)
@@ -459,11 +464,11 @@ class MachineModelPage(QWidget):
         value = evaluate(text)
         if value is None:
             return # incomplete input like "" or "-", keep the last value
-        if key == "velocities":
+        if key in ("velocities", "accelerations"):
             valid = value > 0
             self.param_widgets[key, index].set_error(not valid)
             if valid: # else the last valid one stays
-                self.model.velocities[LINEAR[index]] = float(value)
+                getattr(self.model, key)[LINEAR[index]] = float(value)
                 self.model.save()
             return
         if key in ("limits", "spindle"):

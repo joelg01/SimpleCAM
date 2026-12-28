@@ -1,8 +1,8 @@
 """
 The moves of a program on a time axis, for the simulation on the program page. They come from Program.job_entries(), the
 same Toolpaths the G-code job is written from, so the simulation shows the moves the machine gets.
-The times come from the feeds at 100 % and the largest velocities of the axes (MachineLimits): without acceleration, tool changes, turning the rotary axes and the moves to and
-from the program.
+The times come from the feeds at 100 %, the largest velocities and the accelerations of the axes (MachineLimits, planned by
+Backend/motionPlan.py): without tool changes, turning the rotary axes and the moves to and from the program.
 """
 import math
 from bisect import bisect_right
@@ -10,6 +10,7 @@ from collections import namedtuple
 
 import numpy as np
 
+from Backend.motionPlan import Motion, durations
 from Backend.rotaryFrame import IDENTITY
 from Backend.toolpath import TRAVEL_FEED, Toolpath, arc_sweep
 
@@ -46,10 +47,17 @@ def arc_points(start, end, center, ccw):
     return points + [tuple(end)], math.hypot(radius * sweep, end[2] - start[2])
 
 
+def arc_direction(point, center, ccw, flat, up):
+    # unit vector along an arc at a point of it, flat and up: its parts in the XY plane and in Z
+    x, y = point[0] - center[0], point[1] - center[1]
+    factor = (flat if ccw else -flat) / (math.hypot(x, y) or 1)
+    return [-y * factor, x * factor, up]
+
+
 class Timeline:
     """
     starts, ends: (n, 3) ends of the segments on the part, kinds: (n,) TRAVEL, CUT or PLUNGE, times: (n + 1,) in s,
-    segment i runs from times[i] to times[i + 1]. A segment without length is a wait (the spindle runs up).
+    segment i runs from times[i] to times[i + 1], at an even speed (where it accelerates isn't shown). A segment without length is a wait (the spindle runs up).
     runs: one Run per cycle with moves, skipped: the cycles that can't be simulated.
     shapes: index in runs: (Cut, Frame) for the runs that show their finished shape instead of cutting along their moves
     (MAX_CUT_COPIES), the Cut of the cycle in the frame of that copy, None if it removes nothing
@@ -57,8 +65,10 @@ class Timeline:
     def __init__(self, program, library):
         self.runs = []
         self.skipped = []
-        self._starts, self._ends, self._kinds, self._durations, self._feeds = [], [], [], [], []
-        self._time = 0.0
+        self._starts, self._ends, self._kinds, self._feeds = [], [], [], []
+        # the moves for the planner: (index of the first segment, number of segments, Motion), without a Motion a stop
+        # that takes the seconds there: (first, count, None, seconds)
+        self._moves = []
         cycles = program.program_array
         rows = [row for row in range(1, len(cycles)) if cycles[row].enabled]
         # the tool position in program coordinates, None where it isn't known: at the start of the program, after the
@@ -72,7 +82,7 @@ class Timeline:
                 frame = step_frame
                 position = unknown
             if isinstance(entry, Toolpath):
-                first, begin = len(self._kinds), self._time
+                first = len(self._kinds)
                 position = self.add_path(entry, position)
                 if len(self._kinds) > first:
                     for points, parts in ((self._starts, starts), (self._ends, ends)):
@@ -80,7 +90,7 @@ class Timeline:
                     tool = program.library_tool(row, library)
                     radius = program.tool_radius(row, library)
                     shank = tool.shank_diameter / 2 if tool.shank_diameter else radius
-                    self.runs.append(Run(row, begin, self._time, radius, min(tool.corner_radius, radius), tool.values["length"],
+                    self.runs.append(Run(row, first, len(self._kinds), radius, min(tool.corner_radius, radius), tool.values["length"],
                                          tool.values["cutter_length"], shank, (frame.a, frame.b, frame.c),
                                          frame.tool_axis(), frame.rotation))
             elif cycles[row].pattern:
@@ -95,7 +105,9 @@ class Timeline:
         self.starts = np.vstack(starts) if starts else np.zeros((0, 3))
         self.ends = np.vstack(ends) if ends else np.zeros((0, 3))
         self.kinds = np.array(self._kinds, dtype=int)
-        self.times = np.concatenate(([0.0], np.cumsum(self._durations)))
+        self.times = np.concatenate(([0.0], np.cumsum(self.segment_durations())))
+        # until here the runs had the indices of their segments
+        self.runs = [run._replace(start=float(self.times[run.start]), end=float(self.times[run.end])) for run in self.runs]
         self.duration = float(self.times[-1])
         self.run_starts = [run.start for run in self.runs]
         self.shapes = self.finished_shapes(program, library)
@@ -127,12 +139,26 @@ class Timeline:
                 shapes[index] = None if frame is None else (cut, frame)
         return shapes
 
+    def segment_durations(self):
+        # the planned time of each move, spread over its segments
+        result = np.zeros(len(self._kinds))
+        planned = durations([motion for _, _, motion, _ in self._moves])
+        for (first, count, motion, seconds), duration in zip(self._moves, planned):
+            if count:
+                result[first:first + count] = (duration if motion is not None else seconds) / count
+        return result
+
+    def add_stop(self, count = 0, seconds = 0.0):
+        # count: the segments (1 for a wait) that take the seconds
+        self._moves.append((len(self._kinds) - count, count, None, seconds))
+
     def add_path(self, path, position):
         # the segments of one Toolpath in program coordinates, returns the position after it
         for name, *data in path.events:
             if name == "dwell":
                 if None not in position:
-                    self.add(position, position, TRAVEL, data[0] / 1000, 0)
+                    self.add(position, position, TRAVEL, 0)
+                    self.add_stop(1, data[0] / 1000)
                 continue
             if name == "retract":
                 z, feed = data
@@ -147,30 +173,41 @@ class Timeline:
                 continue
             start, position = position, target
             if None in start or None in target or feed <= 0:
+                self.add_stop() # what isn't shown, e.g. the axes turn
                 continue
             travel = feed >= TRAVEL_FEED
             if center is None:
                 points, length = [tuple(target)], math.dist(start, target)
+                if length <= 0:
+                    continue
                 feed = path.limits.line_feed(start, target, feed)
+                first_way = last_way = [(b - a) / length for a, b in zip(start, target)]
+                speed, shares = feed / 60, path.limits.shares(first_way)
             else:
                 points, length = arc_points(start, target, center, move.ccw)
+                if length <= 0:
+                    continue
                 height = target[2] - start[2]
-                feed = path.limits.arc_feed(math.sqrt(max(length ** 2 - height ** 2, 0)), height, feed)
-            if length <= 0:
-                continue
+                flat = math.sqrt(max(length ** 2 - height ** 2, 0))
+                feed = path.limits.arc_feed(flat, height, feed)
+                shares = path.limits.arc_shares(flat, height)
+                first_way, last_way = (arc_direction(point, center, move.ccw, flat / length, height / length)
+                                       for point in (start, target))
+                # the acceleration also has to keep it on the circle
+                speed = min(feed / 60, math.sqrt(path.limits.acceleration(shares) * math.dist(start[:2], center)))
             kind = TRAVEL if travel else PLUNGE if target[2] < start[2] - 1e-9 else CUT
+            self._moves.append((len(self._kinds), len(points),
+                                Motion(length, speed, path.limits.acceleration(shares), first_way, last_way), 0.0))
             for point in points:
-                self.add(start, point, kind, length / feed * 60 / len(points), feed)
+                self.add(start, point, kind, feed)
                 start = point
         return position
 
-    def add(self, start, end, kind, duration, feed):
+    def add(self, start, end, kind, feed):
         self._starts.append(tuple(start))
         self._ends.append(tuple(end))
         self._kinds.append(kind)
-        self._durations.append(duration)
         self._feeds.append(feed)
-        self._time += duration
 
     def same_moves(self, other):
         # whether another Timeline shows the same: nothing that moves the tool has changed

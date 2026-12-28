@@ -125,7 +125,7 @@ The **3D** tab shows the part after the selected cycle (or all cycles), with the
 - With a **machine model** (Settings > Edit Machine Model) the 3D view shows the machine too: it stands still, and the workpiece moves with its table. The row below shows the positions of its axes, **red past their travel**, and "Doesn't fit on the machine" counts the cycles that go past it. **Datum X, Y and Z of the Stock** place the part on the machine: where the workpiece zero is, measured from the workpiece point of the model on the table. With the zero on top of the stock, Datum Z is the thickness of the stock. With **Center on Table** the stock stands with its middle on the workpiece point. **The datum is only for the simulation, the real machine uses its own zero**. **Machine** shows or hides it, a part that hides the view can be turned off in the editor (Visible).
 - **Collisions** are checked in the background after every change: travel moves into the material, the shank of the tool where a cut is deeper than the cutter length (with a shank thicker than the cutter), and with a machine model its parts against each other, against the tool and against the stock block, also while the rotary axes turn between the cycles. Parts attached to each other and parts that can't move against each other aren't checked against each other. "Collisions" counts them per cycle, its tooltip lists them and a click goes to the next one. **Red marks on the time** show when, the text after the running cycle says what collides, and the 3D view draws the tool and the parts red.
 - **A cycle needs a tool with cutting data** for the material of the Stock, else its moves can't be calculated. "Not simulated" counts those cycles, its tooltip says why.
-- The time comes from the feeds at 100 % and the largest velocities of the axes in the machine data. Acceleration, tool changes and turning the rotary axes aren't in it, **the machine takes longer**. Custom G-code isn't simulated.
+- The time comes from the feeds at 100 % and the velocities and accelerations of the axes in the machine data. Tool changes and turning the rotary axes aren't in it, **the machine takes longer by them**. Custom G-code isn't simulated.
 """)),
     (N_("Keyboard Shortcuts"), "SHORTCUTS"),
     (N_("Tools"), tr("""
@@ -211,6 +211,7 @@ The **Settings** page chooses the language of the app, its color theme and how t
 The first entry of the list. The programs use it also without a 3D model.
 - **Min. and Max. Spindle Speed**: the RPM of a tool come from its cutting speed and stay in this range, its feeds follow the RPM. The Klipper macros Set_Spindle_RPM and Tool have limits of their own (3500 and 25000), **change them too**: below its minimum Set_Spindle_RPM turns the spindle off.
 - **Max. Velocity X, Y and Z** in mm/min: moves in the job for Klipper and in the simulation are slowed down so that no axis has to be faster. Travel moves run at 15000 mm/min at most. Klipper has these values in mm/s in printer.cfg (max_velocity, max_z_velocity), times 60.
+- **Acceleration X, Y and Z** in mm/s² (max_accel and max_z_accel of Klipper): only for the time of the simulation, the controller of the machine accelerates by itself. Corners are calculated like Klipper does, with its default corner speed of 5 mm/s.
 
 ## 3D Model
 

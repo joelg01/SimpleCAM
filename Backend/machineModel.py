@@ -9,7 +9,7 @@ import zlib
 import numpy as np
 
 from Backend.i18n import tr
-from Backend.machineLimits import DEFAULT_SPINDLE, DEFAULT_VELOCITIES, MachineLimits
+from Backend.machineLimits import DEFAULT_ACCELERATIONS, DEFAULT_SPINDLE, DEFAULT_VELOCITIES, MachineLimits
 from Backend.rotaryFrame import rotation_x, rotation_y, rotation_z
 
 DEFAULT_FOLDER = os.path.abspath(os.path.join(os.path.dirname(__file__), "../Machine"))
@@ -122,7 +122,8 @@ def ancestors(parts, part):
 class MachineModel:
     """
     The model of the machine: its parts, the travel of its axes and the machine data (the range of the spindle speed in
-    RPM and the largest velocity of X, Y and Z in mm/min, which limit the RPM and feeds of the programs), in machine.json of a folder that also holds the
+    RPM and the largest velocity of X, Y and Z in mm/min, which limit the RPM and feeds of the programs, and their
+    acceleration in mm/s² for the time of the simulation), in machine.json of a folder that also holds the
     copies of the STL files. The page saves after every change.
     """
     def __init__(self, folder = DEFAULT_FOLDER):
@@ -131,6 +132,7 @@ class MachineModel:
         self.limits = {axis: list(limits) for axis, limits in DEFAULT_LIMITS.items()}
         self.spindle = list(DEFAULT_SPINDLE)
         self.velocities = dict(DEFAULT_VELOCITIES)
+        self.accelerations = dict(DEFAULT_ACCELERATIONS)
         self.broken_file = None # where a machine.json that can't be read was moved to
         self.load()
 
@@ -142,7 +144,7 @@ class MachineModel:
             return # the file is created on save
         try:
             with open(self.file_path(), encoding="utf-8") as f:
-                self.parts, self.limits, self.spindle, self.velocities = self.read(json.load(f))
+                self.parts, self.limits, self.spindle, self.velocities, self.accelerations = self.read(json.load(f))
         except (ValueError, KeyError, TypeError, AttributeError):
             # kept beside it, the next save would overwrite it
             self.broken_file = os.path.join(self.folder, "machine.broken.json")
@@ -150,8 +152,8 @@ class MachineModel:
 
     @staticmethod
     def read(data):
-        # the parts, limits, spindle range and velocities of the content of a machine.json, an error of Python if it
-        # isn't one. A file from before the machine data has the defaults
+        # the parts, limits, spindle range, velocities and accelerations of the content of a machine.json, an error
+        # of Python if it isn't one. A file from before the machine data has the defaults
         parts = [MachinePart.from_dict(entry) for entry in data["parts"]]
         if len({part.id for part in parts}) < len(parts):
             raise ValueError("id")
@@ -162,10 +164,12 @@ class MachineModel:
                 if not np.isfinite(limits[axis]).all():
                     raise ValueError(axis)
         spindle = [float(value) for value in data.get("spindle", DEFAULT_SPINDLE)]
-        velocities = {axis: float(data.get("velocities", {}).get(axis, value)) for axis, value in DEFAULT_VELOCITIES.items()}
+        velocities, accelerations = ({axis: float(data.get(key, {}).get(axis, value)) for axis, value in defaults.items()}
+                                     for key, defaults in (("velocities", DEFAULT_VELOCITIES),
+                                                           ("accelerations", DEFAULT_ACCELERATIONS)))
         if len(spindle) != 2 or not MachineModel.valid_spindle(*spindle):
             raise ValueError("spindle")
-        if not all(np.isfinite(value) and value > 0 for value in velocities.values()):
+        if not all(np.isfinite(value) and value > 0 for value in [*velocities.values(), *accelerations.values()]):
             raise ValueError("velocities")
         for part in parts: # a parent that is missing or a circle would lose the part
             if find(parts, part.parent) is None or part in ancestors(parts, part):
@@ -175,7 +179,7 @@ class MachineModel:
             for part in parts:
                 origin = zeros[part.parent] if part.parent is not None else np.zeros(3)
                 MachineModel.move_points(part, -origin)
-        return parts, limits, spindle, velocities
+        return parts, limits, spindle, velocities, accelerations
 
     @staticmethod
     def valid_spindle(low, high):
@@ -183,15 +187,16 @@ class MachineModel:
         return bool(np.isfinite([low, high]).all()) and 1 <= low <= high
 
     def machine_limits(self):
-        return MachineLimits(self.spindle, self.velocities)
+        return MachineLimits(self.spindle, self.velocities, accelerations=self.accelerations)
 
     def has_machine_data(self):
-        return self.spindle != list(DEFAULT_SPINDLE) or self.velocities != DEFAULT_VELOCITIES
+        return (self.spindle != list(DEFAULT_SPINDLE) or self.velocities != DEFAULT_VELOCITIES
+                or self.accelerations != DEFAULT_ACCELERATIONS)
 
     def text(self):
         # the content of machine.json
-        data = {"version": VERSION, "spindle": self.spindle, "velocities": self.velocities, "limits": self.limits,
-                "parts": [part.to_dict() for part in self.parts]}
+        data = {"version": VERSION, "spindle": self.spindle, "velocities": self.velocities,
+                "accelerations": self.accelerations, "limits": self.limits, "parts": [part.to_dict() for part in self.parts]}
         return json.dumps(data, indent=2, ensure_ascii=False)
 
     def save(self):
@@ -224,7 +229,8 @@ class MachineModel:
         with tempfile.TemporaryDirectory() as folder:
             try:
                 with zipfile.ZipFile(path) as archive:
-                    parts, limits, spindle, velocities = self.read(json.loads(archive.read(FILE_NAME).decode("utf-8")))
+                    content = self.read(json.loads(archive.read(FILE_NAME).decode("utf-8")))
+                    parts = content[0]
                     for name in {part.file for part in parts}:
                         with archive.open(name) as source, open(os.path.join(folder, name), "wb") as target:
                             shutil.copyfileobj(source, target)
@@ -240,7 +246,7 @@ class MachineModel:
         for part in parts:
             part.file = names[part.file]
         old = {part.file for part in self.parts}
-        self.parts, self.limits, self.spindle, self.velocities = parts, limits, spindle, velocities
+        self.parts, self.limits, self.spindle, self.velocities, self.accelerations = content
         self.save()
         for name in old:
             self.remove_file(name)
