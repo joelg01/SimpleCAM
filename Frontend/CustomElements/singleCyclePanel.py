@@ -166,7 +166,7 @@ class SingleCyclePanel(QWidget):
         return geometry.values["diameter"] / 2 if geometry is not None else TOOL_RADIUS
 
     def errors(self):
-        # what keeps the cycle from running: no tool, tool data missing, the checks of the macro
+        # what keeps the cycle from running: no tool, tool data missing, the checks of the cycle
         if self.cycle is None:
             return [tr("Choose a cycle.")]
         number = self.tool_number()

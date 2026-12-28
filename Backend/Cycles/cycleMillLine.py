@@ -58,6 +58,8 @@ class CycleMillLine(EndZMixin, Cycle):
         if self.value("STOCK_XY") < 0.1:
             errors.append(CycleError(tr("Stock in XY ({value}) must be at least 0.1.").format(value=f"{self.value('STOCK_XY'):g}"), "STOCK_XY"))
         errors += self.finish_errors(tool)
+        if np.hypot(self.value("X_END") - self.value("X_START"), self.value("Y_END") - self.value("Y_START")) < 0.01:
+            errors.append(CycleError(tr("Start and End are the same point."), None))
         return errors
 
     def cut_shape(self, tool_radius):

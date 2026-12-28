@@ -37,10 +37,6 @@ def rotation_z(degrees):
     return [[c, -s, 0.], [s, c, 0.], [0., 0., 1.]]
 
 
-def multiply(m, n):
-    return [[sum(m[i][k] * n[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
-
-
 def apply(m, v):
     return [sum(m[i][k] * v[k] for k in range(3)) for i in range(3)]
 

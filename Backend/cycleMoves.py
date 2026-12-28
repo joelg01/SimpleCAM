@@ -19,7 +19,6 @@ class ToolData:
         values = tool.values
         self.tool = tool
         self.r_tool = values["diameter"] / 2
-        self.l_tool = values["cutter_length"]
         self.a = values["cutting_area"]
         self.step_z = values["step_z"]
         self.rpm, self.feed, self.feed_finish, self.feed_plunge = tool.speed_and_feed()

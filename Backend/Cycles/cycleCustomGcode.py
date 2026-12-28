@@ -9,7 +9,7 @@ from Backend.i18n import tr
 class CycleCustomGcode(Cycle):
     """
     One line of free G-code (e.g. G4 P1000 or a macro without its own cycle class).
-    Program.load() also uses it for every line without a matching cycle, so those lines are written back unchanged.
+    Cycle.from_data() also uses it for an entry of a program file that no cycle class can read.
     It is not visualized, shifted or rotated.
     """
     name = tr("Custom Gcode")

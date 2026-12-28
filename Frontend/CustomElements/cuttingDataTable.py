@@ -24,7 +24,6 @@ class CuttingDataTable(QTableWidget):
     """
     keyFocused = Signal(str) # the column key of the selected cell, "" for the first column, to show its hint
     changed = Signal() # a value was edited (already in the library)
-    rowSelected = Signal(int) # the row with the current cell, -1 for none
 
     def __init__(self, library):
         super().__init__(0, len(COLUMNS) + 1)
@@ -112,7 +111,6 @@ class CuttingDataTable(QTableWidget):
 
     def cell_changed(self, row, column, previous_row, previous_column):
         self.keyFocused.emit(self.column_key(column) if row >= 0 else "")
-        self.rowSelected.emit(row)
 
     def current_entry(self):
         row = self.currentRow()

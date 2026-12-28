@@ -37,10 +37,10 @@ class CycleStock(Cycle):
         "DATUM_Z": [tr("Datum Z"), 0.0],
     }
     description = (tr('The raw material shown in the 3D view, always the first entry of the program. **It doesn\'t move the '
-                   'machine.** Add the machining with "Add Cycle". A defined stock is kept in the file by "Save Program".'))
+                   'machine.** Add the machining with "Add Cycle". A defined stock is kept in the file by "Save".'))
     _hints = {
         "MATERIAL": tr("Material: what the program cuts, one of the materials of the tool database (Prepare). **Every tool "
-                    "change writes the cutting data of its tool in this material** into the program, so the program "
+                    "change writes the cutting data of its tool in this material** into the job, so the job "
                     "doesn't depend on the tool data stored on the machine."),
         "SHAPE": tr("Shape: a block, or a round bar along X, Y or Z. **A cylinder fills the box of the values below**: "
                     "its diameter is the size across its axis, the two sizes across it change together, and its length "

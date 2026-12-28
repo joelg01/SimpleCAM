@@ -47,7 +47,7 @@ class CycleMillCircularStem(Cycle):
         return sketch.side_view("stem")
 
     def errors(self, tool):
-        errors = self.stock_z_errors(tool, minimum=False)
+        errors = self.stock_z_errors(tool)
         if self.value("STOCK_XY") < 0.1:
             errors.append(CycleError(tr("Stock in XY ({value}) must be at least 0.1.").format(value=f"{self.value('STOCK_XY'):g}"), "STOCK_XY"))
         errors += self.finish_errors(tool)

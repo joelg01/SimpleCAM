@@ -56,9 +56,6 @@ class MainPageHandler:
         self.active_cycle = self.active_program.program_array[index]
         self.active_cycle_index = index
 
-    def update_active_cycle_index(self):
-        self.active_cycle_index = self.active_program.program_array.index(self.active_cycle)
-
     def update_parameter(self, key, value):
         self.active_cycle.update_parameter(key, value)
 

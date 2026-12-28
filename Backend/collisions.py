@@ -150,7 +150,7 @@ class Body:
 class MachineCheck:
     """
     The collisions of the machine model in the moves of a Timeline. kinematics: a MachineKinematics without problem, for
-    the stock of the simulation (its own one: it is used in a thread)
+    the stock of the simulation (its own one: the check runs in its own process)
     """
     def __init__(self, kinematics, stock):
         self.kinematics = kinematics

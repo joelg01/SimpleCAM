@@ -96,7 +96,7 @@ class Toolpath:
         self.position[2] = None if self.position[2] is None else max(self.position[2], z)
 
     def line(self, x = None, y = None, z = None, f = None):
-        # a straight move, like G11 of the macros
+        # a straight move to absolute coordinates, an axis that isn't given keeps its value
         feed = self.take_feed(f)
         start = list(self.position)
         end = [value if value is not None else current for value, current in zip((x, y, z), start)]

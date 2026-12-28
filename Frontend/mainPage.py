@@ -5,7 +5,7 @@ from functools import partial
 
 from PySide6.QtCore import QMimeData, QSize, QTimer
 from PySide6.QtGui import QCursor, QKeySequence, QShortcut, Qt
-from PySide6.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QFileDialog, QMenu, \
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QFileDialog, QMenu, \
     QMessageBox, QSizePolicy, QListView, QApplication
 
 from Backend.cycle import Cycle
@@ -96,8 +96,8 @@ class MainPage(QWidget):
         self.xy_visualization, self.xz_visualization = self.visualization.views_2d()
 
         # the three boxes side by side, their widths can be dragged
-        middle_widget, self.middle_splitter = panel_row([(cycles_widget, self.CYCLES_MIN_WIDTH, self.CYCLES_MIN_WIDTH),
-                                                         (param_widget, 240, 200), (visu_widget, None, 300)])
+        middle_widget, _ = panel_row([(cycles_widget, self.CYCLES_MIN_WIDTH, self.CYCLES_MIN_WIDTH),
+                                      (param_widget, 240, 200), (visu_widget, None, 300)])
 
         ################################################################################################################
         ############################### Actions in the bottom bar of the window
@@ -785,9 +785,3 @@ class MainPage(QWidget):
         self.hint_label.set_sketches(cycle.sketches(key), key, cycle.selected_sketch(key))
         self.hint_key = key
         self.mark_error_parameters(errors)
-
-    ################################################################################################################
-    ############################### Add functionality to Buttons etc.
-    ################################################################################################################
-
-

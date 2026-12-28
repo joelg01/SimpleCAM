@@ -3,7 +3,7 @@ from collections import namedtuple
 import numpy as np
 from manifold3d import CrossSection, FillRule, Manifold, OpType
 
-from Backend.stock import CYLINDER_SIDES, cross_axes
+from Backend.stock import CYLINDER_SIDES
 
 
 # triangles of the part after carving: vertices (n, 3), triangles (m, 3) and per triangle the index of the cut that

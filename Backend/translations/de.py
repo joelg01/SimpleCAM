@@ -371,10 +371,10 @@ TEXTS = {
         'Z oben',
     'Z Bottom':
         'Z unten',
-    'The raw material shown in the 3D view, always the first entry of the program. **It doesn\'t move the machine.** Add the machining with "Add Cycle". A defined stock is kept in the file by "Save Program".':
-        'Das Rohmaterial, das in der 3D-Ansicht gezeigt wird, immer der erste Eintrag des Programms. **Es bewegt die Maschine nicht.** Die Bearbeitung kommt mit "Zyklus hinzufügen" dazu. Ein festgelegtes Rohteil wird mit "Programm speichern" in der Datei gespeichert.',
-    "Material: what the program cuts, one of the materials of the tool database (Prepare). **Every tool change writes the cutting data of its tool in this material** into the program, so the program doesn't depend on the tool data stored on the machine.":
-        'Werkstoff: was das Programm zerspant, einer der Werkstoffe der Werkzeugdatenbank (Vorbereiten). **Jeder Werkzeugwechsel schreibt die Schnittdaten seines Werkzeugs in diesem Werkstoff** ins Programm, so hängt das Programm nicht von den auf der Maschine gespeicherten Werkzeugdaten ab.',
+    'The raw material shown in the 3D view, always the first entry of the program. **It doesn\'t move the machine.** Add the machining with "Add Cycle". A defined stock is kept in the file by "Save".':
+        'Das Rohmaterial, das in der 3D-Ansicht gezeigt wird, immer der erste Eintrag des Programms. **Es bewegt die Maschine nicht.** Die Bearbeitung kommt mit "Zyklus hinzufügen" dazu. Ein festgelegtes Rohteil wird mit "Speichern" in der Datei gespeichert.',
+    "Material: what the program cuts, one of the materials of the tool database (Prepare). **Every tool change writes the cutting data of its tool in this material** into the job, so the job doesn't depend on the tool data stored on the machine.":
+        'Werkstoff: was das Programm zerspant, einer der Werkstoffe der Werkzeugdatenbank (Vorbereiten). **Jeder Werkzeugwechsel schreibt die Schnittdaten seines Werkzeugs in diesem Werkstoff** in den Auftrag, so hängt der Auftrag nicht von den auf der Maschine gespeicherten Werkzeugdaten ab.',
     "Size from Cycles: the block around all cycles with a margin of 5 mm, cycles after a Rotate Axes don't count. **Typing a value below switches it off** and defines the stock.":
         'Größe aus Zyklen: der Quader um alle Zyklen mit 5 mm Rand, Zyklen nach Achsen drehen zählen nicht. **Ein Wert unten schaltet es aus** und legt das Rohteil fest.',
     'X Start: X position of the corner of the stock, in workpiece coordinates.':
@@ -397,8 +397,8 @@ TEXTS = {
         'Werkzeugwechsel',
     'Tool':
         'Werkzeug',
-    "Selects a tool with M6 T<n>: the following cycles use its diameter and cutting data, and its length is applied as Z offset. **The saved program first defines the tool with its cutting data for the material of the Stock entry** (a Tool line), so the machine doesn't need it stored.":
-        'Wählt ein Werkzeug mit M6 T<n>: die folgenden Zyklen verwenden seinen Durchmesser und seine Schnittdaten, seine Länge wird als Z-Versatz angewendet. **Das gespeicherte Programm legt das Werkzeug zuerst mit seinen Schnittdaten für den Werkstoff des Rohteils fest** (eine Tool-Zeile), so muss die Maschine es nicht gespeichert haben.',
+    "Selects a tool with M6 T<n>: the following cycles use its diameter and cutting data, and its length is applied as Z offset. **The job for the machine first defines the tool with its cutting data for the material of the Stock entry** (a Tool line), so the machine doesn't need it stored.":
+        'Wählt ein Werkzeug mit M6 T<n>: die folgenden Zyklen verwenden seinen Durchmesser und seine Schnittdaten, seine Länge wird als Z-Versatz angewendet. **Der Auftrag für die Maschine legt das Werkzeug zuerst mit seinen Schnittdaten für den Werkstoff des Rohteils fest** (eine Tool-Zeile), so muss die Maschine es nicht gespeichert haben.',
     'Tool: one of the tools on the tools page ("Prepare"). M6 only switches the tool data and length offset, **the machine doesn\'t stop for changing the tool in the spindle.**':
         'Werkzeug: eines der Werkzeuge der Werkzeugseite ("Vorbereiten"). M6 wechselt nur die Werkzeugdaten und den Längenversatz, **die Maschine hält zum Wechseln des Werkzeugs in der Spindel nicht an.**',
     'no tool data written, the machine uses the T{number} it has stored.':
@@ -575,8 +575,8 @@ TEXTS = {
         'T{number} ist nicht in der Werkzeugbibliothek, M6 hält an, wenn die Maschine es nicht hat.',
     'T{number} has no cutter, choose one on the tools page (Prepare).':
         'T{number} hat keinen Fräser, wähle einen auf der Werkzeugseite (Vorbereiten).',
-    'The program has no material, choose it on the Stock entry. The cutting data of the tools depend on it, without it the machine uses the tool data it has stored.':
-        'Das Programm hat keinen Werkstoff, wähle ihn beim Rohteil. Die Schnittdaten der Werkzeuge hängen davon ab, ohne ihn verwendet die Maschine die gespeicherten Werkzeugdaten.',
+    'The program has no material, choose it on the Stock entry. The cutting data of the tools depend on it, without it the moves can\'t be calculated.':
+        'Das Programm hat keinen Werkstoff, wähle ihn beim Rohteil. Die Schnittdaten der Werkzeuge hängen davon ab, ohne ihn können die Bewegungen nicht berechnet werden.',
     'The material "{material}" of the program is not in the tool database.':
         'Der Werkstoff "{material}" des Programms ist nicht in der Werkzeugdatenbank.',
     '{cutter} (T{number}) has no cutting data for {material}. Add them on the Cutters or Materials page (Prepare).':

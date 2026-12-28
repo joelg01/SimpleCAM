@@ -2,7 +2,7 @@ import re
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QInputDialog, QListWidget, QListWidgetItem, QMenu, \
+from PySide6.QtWidgets import QApplication, QInputDialog, QListWidget, QListWidgetItem, QMenu, \
     QMessageBox, QVBoxLayout, QWidget
 
 from Backend.expression import evaluate

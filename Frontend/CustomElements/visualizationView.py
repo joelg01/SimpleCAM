@@ -6,7 +6,6 @@ from PySide6.QtCore import Qt, Signal, QPoint, QPointF
 from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem, QGraphicsPolygonItem, \
     QGraphicsRectItem, QGraphicsView
 
-from Backend.rotaryFrame import IDENTITY
 from Backend.i18n import tr
 from Frontend.colors import Colors
 from Frontend.CustomElements.toolpathItem import ToolpathItem

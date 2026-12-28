@@ -96,7 +96,6 @@ class ParameterItemWidget(ParameterErrorMixin, QWidget):
         layout.addWidget(self.label)
         layout.addWidget(self.input)
         layout.setContentsMargins(0, 0, 0, 0)
-        #layout.setSpacing(0)
 
 class UserComboBox(QComboBox):
     focused = Signal() # emitted when the input gets the keyboard focus, e.g. to show a hint
@@ -188,7 +187,6 @@ class ParameterCheckboxWidget(QWidget):
         layout.addWidget(self.label)
         layout.addWidget(self.input)
         layout.setContentsMargins(0, 0, 0, 0)
-        #layout.setSpacing(0)
 
     def set_error(self, error):
         pass # a checkbox is never the reason of an error

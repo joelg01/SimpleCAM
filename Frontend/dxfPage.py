@@ -3,7 +3,7 @@ import os
 import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QCursor, QFontDatabase, QKeySequence, QShortcut
-from PySide6.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QListWidget, QListWidgetItem, QMenu, \
+from PySide6.QtWidgets import QApplication, QFileDialog, QListWidget, QListWidgetItem, QMenu, \
     QMessageBox, QPlainTextEdit, QVBoxLayout, QWidget
 
 from Backend.dxfDrawing import DxfDrawing, DxfError

@@ -409,7 +409,7 @@ class ToolLibrary:
             return tr("T{number} has no cutter, choose one on the tools page (Prepare).").format(number=number)
         if not material:
             return tr("The program has no material, choose it on the Stock entry. The cutting data of the tools depend "
-                      "on it, without it the machine uses the tool data it has stored.")
+                      "on it, without it the moves can't be calculated.")
         if self.material(material) is None:
             return tr("The material \"{material}\" of the program is not in the tool database.").format(material=material)
         if self.cutting(cutter.id, material) is None:

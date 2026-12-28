@@ -26,4 +26,3 @@
 #define ENCODER_PIN_B 17
 // #define ENCODER_REVERSE            // clockwise should move negative
 // #define ENCODER_POWER_PIN 26       // switches its 5 V (P-MOSFET through an NPN, high = on)
-// #define ENCODER_MAX_PENDING_STEPS 10  // steps the wheel may run ahead of the machine

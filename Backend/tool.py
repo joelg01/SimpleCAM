@@ -5,7 +5,7 @@ class Tool:
     """
     The complete data of a tool as the machine gets it: the cutter, its length in the holder and the cutting data for
     one material (Backend/toolLibrary.py puts it together). The fields match the parameters of the Klipper macro Tool
-    (Macros/CNC_Mill/Tool.cfg), RPM and feeds are calculated by the macro on the machine.
+    (Macros/CNC_Mill/Tool.cfg). speed_and_feed() calculates RPM and feeds for the moves, the same way as the macro.
     """
     # key: (parameter of the Tool macro, display label, type, default)
     # the order is the input order on the tools page and in the macro

@@ -392,7 +392,7 @@ class Cycle:
     ############################### program file
 
     def to_data(self):
-        # the cycle in a program file (JSON): its macro, the parameter values and whether it is turned off
+        # the cycle in a program file (JSON): its code, the parameter values and whether it is turned off
         data = {"cycle": self.code, "params": {key: value[1] for key, value in self.params.items()}}
         if not self.enabled:
             data["enabled"] = False
@@ -400,7 +400,7 @@ class Cycle:
 
     @staticmethod
     def from_data(data):
-        # the cycle of to_data(), a CycleCustomGcode with its line if no class has its macro (or it can't be read)
+        # the cycle of to_data(), a CycleCustomGcode with its line if no class has its code (or it can't be read)
         classes = {subclass.code: subclass for subclass in Cycle.__subclasses__() if not subclass.pinned}
         cls = classes.get(data.get("cycle"))
         params = data.get("params", {})
@@ -442,15 +442,16 @@ class Cycle:
         # tool: the active tool of the tool library, None if unknown (then the checks that need it are skipped)
         return []
 
-    def stock_z_errors(self, tool, minimum = True):
-        # STOCK_Z checks most cycles share: deeper than the cutter length, and (minimum) at least 0.1
+    def stock_z_errors(self, tool):
+        # STOCK_Z checks the cycles share: deeper than the cutter length, and at least 0.1 (a negative one would cut below
+        # the floor)
         errors = []
         stock_z = self.value("STOCK_Z")
         if tool is not None and stock_z > tool.values["cutter_length"]:
             errors.append(CycleError(tr("Stock in Z ({stock}) is deeper than the cutter length of T{number} "
                                         "({length}).").format(stock=f"{stock_z:g}", number=tool.number,
                                                               length=f"{tool.values['cutter_length']:g}"), "STOCK_Z"))
-        if minimum and stock_z < 0.1:
+        if stock_z < 0.1:
             errors.append(CycleError(tr("Stock in Z ({stock}) must be at least 0.1.").format(stock=f"{stock_z:g}"),
                                      "STOCK_Z"))
         return errors
@@ -531,13 +532,6 @@ class Cycle:
         length = np.hypot(x2 - x1, y2 - y1)
         ux, uy = ((x2 - x1) / length, (y2 - y1) / length) if length > 0 else (1.0, 0.0)
         return SizeHandle(key, ((x1 + x2) / 2, (y1 + y2) / 2), (-uy, ux))
-
-    def size_handle_points(self):
-        # (x, y) of the size handles, they follow the position handles in the handle index of drag_handle()
-        try:
-            return [handle.point(self.value(handle.key)) for handle in self.size_handles()]
-        except (KeyError, TypeError, ValueError, ZeroDivisionError):
-            return []
 
     def drag_state(self):
         # the parameters a drag changes, as they are when it starts

@@ -20,8 +20,8 @@ class CycleToolChange(Cycle):
     tool_params = ["T"]
     other = True
     description = (tr('Selects a tool with M6 T<n>: the following cycles use its diameter and cutting data, and its length '
-                   'is applied as Z offset. **The saved program first defines the tool with its cutting data for the '
-                   'material of the Stock entry** (a Tool line), so the machine doesn\'t need it stored.'))
+                   'is applied as Z offset. **The job for the machine first defines the tool with its cutting data for '
+                   'the material of the Stock entry** (a Tool line), so the machine doesn\'t need it stored.'))
     _hints = {
         'T': tr('Tool: one of the tools on the tools page ("Prepare"). M6 only switches the tool data and length '
              'offset, **the machine doesn\'t stop for changing the tool in the spindle.**'),
@@ -58,7 +58,7 @@ class CycleToolChange(Cycle):
 
     def program_gcode(self, tool, parents = ()):
         # tool: the selected one with its cutting data for the program's material (None: the library can't give it,
-        # the machine uses the tool it has stored). The definition is written again on every save
+        # the machine uses the tool it has stored). The definition is written into every job
         if tool is None:
             return self.create_gcode()
         return f"; T{tool.number}: {tool.name} in {tool.material}\n{tool.create_gcode()}\n{self.create_gcode()}"

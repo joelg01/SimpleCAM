@@ -13,8 +13,6 @@ class XYVisualizationScene(GridScene):
         ly = y2-y
         l = np.sqrt(lx**2 + ly**2)
         aa = np.rad2deg(np.atan2(ly, lx))
-        #rect = self.addRect(0, 0, l, stock_xy)
-        #rect.setBrush(brush)
         rect = RoundedRectItem(l, stock_xy, radius, corners, brush)
         self.addItem(rect)
         rect.setPos(x, y)

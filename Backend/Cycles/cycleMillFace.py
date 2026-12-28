@@ -49,7 +49,7 @@ class CycleMillFace(Cycle):
     @staticmethod
     def spiral(length, width, o_first, step_max, out):
         """
-        Path of the tool center like the macro, as (s, t): s along Start → End, t to its left. From outside along the
+        Path of the tool center like cycleMoves.mill_face, as (s, t): s along Start → End, t to its left. From outside along the
         far edge, clockwise in rings o_first, o_first + step, ... inside the edges, to the middle line.
         o_first: offset of the outer ring (negative: outside the edges), out: distance of the entry outside the rectangle
         """

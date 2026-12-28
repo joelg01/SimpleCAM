@@ -132,7 +132,6 @@ class ToolView(QWidget):
             shank_top = self.holder_length - self.collet_depth
             if tip - cutter > shank_top:
                 painter.drawRect(QRectF(-rs, shank_top, shank, tip - cutter - shank_top))
-            cutter_rect = QRectF(-r, tip - cutter, d, cutter)
             cutter_path = self.cutter_path(r, tip, cutter, rc)
             painter.setBrush(self.color_cutter)
             painter.drawPath(cutter_path)

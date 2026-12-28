@@ -71,7 +71,7 @@ class CycleMillArc(Cycle):
             return None
         ux, uy = (x2 - x1) / chord, (y2 - y1) / chord
         h = np.sqrt(max(radius ** 2 - (chord / 2) ** 2, 0))
-        center = np.array([(x1 + x2) / 2 + uy * h, (y1 + y2) / 2 - ux * h]) # right normal like the macro
+        center = np.array([(x1 + x2) / 2 + uy * h, (y1 + y2) / 2 - ux * h]) # right normal like cycleMoves.mill_arc
         start = np.arctan2(y1 - center[1], x1 - center[0])
         end = np.arctan2(y2 - center[1], x2 - center[0])
         sweep = (start - end) % (2 * np.pi)

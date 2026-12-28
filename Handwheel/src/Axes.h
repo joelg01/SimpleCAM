@@ -11,10 +11,10 @@ inline bool isRotary(int axis) { return axis >= FIRST_ROTARY; }
 
 // The three step sizes, top to bottom on the step screen. config.h can set its own.
 #ifndef JOG_STEPS_MM
-#define JOG_STEPS_MM {0.01f, 0.1f, 1.0f}
+#define JOG_STEPS_MM {1.0f, 0.1f, 0.01f}
 #endif
 #ifndef JOG_STEPS_DEG
-#define JOG_STEPS_DEG {0.1f, 1.0f, 10.0f}
+#define JOG_STEPS_DEG {10.0f, 1.0f, 0.1f}
 #endif
 
 static const int STEP_COUNT = 3;

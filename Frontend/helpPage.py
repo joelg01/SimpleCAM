@@ -12,7 +12,6 @@ from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
 from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 from Frontend.CustomElements.panelRow import panel_row
-from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.sketchView import SketchView
 from Frontend.CustomElements.userLabels import UserBigLabel
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget

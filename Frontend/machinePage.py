@@ -108,7 +108,7 @@ class MachinePage(QWidget):
         self.handler = main_page.handler # the program and the selection are shared with the program page
         self.library = library
         self.client = MoonrakerClient()
-        self.job = None # (file below the gcodes folder, {row: byte offset}) of the job sent last
+        self.job = None # (file below the gcodes folder, [(row, byte offset), ...]) of the job sent last
         self.program_starts = None # (file name, offsets) of the program file, for a job started elsewhere
 
         # status bar: connection, job, feed

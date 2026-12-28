@@ -43,7 +43,7 @@ class CycleMillCircularPocket(Cycle):
                 sketch.Dim((-20, 0), (20, 0), ("DIAMETER",), -26)]
 
     def errors(self, tool):
-        errors = self.stock_z_errors(tool, minimum=False)
+        errors = self.stock_z_errors(tool)
         errors += self.finish_errors(tool)
         if tool is not None:
             r_tool = tool.values["diameter"] / 2
