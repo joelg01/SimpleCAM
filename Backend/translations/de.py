@@ -1527,4 +1527,58 @@ TEXTS = {
         'Form: ein Quader oder eine Rundstange entlang X, Y oder Z. **Ein Zylinder füllt den Quader der Werte unten**: sein Durchmesser ist die Größe quer zu seiner Achse, die beiden Größen quer dazu ändern sich zusammen, und seine Länge ist die Größe entlang der Achse. Mit Größe aus Zyklen geht der Zylinder um den Quader der Zyklen herum.',
     'The shape must be one of the list.':
         'Die Form muss eine aus der Liste sein.',
+    'Klipper (SimpleCAM macros)':
+        'Klipper (SimpleCAM-Makros)',
+    'The same job the Machine page sends, as a file. **It needs the macros of SimpleCAM** on the machine (folder Macros), and is the only format with rotary axes.':
+        'Derselbe Job, den die Seite Maschine sendet, als Datei. **Er braucht die Makros von SimpleCAM** auf der Maschine (Ordner Macros) und ist das einzige Format mit Drehachsen.',
+    'GRBL 1.1 and controllers based on it (hobby routers with an Arduino, FluidNC, grblHAL). **GRBL has no tool change**: with one file per tool you change the tool and set Z zero between the files. In one file the program has M6, which your sender has to handle.':
+        'GRBL 1.1 und darauf aufbauende Steuerungen (Hobbyfräsen mit Arduino, FluidNC, grblHAL). **GRBL hat keinen Werkzeugwechsel**: Mit einer Datei pro Werkzeug wechselst du zwischen den Dateien das Werkzeug und setzt Z null. In einer einzigen Datei steht M6 im Programm, das muss dein Sender verarbeiten.',
+    'LinuxCNC. **Tool lengths come from its tool table** (G43 after each tool change), with the same T numbers as in the program.':
+        'LinuxCNC. **Die Werkzeuglängen kommen aus seiner Werkzeugtabelle** (G43 nach jedem Werkzeugwechsel), mit denselben T-Nummern wie im Programm.',
+    'Mach3. **Tool lengths come from its tool table** (G43 after each tool change), with the same T numbers as in the program. Waiting times are in seconds: "G04 Dwell in ms" in the general config of Mach3 must be off.':
+        'Mach3. **Die Werkzeuglängen kommen aus seiner Werkzeugtabelle** (G43 nach jedem Werkzeugwechsel), mit denselben T-Nummern wie im Programm. Wartezeiten sind in Sekunden: "G04 Dwell in ms" in der allgemeinen Konfiguration von Mach3 muss aus sein.',
+    'Fanuc, Haas and similar industrial controls. **Tool lengths come from the offset table** (G43 with H = tool number). The machine goes to its Z home (G28) before each tool change and at the end. The program number is O0001.':
+        'Fanuc, Haas und ähnliche Industriesteuerungen. **Die Werkzeuglängen kommen aus der Korrekturtabelle** (G43 mit H = Werkzeugnummer). Die Maschine fährt vor jedem Werkzeugwechsel und am Ende auf ihren Z-Referenzpunkt (G28). Die Programmnummer ist O0001.',
+    'Marlin on a printer or router with a spindle. The firmware needs arcs (ARC_SUPPORT) and the spindle commands M3/M5 **with the speed in RPM**. There is one file per tool, change the tool and set Z zero between them.':
+        'Marlin auf einem Drucker oder einer Fräse mit Spindel. Die Firmware braucht Bögen (ARC_SUPPORT) und die Spindelbefehle M3/M5 **mit der Drehzahl in U/min**. Es gibt eine Datei pro Werkzeug, dazwischen das Werkzeug wechseln und Z null setzen.',
+    'The program has no cycle that mills.':
+        'Das Programm hat keinen Zyklus, der fräst.',
+    '{cycle}: free G-code is written unchanged, check that the controller knows it.':
+        '{cycle}: Freier G-Code wird unverändert geschrieben, prüfe, ob die Steuerung ihn kennt.',
+    "{cycle}: the rotary axes only work with the Klipper macros of SimpleCAM, this format can't turn them.":
+        '{cycle}: Die Drehachsen funktionieren nur mit den Klipper-Makros von SimpleCAM, dieses Format kann sie nicht drehen.',
+    'Export G-Code':
+        'G-Code exportieren',
+    'Format':
+        'Format',
+    'Clearance Height':
+        'Sicherheitshöhe',
+    'Z in program coordinates above the stock and all clamps. The tool goes there at the start, before and after a tool change and at the end.':
+        'Z in Programmkoordinaten über dem Material und allen Spannmitteln. Das Werkzeug fährt am Start, vor und nach einem Werkzeugwechsel und am Ende dorthin.',
+    'Max. Spindle Speed':
+        'Max. Spindeldrehzahl',
+    'RPM of the spindle of this machine. A cycle that needs more runs at this speed, with its feeds reduced by the same factor.':
+        'U/min der Spindel dieser Maschine. Ein Zyklus, der mehr braucht, läuft mit dieser Drehzahl, seine Vorschübe werden um denselben Faktor verringert.',
+    'One File per Tool':
+        'Eine Datei pro Werkzeug',
+    'A new file at every tool change, numbered in the order to run them.':
+        'Eine neue Datei bei jedem Werkzeugwechsel, nummeriert in der Reihenfolge, in der sie laufen.',
+    'Export':
+        'Export',
+    'All Files (*)':
+        'Alle Dateien (*)',
+    'The Clearance Height must be above 0.':
+        'Die Sicherheitshöhe muss über 0 sein.',
+    'The Max. Spindle Speed must be at least 1.':
+        'Die max. Spindeldrehzahl muss mindestens 1 sein.',
+    'The program uses the work zero the machine has when it starts. **Check the file before running it on a machine for the first time.**':
+        'Das Programm verwendet den Nullpunkt, den die Maschine beim Start hat. **Prüfe die Datei, bevor sie zum ersten Mal auf einer Maschine läuft.**',
+    'Replace these files?':
+        'Diese Dateien ersetzen?',
+    '✓  Exported {files}':
+        '✓  {files} exportiert',
+    'Export G-code':
+        'G-Code exportieren',
+    '\n**Export** in the bottom bar of the Program page writes the program as a G-code file for other machines. The moves are the ones of the simulation. The Machine page works only with Klipper.\n\n- **Format**: Klipper (the job of the Machine page as a file, it needs the macros of SimpleCAM), GRBL, LinuxCNC, Mach3, Fanuc / Haas or Marlin. The dialog says what each one needs.\n- **Clearance Height**: a Z above the stock and all clamps. The tool goes there at the start, before and after a tool change and at the end. **Set the work zero before the start**, the file uses the one the machine has.\n- **Max. Spindle Speed**: a cycle that needs more runs at this speed, with its feeds reduced by the same factor. The app calculates speeds from 3500 to 25000 RPM, so check slower cycles too if the spindle has a higher minimum.\n- **One File per Tool**: for machines without a tool change. Run the files in the order of their numbers, change the tool and set Z zero between them.\n- LinuxCNC, Mach3 and Fanuc / Haas take **the tool lengths from the table of the controller**, not from the tools of the app. The T numbers have to match.\n- **Rotary axes** (Rotate Axes, Rotary Pattern) only work in the Klipper format. Custom G-code is written unchanged.\n- Cycles with errors are refused. The options are remembered for each format.\n- **Check the file before running it on a machine for the first time**, in the preview of its controller and with the tool above the part.\n':
+        '\n**Export** in der unteren Leiste der Seite Programm schreibt das Programm als G-Code-Datei für andere Maschinen. Die Bewegungen sind die der Simulation. Die Seite Maschine funktioniert nur mit Klipper.\n\n- **Format**: Klipper (der Job der Seite Maschine als Datei, er braucht die Makros von SimpleCAM), GRBL, LinuxCNC, Mach3, Fanuc / Haas oder Marlin. Der Dialog sagt, was jedes braucht.\n- **Sicherheitshöhe**: ein Z über dem Material und allen Spannmitteln. Das Werkzeug fährt am Start, vor und nach einem Werkzeugwechsel und am Ende dorthin. **Setze den Nullpunkt vor dem Start**, die Datei verwendet den der Maschine.\n- **Max. Spindeldrehzahl**: Ein Zyklus, der mehr braucht, läuft mit dieser Drehzahl, seine Vorschübe werden um denselben Faktor verringert. Die App berechnet Drehzahlen von 3500 bis 25000 U/min, prüfe also auch langsame Zyklen, wenn die Spindel eine höhere Mindestdrehzahl hat.\n- **Eine Datei pro Werkzeug**: für Maschinen ohne Werkzeugwechsel. Lass die Dateien in der Reihenfolge ihrer Nummern laufen, wechsle dazwischen das Werkzeug und setze Z null.\n- LinuxCNC, Mach3 und Fanuc / Haas nehmen **die Werkzeuglängen aus der Tabelle der Steuerung**, nicht aus den Werkzeugen der App. Die T-Nummern müssen übereinstimmen.\n- **Drehachsen** (Achsen drehen, Drehmuster) funktionieren nur im Format Klipper. Eigener G-Code wird unverändert geschrieben.\n- Zyklen mit Fehlern werden abgelehnt. Die Optionen werden für jedes Format gemerkt.\n- **Prüfe die Datei, bevor sie zum ersten Mal auf einer Maschine läuft**, in der Vorschau der Steuerung und mit dem Werkzeug über dem Teil.\n',
 }

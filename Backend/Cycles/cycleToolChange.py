@@ -63,7 +63,7 @@ class CycleToolChange(Cycle):
             return self.create_gcode()
         return f"; T{tool.number}: {tool.name} in {tool.material}\n{tool.create_gcode()}\n{self.create_gcode()}"
 
-    def save_warning(self, tool):
+    def save_warning(self, tool, parents = ()):
         if tool is None:
             return tr("no tool data written, the machine uses the T{number} it has stored.").format(
                 number=self.tool_number())

@@ -25,6 +25,7 @@ from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoIntera
     ParameterChoiceWidget
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.colors import Colors
+from Frontend.exportDialog import ExportDialog
 from Frontend.mainPageHandler import MainPageHandler
 from Frontend.recentPrograms import add_recent_program, menu_labels, recent_programs
 from Frontend.CustomElements.userLabels import UserBigLabel
@@ -37,6 +38,7 @@ ROTATE_ALL_KEY = "Ctrl+Shift+R"
 SAVE_KEY = "Ctrl+S"
 LOAD_KEY = "Ctrl+O"
 NEW_KEY = "Ctrl+N"
+EXPORT_KEY = "Ctrl+E"
 UNDO_KEY = "Ctrl+Z"
 REDO_KEY = "Ctrl+Y"
 SAVED_MESSAGE_MS = 3000 # how long the hint bar confirms a save
@@ -108,8 +110,10 @@ class MainPage(QWidget):
         self.save_program_button = PushButton(tr("Save"))
         self.load_program_button = PushButton(tr("Load"))
         self.create_program_button = PushButton(tr("New"))
+        self.export_button = PushButton(tr("Export"))
         self.actions = ActionBar([self.add_cycle_button, self.add_other_button, self.modify_program_button,
-                                  self.save_program_button, self.load_program_button, self.create_program_button])
+                                  self.save_program_button, self.load_program_button, self.create_program_button,
+                                  self.export_button])
 
         ################################################################################################################
         ############################### Combine into a main vertical layout
@@ -123,7 +127,7 @@ class MainPage(QWidget):
 
         for button, key in ((self.add_cycle_button, ADD_CYCLE_KEY), (self.add_other_button, ADD_OTHER_KEY),
                             (self.save_program_button, SAVE_KEY), (self.load_program_button, LOAD_KEY),
-                            (self.create_program_button, NEW_KEY)):
+                            (self.create_program_button, NEW_KEY), (self.export_button, EXPORT_KEY)):
             button.setToolTip(key)
 
         # Connect Buttons
@@ -135,6 +139,7 @@ class MainPage(QWidget):
         self.save_program_button.clicked.connect(self.save_program_clicked)
         self.load_program_button.clicked.connect(self.load_program_clicked)
         self.create_program_button.clicked.connect(self.create_program_clicked)
+        self.export_button.clicked.connect(self.export_clicked)
 
         # Connect Signals
         self.cycles_list.action_requested.connect(self.list_action_requested)
@@ -188,6 +193,7 @@ class MainPage(QWidget):
                                     (SAVE_KEY, self.save_program_clicked, False),
                                     (LOAD_KEY, self.browse_program, False),
                                     (NEW_KEY, self.create_program_clicked, False),
+                                    (EXPORT_KEY, self.export_clicked, False),
                                     (UNDO_KEY, self.undo, True),
                                     (REDO_KEY, self.redo, True),
                                     ("Ctrl+Shift+Z", self.redo, True)):
@@ -516,6 +522,14 @@ class MainPage(QWidget):
         self.hint_label.show_success(tr("✓  Saved {file} at {time}").format(file=program.file_name, time=time.strftime('%H:%M:%S')))
         self.saved_timer.start()
         return True
+
+    def export_clicked(self):
+        # the program as it is, saved or not, as G-code for a controller
+        dialog = ExportDialog(self.handler.active_program, self.library, self)
+        if dialog.exec():
+            files = ", ".join(os.path.basename(path) for path in dialog.paths)
+            self.hint_label.show_success(tr("✓  Exported {files}").format(files=files))
+            self.saved_timer.start()
 
     def confirm_discard(self):
         # before the program is replaced or the window closes: True if it may go, after saving if the user wants

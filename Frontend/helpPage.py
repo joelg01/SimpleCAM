@@ -28,6 +28,7 @@ def shortcuts_text():
     rows = [(tr("Add a cycle"), mainPage.ADD_CYCLE_KEY),
             (tr("Add a tool change, rotation or G-code line"), mainPage.ADD_OTHER_KEY),
             (tr("Save, load, create a program"), f"{mainPage.SAVE_KEY}, {mainPage.LOAD_KEY}, {mainPage.NEW_KEY}"),
+            (tr("Export G-code"), mainPage.EXPORT_KEY),
             (tr("Undo, redo"), tr("{undo}, {redo} or Ctrl+Shift+Z").format(undo=mainPage.UNDO_KEY, redo=mainPage.REDO_KEY)),
             (tr("Copy, cut, paste cycles"), f"{keys['copy']}, {keys['cut']}, {keys['paste']}"),
             (tr("Move the selected cycles up, down"), f"{keys['up']}, {keys['down']}"),
@@ -181,6 +182,18 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - **Move To**: Home homes the axes that aren't homed, Rest and Tool Change move to those positions.
 - The tab **Single Cycle** programs one cycle without changing the program: choose its kind, the tool (it starts on the tool of the machine) and its parameters, the views show it in orange over the program. **Run Cycle** runs it with the work zero and the rotary position the machine has now, changing the tool first if the machine has another one. **Add to Program** puts a copy below the selected cycle.
 - **Messages** shows what the machine answers (errors in red) and what the app sent. The line below sends a single command, Up and Down bring back earlier ones.
+""")),
+    (N_("Export G-Code"), tr("""
+**Export** in the bottom bar of the Program page writes the program as a G-code file for other machines. The moves are the ones of the simulation. The Machine page works only with Klipper.
+
+- **Format**: Klipper (the job of the Machine page as a file, it needs the macros of SimpleCAM), GRBL, LinuxCNC, Mach3, Fanuc / Haas or Marlin. The dialog says what each one needs.
+- **Clearance Height**: a Z above the stock and all clamps. The tool goes there at the start, before and after a tool change and at the end. **Set the work zero before the start**, the file uses the one the machine has.
+- **Max. Spindle Speed**: a cycle that needs more runs at this speed, with its feeds reduced by the same factor. The app calculates speeds from 3500 to 25000 RPM, so check slower cycles too if the spindle has a higher minimum.
+- **One File per Tool**: for machines without a tool change. Run the files in the order of their numbers, change the tool and set Z zero between them.
+- LinuxCNC, Mach3 and Fanuc / Haas take **the tool lengths from the table of the controller**, not from the tools of the app. The T numbers have to match.
+- **Rotary axes** (Rotate Axes, Rotary Pattern) only work in the Klipper format. Custom G-code is written unchanged.
+- Cycles with errors are refused. The options are remembered for each format.
+- **Check the file before running it on a machine for the first time**, in the preview of its controller and with the tool above the part.
 """)),
     (N_("Settings"), tr("""
 The **Settings** page chooses the language of the app, its color theme and how the views start.
