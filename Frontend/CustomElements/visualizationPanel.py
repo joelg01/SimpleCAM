@@ -7,7 +7,7 @@ import threading
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QButtonGroup, QCheckBox, QHBoxLayout, QPushButton, QSplitter, QStackedWidget, QVBoxLayout
 
-from Backend import collisions, i18n
+from Backend import collisions, i18n, materialRemoval
 from Backend.i18n import tr
 from Backend.machineKinematics import MachineKinematics
 from Backend.materialRemoval import MaterialRemoval, supported
@@ -38,6 +38,7 @@ class VisualizationPanel(UserNoInteractWidget):
     """
     cycleSimulated = Signal(int) # row of the cycle the simulation runs, -1 without one
     collisionsFound = Signal(str, int, object) # from the thread that waits for a check: its kind, its number, the Collisions
+    kernels_loading = False # the compiled code that cuts the stock is loaded when a simulation starts the first time
 
     def __init__(self, handler, library, title = None, editable = True, machine_model = None):
         super().__init__()
@@ -251,6 +252,9 @@ class VisualizationPanel(UserNoInteractWidget):
         if simulating:
             self.refresh_2d() # without the plane view
             self.calculate_simulation()
+            if not VisualizationPanel.kernels_loading: # until they are there the stock is cut without them
+                VisualizationPanel.kernels_loading = True
+                threading.Thread(target=materialRemoval.load_kernels, daemon=True).start()
             return
         self.simulation_timer.stop()
         self.simulated_program = self.simulated_moves = None # it starts at the beginning the next time

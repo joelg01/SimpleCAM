@@ -7,6 +7,7 @@ The runs of a large rotary pattern in many directions (Timeline.shapes) have no 
 the stock solid when it starts, which the 3D view draws instead of the plain stock.
 """
 import math
+import sys
 import time
 from bisect import bisect_left, bisect_right
 
@@ -20,9 +21,24 @@ POINTS_PER_RADIUS = 30 # grid points over the radius of the smallest tool, so th
 MAX_POINTS = 500_000 # of a grid, a large stock gets a coarser one
 MAX_POINTS_TOTAL = 1_500_000 # of all grids together
 MIN_POINTS = 150_000 # a small stock with a large tool still gets this fine
-CORNER_STEPS = 12 # positions of a tool with a corner radius on a ramp that are tried per point
+CORNER_STEPS = 12 # positions of a tool with a corner radius on a ramp that are tried per point, also in stockKernels.py
 CHECKPOINTS = 40 # stored surfaces over the program, going back starts from the one before
+WORK_POINTS = 1_000_000 # grid points the compiled code looks at before work() looks at the time, about a millisecond
 SURFACE = 1e-3 # mm, a point this little above a surface still lies on it
+
+
+kernels = None # Backend/stockKernels.py, the inner loops as machine code (much faster), None: numpy does them
+
+
+def load_kernels():
+    # takes a moment (the first time ever some seconds, to compile them), so the app does it in a thread. Without Numba,
+    # or where it doesn't work, numpy goes on with the same results
+    global kernels
+    try:
+        from Backend import stockKernels
+        kernels = stockKernels
+    except Exception as error: # besides the import anything can go wrong in the compiler
+        print(f"Numba isn't used, the simulation cuts slower: {error}", file=sys.stderr)
 
 
 def shapes_of(timeline):
@@ -99,6 +115,18 @@ class HeightMap:
                    where=distance <= radius * radius)
         self.stored = None
         self.changed = [min(self.changed[0], j0), max(self.changed[1], j1)] if self.changed else [j0, j1]
+
+    def sweep_moves(self, starts, ends, first, last, radius, corner):
+        # sweep() for the moves first to last - 1 of the arrays or only some of them, returns the next move
+        if kernels is None:
+            self.sweep(starts[first].tolist(), ends[first].tolist(), radius, corner)
+            return first + 1
+        following, j0, j1 = kernels.sweep_moves(self.heights, self.xs, self.ys, self.bottom, self.top, starts, ends, first,
+                                                last, radius, corner, WORK_POINTS)
+        if j1:
+            self.stored = None
+            self.changed = [min(self.changed[0], j0), max(self.changed[1], j1)] if self.changed else [j0, j1]
+        return following
 
     def take_out(self, cut, frame, bounds):
         """
@@ -179,7 +207,7 @@ class HeightMap:
         # standing() is only asked inside it
         x, y = self.xs[None, :].astype(float), self.ys[:, None].astype(float)
         origins = self.rotation[:, 0] * x[..., None] + self.rotation[:, 1] * y[..., None] # where the line is at height 0
-        return stock.line_limits(origins, self.rotation[:, 2])
+        return tuple(np.ascontiguousarray(limit) for limit in stock.line_limits(origins, self.rotation[:, 2]))
 
     def material_over(self, start, end, radius, corner, lift, first = False, limits = None):
         # the points within the radius of a straight move where material reaches above the tool tip + lift, as
@@ -251,7 +279,7 @@ class HeightMap:
     def rounded(height, distance, radius, corner):
         # height of the tool over a point at a (squared) distance from its center, with the rounded edge
         outer = np.clip(np.sqrt(distance) - (radius - corner), 0, corner)
-        return height + corner - np.sqrt(corner * corner - outer * outer)
+        return height + corner - np.sqrt(np.maximum(corner * corner - outer * outer, 0)) # rounding can make it negative
 
     def take_changed(self):
         # the rows (first, after the last) changed since the last call, None if there are none
@@ -408,8 +436,9 @@ class MaterialRemoval:
                                 self.target)
                 continue
             tool, height_map = self.timeline.runs[run], self.maps[self.run_maps[run]]
-            height_map.sweep(self.starts[self.done].tolist(), self.ends[self.done].tolist(), tool.radius, tool.corner)
-            self.done += 1
+            last = min(self.run_segments[run + 1] if run + 1 < len(self.run_segments) else len(self.starts), self.target,
+                       (self.done // self.spacing + 1) * self.spacing)
+            self.done = height_map.sweep_moves(self.starts, self.ends, self.done, last, tool.radius, tool.corner)
             if self.done % self.spacing == 0 and self.done not in self.checkpoints:
                 self.checkpoints[self.done] = self.stored_maps()
             if time.perf_counter() > stop:
@@ -419,8 +448,8 @@ class MaterialRemoval:
             if self.target < len(self.starts) and self.run_maps[self.run_of(self.target)] is not None:
                 run = self.run_of(self.target)
                 tool, height_map = self.timeline.runs[run], self.maps[self.run_maps[run]]
-                height_map.sweep(self.starts[self.target].tolist(), (self.tip @ height_map.rotation).tolist(), tool.radius,
-                                 tool.corner)
+                height_map.sweep_moves(self.starts[self.target:self.target + 1], (self.tip @ height_map.rotation)[None], 0, 1,
+                                       tool.radius, tool.corner)
             self.tip_cut = True
         return True
 

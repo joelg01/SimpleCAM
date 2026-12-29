@@ -15,6 +15,7 @@ from collections import namedtuple
 import numpy as np
 
 from Backend.i18n import tr
+from Backend import materialRemoval
 from Backend.materialRemoval import MaterialRemoval
 from Backend.simulation import TRAVEL
 from Backend.stlFile import StlError, read_stl
@@ -30,6 +31,7 @@ STEP = 1.0 # mm the machine moves between two poses that are checked
 TURN_STEP = 2.0 # degrees a rotary axis turns between two poses that are checked
 RETRACT_BELOW_MAX = 5.0 # mm, Rotate_Axes turns the axes at Z max minus this (retract_below_max of Rotary.cfg)
 TOOL_SIDES = 24 # of the cylinder that stands for the tool
+CHUNK = 20_000 # moves the compiled check does in one call
 CONFIRM_COLUMNS = 60 # points of the grid that are looked at along the tool, to see if another direction has cut them
 CONFIRM_STEPS = 40 # heights per point
 TOOL_ID, STOCK_ID = "tool", "stock" # the ids of the tool and the stock among the parts
@@ -67,6 +69,14 @@ def tool_collisions(timeline, stock, stopped = lambda: False):
     removal = MaterialRemoval(timeline, stock)
     limits = [height_map.block_limits(stock) for height_map in removal.maps]
     events = []
+    travel = np.asarray(timeline.kinds) == TRAVEL
+    found = np.zeros(len(travel), dtype=np.int8) # per move what the compiled check found
+    texts = {1: tr("Travel move into the material"),
+             2: tr("The shank of the tool touches the material, the cut is deeper than the cutter length")}
+
+    def add(segment, row, kind):
+        events.append((float(timeline.times[segment]), float(timeline.times[segment + 1]), row, texts[kind], (TOOL_ID,)))
+
     for number, (run, first) in enumerate(zip(timeline.runs, removal.run_segments)):
         last = removal.run_segments[number + 1] if number + 1 < len(timeline.runs) else len(timeline.kinds)
         index = removal.run_maps[number]
@@ -75,11 +85,13 @@ def tool_collisions(timeline, stock, stopped = lambda: False):
         height_map, limit = removal.maps[index], limits[index]
         shank = run.cutter < run.length and run.shank > EDGE # the tool has a shank above the cutting edges
 
+        alone = len(removal.maps) == 1 and not removal.shaped # nothing else cuts the stock
+
         def there(found):
             # whether material over the tool is really there: inside the stock (limits), and not cut by another direction
             if found is None:
                 return False
-            if len(removal.maps) == 1 and not removal.shaped:
+            if alone:
                 return True
             xs, ys, bottoms, tops = found
             pick = np.argsort(bottoms - tops)[:CONFIRM_COLUMNS] # the highest material first
@@ -87,21 +99,31 @@ def tool_collisions(timeline, stock, stopped = lambda: False):
             points = np.stack(np.broadcast_arrays(xs[pick, None], ys[pick, None], heights), axis=-1).reshape(-1, 3)
             return bool(removal.standing(points @ height_map.rotation.T, segment).any())
 
-        for segment in range(first, last):
-            if segment % 500 == 0 and stopped():
+        segment = first
+        while segment < last:
+            if stopped():
                 return None
+            if materialRemoval.kernels is not None:
+                # with other directions it stops at each move where something was found, there() looks at those
+                begin, stop = segment, min(segment + CHUNK, last)
+                segment = materialRemoval.kernels.check_moves(
+                    height_map.heights, height_map.xs, height_map.ys, height_map.bottom, height_map.top, removal.starts,
+                    removal.ends, travel, begin, stop, run.radius, run.corner, shank, run.shank, run.cutter, EDGE, TOLERANCE,
+                    *limit, not alone, found)
+                if alone:
+                    for index in np.nonzero(found[begin:segment])[0]:
+                        add(begin + int(index), run.row, int(found[begin + index]))
+                if segment == stop:
+                    continue
             start, end = removal.starts[segment].tolist(), removal.ends[segment].tolist()
-            text = None
-            if timeline.kinds[segment] == TRAVEL and there(height_map.material_over(
+            if travel[segment] and there(height_map.material_over(
                     start, end, run.radius - EDGE, run.corner, TOLERANCE, limits=limit)):
-                text = tr("Travel move into the material")
+                add(segment, run.row, 1)
             elif shank and there(height_map.material_over(start, end, run.shank - EDGE, 0.0, run.cutter + TOLERANCE,
                                                           first=True, limits=limit)):
-                text = tr("The shank of the tool touches the material, the cut is deeper than the cutter length")
-            if text is not None:
-                events.append((float(timeline.times[segment]), float(timeline.times[segment + 1]), run.row, text,
-                               (TOOL_ID,)))
+                add(segment, run.row, 2)
             height_map.sweep(start, end, run.radius, run.corner)
+            segment += 1
     return merged(events)
 
 

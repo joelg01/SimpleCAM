@@ -7,6 +7,8 @@ writes the list of Collisions pickled to stdout. A newer check kills the process
 import pickle
 import sys
 
+KERNEL_MOVES = 20_000 # with fewer moves numpy is done before Numba is loaded
+
 
 def main():
     output = sys.stdout.buffer
@@ -14,8 +16,10 @@ def main():
     language, kind, arguments = pickle.load(sys.stdin.buffer)
     from Backend import i18n
     i18n.set_language(language)
-    from Backend import collisions
+    from Backend import collisions, materialRemoval
     if kind == "tool":
+        if len(arguments[0].kinds) > KERNEL_MOVES:
+            materialRemoval.load_kernels()
         result = collisions.tool_collisions(*arguments)
     else:
         result = collisions.machine_collisions(*arguments)

@@ -138,6 +138,7 @@ Backend/
   cutShapes.py       areas the cycles remove, for the 3D view
   simulation.py      the moves of a program on a time axis, for the simulation
   materialRemoval.py the stock cut by the moves, a height map per direction, for the simulation in 3D
+  stockKernels.py    its inner loops compiled with Numba (optional, without it the simulation cuts slower)
   stock.py           raw material
   solid.py           carves the stock with the cuts (Manifold) for the 3D view, outlines of turned cycles for the 2D views
   rotaryFrame.py     where a cycle lies on the part with the rotary axes turned
