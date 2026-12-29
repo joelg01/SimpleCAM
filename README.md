@@ -76,7 +76,7 @@ python -m venv .venv
 | Circle Pattern | `Pattern_Circle` | Repeats the cycles in it around a center, over the full circle or a segment |
 | Mirror Pattern | `Pattern_Mirror` | Repeats the cycles in it mirrored across a line |
 | Rotary Pattern | `Pattern_Rotary` | Repeats the cycles in it on several sides of the part, turning the rotary axis A or C between the copies |
-| Contour Pocket | `Mill_Contour_Pocket` | Clears the inside of a closed path of `G1`/`G2`/`G3` lines, except the islands in it (closed paths too). Cut in rings from the middle to the walls with a ramp entry, then all walls are finished. Gaps narrower than the tool stay |
+| Contour Pocket | `Mill_Contour_Pocket` | Clears the inside of a closed path of `G1`/`G2`/`G3` lines, except the islands in it (closed paths too). Cut in rings from the middle to the walls with a ramp entry, then all walls are finished. Gaps narrower than the tool stay. With Adaptive Clearing the roughing keeps the load of the tool the same at the full Step Z instead (needs Numba) |
 | Mill Profile | `Mill_Profile` | Mills along a path of `G1`/`G2`/`G3` lines, offset by the tool radius. A closed path is entered on a ramp and can be milled inside (up to the whole pocket) or outside |
 | Tool Change | `M6` | Selects a tool of the tools page (`M6 T<n>`, written into the job after a `Tool` line with its cutting data for the program's material), the following cycles use its data. Only switches the tool data and length offset, the machine doesn't stop for a manual change |
 | Rotate Axes | `Rotate_Axes` | Turns the rotary axes, the cycles after it are milled on the turned part (see Rotary axes below) |
@@ -139,6 +139,8 @@ Backend/
   simulation.py      the moves of a program on a time axis, for the simulation
   materialRemoval.py the stock cut by the moves, a height map per direction, for the simulation in 3D
   stockKernels.py    its inner loops compiled with Numba (optional, without it the simulation cuts slower)
+  adaptiveClearing.py  adaptive roughing of Contour Pocket: constant tool load at the full depth
+  adaptiveKernels.py its steering compiled with Numba (needed for it)
   stock.py           raw material
   solid.py           carves the stock with the cuts (Manifold) for the 3D view, outlines of turned cycles for the 2D views
   rotaryFrame.py     where a cycle lies on the part with the rotary axes turned

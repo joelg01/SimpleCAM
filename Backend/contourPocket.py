@@ -5,6 +5,7 @@ from functools import lru_cache
 import numpy as np
 from manifold3d import CrossSection, FillRule
 
+from Backend import adaptiveClearing
 from Backend.closedProfile import DISTANCE_TOLERANCE, MAX_RAMP_LAPS, MAX_RINGS, RAMP_SLOPE, halved
 from Backend.i18n import tr
 from Backend.profilePath import (EPS, OFFSET_TOLERANCE, Path, PathError, chain_loops, left_normal, middle, norm,
@@ -23,8 +24,10 @@ WALL_SAMPLE = 0.5 # distance of the points on a wall that are compared with the 
 LEAVE_XY = 0.5 # distance from the wall where the tool goes down and up for the finishing
 CIRCLE_SEGMENTS = 180 # of the arcs in polygons
 
-# a move of the pocket: end x, y, z, feed is TRAVEL, ROUGH, PLUNGE or FINISH, center None for a line
-PocketMove = namedtuple("PocketMove", ["feed", "x", "y", "z", "center", "ccw"])
+# a move of the pocket: end x, y, z, feed is TRAVEL, ROUGH, PLUNGE, FINISH or LINK (through what is already cleared), center
+# None for a line
+# slower: factor of the feed
+PocketMove = namedtuple("PocketMove", ["feed", "x", "y", "z", "center", "ccw", "slower"], defaults=[1.0])
 
 
 class Region:
@@ -259,90 +262,118 @@ def finishing_start(region, wall, rough, position, distance, allowance):
     return min(nearest, key=lambda pair: norm(pair[0] - pair[1]))
 
 
-def pocket_moves(region, z0, stock_z, tool, z_save, allowance, finish_passes):
-    """
-    The PocketMoves for a region with the floor z0. tool: (radius, cutting cross-section, step Z). The rings stop the
-    allowance from the walls, then every wall gets finish_passes laps at its final size.
-    """
-    r_tool, area, step_z = tool
-    # the first ring cuts with the whole width of the tool, like Mill_Slot
-    passes_z = math.ceil(stock_z / min(step_z, area / (2 * r_tool)) - 1e-9)
-    step_z = stock_z / passes_z
-    step_xy = min(area / step_z, r_tool) # at most the radius: rings further apart leave material in the corners
-    walls = region.offsets(r_tool)
-    if not walls:
-        raise PathError(tr("The tool (diameter {diameter}) doesn't fit anywhere into the pocket.").format(
-            diameter=f"{2 * r_tool:g}"), key="PATH")
-    distance = r_tool + allowance # of the roughing
-    levels = build_rings(region, distance, step_xy, r_tool)
-    rough = levels[0] if levels else []
-    check_finishing(walls, rough, r_tool)
-    order = order_rings(region, levels, distance)
+class MoveList:
+    """The PocketMoves of a pocket and where the tool is after them."""
+    def __init__(self, z_save):
+        self.moves = []
+        self.x = self.y = None
+        self.z = z_save
+        self.z_save = z_save
 
-    moves = []
-    x = y = z = None
-
-    def go(feed, point = None, height = None):
-        nonlocal x, y, z
+    def go(self, feed, point = None, height = None):
         if point is not None:
-            x, y = float(point[0]), float(point[1])
+            self.x, self.y = float(point[0]), float(point[1])
         if height is not None:
-            z = float(height)
-        moves.append(PocketMove(feed, x, y, z, None, True))
+            self.z = float(height)
+        self.moves.append(PocketMove(feed, self.x, self.y, self.z, None, True))
 
-    def along(feed, segment, height = None):
-        nonlocal x, y, z
-        go(feed, segment.end, height)
+    def arc(self, feed, point, center, ccw, height = None, slower = 1.0):
+        self.go(feed, point, height)
+        self.moves[-1] = self.moves[-1]._replace(center=(float(center[0]), float(center[1])), ccw=ccw,
+                                                  slower=float(slower))
+
+    def along(self, feed, segment, height = None):
         if segment.is_arc():
-            moves[-1] = moves[-1]._replace(center=(float(segment.center[0]), float(segment.center[1])), ccw=segment.ccw)
+            self.arc(feed, segment.end, segment.center, segment.ccw, height)
+        else:
+            self.go(feed, segment.end, height)
 
-    def ramp(path, floor):
-        # down along the ring, from just above the material that is left at this depth
-        top = min(z_save, floor + step_z + CLEARANCE_Z)
-        go("TRAVEL", path.start)
-        go("TRAVEL", height=top)
+    def over(self, point):
+        # over the top to a point
+        if self.moves:
+            self.go("TRAVEL", height=self.z_save)
+        self.go("TRAVEL", point)
+
+    def ramp(self, path, top, floor):
+        # down along a ring, from just above the material that is left at this depth
+        top = min(self.z_save, top + CLEARANCE_Z)
+        self.over(path.start)
+        self.go("TRAVEL", height=top)
         length = sum(segment.length() for segment in path.segments)
         laps = min(max(math.ceil((top - floor) / RAMP_SLOPE / length), 1), MAX_RAMP_LAPS)
         cut = 0.0
         for _ in range(laps):
             for segment in path.segments:
                 cut += segment.length()
-                along("PLUNGE", segment, top + (floor - top) * cut / (laps * length))
+                self.along("PLUNGE", segment, top + (floor - top) * cut / (laps * length))
 
-    z = z_save
+
+def wall_paths(region, r_tool, allowance):
+    # (paths of the tool along the finished walls, the Rings of the roughing next to them), checks that the tool fits
+    walls = region.offsets(r_tool)
+    if not walls:
+        raise PathError(tr("The tool (diameter {diameter}) doesn't fit anywhere into the pocket.").format(
+            diameter=f"{2 * r_tool:g}"), key="PATH")
+    rough = [Ring(path, 0) for path in region.offsets(r_tool + allowance)]
+    check_finishing(walls, rough, r_tool)
+    return walls, rough
+
+
+def rough_rings(moves, region, z0, stock_z, tool, distance):
+    # the roughing in rings that keep the same distance from all walls
+    r_tool, area, step_z = tool
+    # the first ring cuts with the whole width of the tool, like Mill_Slot
+    passes_z = math.ceil(stock_z / min(step_z, area / (2 * r_tool)) - 1e-9)
+    step_z = stock_z / passes_z
+    step_xy = min(area / step_z, r_tool) # at most the radius: rings further apart leave material in the corners
+    order = order_rings(region, build_rings(region, distance, step_xy, r_tool), distance)
     for i in range(passes_z):
         floor = z0 + (passes_z - 1 - i) * step_z
         for path, direct in order:
             if direct:
-                go("ROUGH", path.start)
+                moves.go("ROUGH", path.start)
             else:
-                if moves:
-                    go("TRAVEL", height=z_save)
-                ramp(path, floor)
+                moves.ramp(path, floor + step_z, floor)
             for segment in path.segments:
-                along("ROUGH", segment)
+                moves.along("ROUGH", segment)
+
+
+def pocket_moves(region, z0, stock_z, tool, z_save, allowance, finish_passes, adaptive = False):
+    """
+    The PocketMoves for a region with the floor z0. tool: (radius, cutting cross-section, step Z). The roughing (rings, or
+    Backend/adaptiveClearing.py) stops the allowance from the walls, then every wall gets finish_passes laps at its final
+    size.
+    """
+    r_tool = tool[0]
+    walls, rough = wall_paths(region, r_tool, allowance)
+    distance = r_tool + allowance # of the roughing
+    moves = MoveList(z_save)
+    go = moves.go
+    if adaptive and adaptiveClearing.useful(tool):
+        adaptiveClearing.rough(moves, region, z0, stock_z, tool, distance)
+    else:
+        rough_rings(moves, region, z0, stock_z, tool, distance)
 
     left = list(walls)
     while left:
-        position = np.array([x, y])
+        position = np.array([moves.x, moves.y])
         wall = min(left, key=lambda path: path.distances(position[None])[0])
         left.remove(wall)
         beside, start = finishing_start(region, wall, rough, position, distance - allowance, allowance)
         if region.link_distance(position, beside) >= distance - LINK_TOLERANCE:
             go("ROUGH", beside)
         else:
-            go("TRAVEL", height=z_save)
-            go("TRAVEL", beside)
+            moves.over(beside)
             go("TRAVEL", height=z0 + CLEARANCE_Z)
             go("PLUNGE", height=z0)
         go("FINISH", start)
         lap = halved(wall.started_at(start))
         for _ in range(finish_passes):
             for segment in lap.segments:
-                along("FINISH", segment)
+                moves.along("FINISH", segment)
         go("FINISH", beside)
     go("TRAVEL", height=z_save)
-    return moves
+    return moves.moves
 
 
 def check_finishing(walls, rough, r_tool):
@@ -401,6 +432,19 @@ def calculated(outer_text, islands, *values):
         return pocket_moves(region_of(outer_text, islands), *values), None
     except PathError as error:
         return None, error
+
+
+@lru_cache(maxsize=64)
+def check(outer_text, islands, tool, allowance):
+    # the PathError of a pocket with adaptive clearing, None if there is none: quick, without calculating the moves
+    try:
+        region = region_of(outer_text, islands)
+        wall_paths(region, tool[0], allowance)
+        if adaptiveClearing.useful(tool):
+            adaptiveClearing.check(region, tool, tool[0] + allowance)
+    except PathError as error:
+        return error
+    return None
 
 
 @lru_cache(maxsize=64)

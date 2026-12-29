@@ -14,6 +14,7 @@ from Backend.toolpath import TRAVEL_FEED
 
 
 ISLAND_PREFIX = "; Island:" # comment lines with the islands in the job
+LINK_FEED = 6000 # mm/min, through what is already cleared (between walls, so not as fast as over the top)
 
 
 class CycleMillContourPocket(Cycle):
@@ -27,6 +28,7 @@ class CycleMillContourPocket(Cycle):
     moves = True # the moves come from write_toolpath
     text_params = ["PATH", "ISLANDS"]
     drawing_params = ["PATH", "ISLANDS"]
+    bool_params = ["ADAPTIVE"]
     takes_closed_contours = True
     _default_params = {
         "PATH": [tr("Path"), "G1 X0 Y0\nG1 X60 Y0\nG1 X60 Y40\nG1 X0 Y40\nG1 X0 Y0"],
@@ -35,6 +37,7 @@ class CycleMillContourPocket(Cycle):
         "STOCK_Z": [tr("Stock in Z"), 5],
         "FINISH_ALLOWANCE": [tr("Finishing Allowance"), 0.1],
         "FINISH_PASSES": [tr("Finishing Passes"), 1],
+        "ADAPTIVE": [tr("Adaptive Clearing"), 0],
     }
     description = tr("Clears everything inside a closed path, **except the islands in it**. It is cut in rings from the "
                      "middle to the walls, entered on a ramp, then all walls get their finishing passes. **Where the tool "
@@ -49,6 +52,13 @@ class CycleMillContourPocket(Cycle):
                       "**each one begins with a G0 line** (its start point). Empty: no islands. **\"From DXF\" adds the "
                       "contours you click in the view**, a click on one that is already an island removes it. In the view "
                       "Shift + drag on a corner moves the whole island."),
+        "ADAPTIVE": tr("Adaptive Clearing: the tool steers along the material so that **its load always stays the same**, "
+                       "with the whole **Step Z** of the tool as depth and a small side step (cutting cross-section / "
+                       "depth). It uses the whole cutting edge and never cuts with its full width, except in narrow places, "
+                       "which it clears in shallow layers. Off: rings from the middle to the walls. **The tool has to be "
+                       "able to cut Step Z deep**, check it in the tool data. With the same tool data it is usually not faster than the rings: it "
+                       "pays off when the tool gets a larger cutting cross-section or feed for it, which it can take because "
+                       "the load has no peaks. The simulation shows how long both take."),
     }
 
     ############################### sketches
@@ -120,27 +130,32 @@ class CycleMillContourPocket(Cycle):
         return "\n".join([header] + [f"{PATH_PREFIX} {line}" for line in path.splitlines()]
                          + [f"{ISLAND_PREFIX} {line}" for line in islands.splitlines()])
 
+    def tool_values(self, tool):
+        return tool.values["diameter"] / 2, tool.values["cutting_area"], tool.values["step_z"]
+
     def pocket_moves(self, tool):
         # the moves of Backend/contourPocket.py, raises PathError
         z, stock_z = self.value("Z"), self.value("STOCK_Z")
         z_save = max(self.SAFE_DISTANCE_Z, z + stock_z + self.SAFE_DISTANCE_Z)
-        values = (tool.values["diameter"] / 2, tool.values["cutting_area"], tool.values["step_z"])
-        moves, error = contourPocket.calculated(*self.texts(), z, stock_z, values, z_save, self.finish_allowance(tool),
-                                                int(self.value("FINISH_PASSES")))
+        moves, error = contourPocket.calculated(*self.texts(), z, stock_z, self.tool_values(tool), z_save,
+                                                self.finish_allowance(tool), int(self.value("FINISH_PASSES")),
+                                                bool(self.value("ADAPTIVE")))
         if error is not None:
             raise PathError(error.text, error.line, error.key)
         return moves
 
     def write_toolpath(self, path, tool):
         data = ToolData(tool)
-        feeds = {"TRAVEL": TRAVEL_FEED, "ROUGH": data.feed, "PLUNGE": data.feed_plunge, "FINISH": data.feed_finish}
+        feeds = {"TRAVEL": TRAVEL_FEED, "ROUGH": data.feed, "PLUNGE": data.feed_plunge, "FINISH": data.feed_finish,
+                 "LINK": max(LINK_FEED, data.feed)}
         z = self.value("Z") + self.value("STOCK_Z") + self.SAFE_DISTANCE_Z
         path.start(tool, data.rpm, max(self.SAFE_DISTANCE_Z, z))
         x = y = z = None # where the tool is, an axis that doesn't move isn't written
         for move in self.pocket_moves(tool):
             new_z = move.z if move.z != z else None
             if move.center is not None:
-                path.arc(move.ccw, move.x, move.y, move.center[0] - x, move.center[1] - y, new_z, f=feeds[move.feed])
+                path.arc(move.ccw, move.x, move.y, move.center[0] - x, move.center[1] - y, new_z,
+                         f=feeds[move.feed] * move.slower)
             else:
                 new_x, new_y = (move.x if move.x != x else None), (move.y if move.y != y else None)
                 if (new_x, new_y, new_z) == (None, None, None):
@@ -162,9 +177,16 @@ class CycleMillContourPocket(Cycle):
             errors.append(CycleError(tr("T{number} needs a diameter, Step Z and cutting cross-section above 0.").format(
                 number=tool.number)))
         if not errors:
-            try:
-                self.pocket_moves(tool)
-            except PathError as error:
+            error = None
+            if self.value("ADAPTIVE"):
+                # its moves can take some seconds, so here only what is known without them
+                error = contourPocket.check(*self.texts(), self.tool_values(tool), self.finish_allowance(tool))
+            else:
+                try:
+                    self.pocket_moves(tool)
+                except PathError as caught:
+                    error = caught
+            if error is not None:
                 errors.append(CycleError(error.text, error.key or "PATH"))
         return errors
 
