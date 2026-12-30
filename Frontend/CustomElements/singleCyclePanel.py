@@ -3,8 +3,8 @@ import re
 from datetime import datetime
 
 from PySide6.QtCore import QDateTime, QLocale, QSize, Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton, QSizePolicy, \
-    QSplitter, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem, QMenu, QPushButton, \
+    QSizePolicy, QSplitter, QVBoxLayout, QWidget
 
 from Backend.cycle import Cycle
 from Backend.cyclehelper import TOOL_RADIUS
@@ -157,6 +157,9 @@ class SingleCyclePanel(QWidget):
         box.addLayout(self.tool_row)
         self.param_list = QListWidget()
         self.param_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        # lay the rows out again when the list gets its size: they are built while the panel is hidden (its tab isn't
+        # shown), then they would keep the default width and push the inputs out of view
+        self.param_list.setResizeMode(QListView.Adjust)
         box.addWidget(self.param_list, 1)
         self.error_label = QLabel()
         self.error_label.setWordWrap(True)
