@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QAbstractItemView, QButtonGroup, QFrame, QStackedW
 
 from Backend.cyclehelper import TOOL_RADIUS
 from Backend.machinePosition import active_tool, tool_position, tool_radius as machine_tool_radius
+from Frontend.appSettings import saved_spindle_rpm
 from Frontend.colors import AXIS_COLORS, Colors, selected_item_style, tab_style
 from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
@@ -213,6 +214,7 @@ class MachinePage(QWidget):
         self.position_label.setStyleSheet("padding: 6px; font-weight: normal;")
         machine_box.addWidget(self.position_label)
         self.jog_panel = JogPanel(self.client)
+        self.jog_panel.set_spindle(library.limits().spindle, saved_spindle_rpm())
         machine_box.addWidget(self.jog_panel)
         self.machine_label = QLabel()
         self.machine_label.setTextFormat(Qt.RichText)
@@ -283,6 +285,7 @@ class MachinePage(QWidget):
         # the program page may have changed the program or the selection, the prepare page the tools
         super().showEvent(event)
         self.single.refresh_tools(active_tool(self.client.status))
+        self.jog_panel.set_spindle(self.library.limits().spindle, saved_spindle_rpm())
         self.load_program()
 
     ############################### Single cycle

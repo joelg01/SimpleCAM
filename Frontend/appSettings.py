@@ -13,6 +13,8 @@ PERSPECTIVE_KEY = "perspective" # of the 3D views, as it was chosen last in one 
 
 MACHINE_KEY = "simulated_machine" # whether the simulation shows the machine model
 
+SPINDLE_KEY = "spindle_rpm" # what the spindle speed of the machine page starts with
+
 
 def saved_language():
     return settings().value(LANGUAGE_KEY, i18n.DEFAULT)
@@ -45,6 +47,15 @@ def saved_machine():
 
 def save_machine(shown):
     settings().setValue(MACHINE_KEY, shown)
+
+
+def saved_spindle_rpm():
+    # 0 until one was chosen: the slowest speed of the machine data
+    return settings().value(SPINDLE_KEY, 0, type=int)
+
+
+def save_spindle_rpm(rpm):
+    settings().setValue(SPINDLE_KEY, rpm)
 
 
 def save(language, theme, view, grid):

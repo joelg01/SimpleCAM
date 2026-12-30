@@ -53,7 +53,7 @@ class MainWindow(QMainWindow):
         self.machine_page = MachinePage(self.main_page, self.library) # runs the program of the main page
         self.prepare_page = PreparePage(self.library) # tools, DXF import
         self.about_page = HelpPage()
-        self.settings_page = SettingsPage() # language and color theme
+        self.settings_page = SettingsPage(self.library) # language, color theme, defaults
         self.settings_page.restartRequested.connect(self.restart)
         self.restarting = False # the unsaved changes were already asked for
         self.pages = {"Program": self.main_page, "Machine": self.machine_page, "Prepare": self.prepare_page,

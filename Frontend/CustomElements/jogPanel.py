@@ -1,7 +1,7 @@
 from functools import partial
 
-from PySide6.QtWidgets import QButtonGroup, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, \
-    QWidget
+from PySide6.QtWidgets import QAbstractSpinBox, QButtonGroup, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSpinBox, \
+    QVBoxLayout, QWidget
 
 from Backend.i18n import tr
 from Frontend.colors import AXIS_COLORS, Colors, tab_style
@@ -39,6 +39,20 @@ def zero_command(axes):
     return "G92 " + " ".join(f"{axis}0" for axis in axes)
 
 
+def spindle_command(rpm):
+    # 0 stops it
+    return f"Set_Spindle_RPM RPM={rpm}"
+
+
+def spindle_input():
+    # a number input for a spindle speed, also of the settings page. Its range is the one of the machine data
+    rpm = QSpinBox()
+    rpm.setSingleStep(500)
+    rpm.setSuffix(" " + tr("rpm"))
+    rpm.setCorrectionMode(QAbstractSpinBox.CorrectToNearestValue)
+    return rpm
+
+
 def step_buttons(steps, unit, on_choose):
     # a row of checkable buttons for the step sizes, the chosen one marked like a tab
     row = QHBoxLayout()
@@ -61,8 +75,8 @@ def step_buttons(steps, unit, on_choose):
 class JogPanel(QWidget):
     """
     Moves the machine by hand: X Y Z by a step, A B C by an angle (only the axes the machine has), sets the zero,
-    saves and loads datums, homes and moves to the resting and the tool change position. Sends G-code through the
-    MoonrakerClient
+    saves and loads datums, runs the spindle (e.g. slowly to touch the part), homes and moves to the resting and the
+    tool change position. Sends G-code through the MoonrakerClient
     """
     def __init__(self, client):
         super().__init__()
@@ -105,6 +119,20 @@ class JogPanel(QWidget):
                 self.rotary_buttons.setdefault(axis, []).append(button)
         rotary_box.addLayout(rotary_row)
         box.addWidget(self.rotary_widget)
+
+        self.spindle_title = self.title(tr("Spindle"))
+        box.addWidget(self.spindle_title)
+        spindle_row = QHBoxLayout()
+        spindle_row.setSpacing(2)
+        self.rpm = spindle_input() # set_spindle gives its range and value
+        self.default_rpm = None
+        self.rpm.setToolTip(tr("Spindle speed, within the range of the machine data (Settings)"))
+        spindle_row.addWidget(self.rpm, 1)
+        spindle_row.addWidget(self.button(tr("Set"), lambda: self.send(spindle_command(self.rpm.value())),
+                                          tr("Start the spindle with this speed, or change its speed while it runs. "
+                                             "It runs until it is stopped")))
+        spindle_row.addWidget(self.button(tr("Stop"), lambda: self.send(spindle_command(0)), tr("Stop the spindle")))
+        box.addLayout(spindle_row)
 
         box.addWidget(self.title(tr("Work Zero")))
         zero_row = QHBoxLayout()
@@ -171,11 +199,26 @@ class JogPanel(QWidget):
         angle = float(frame.get(axis.lower(), 0)) + sign * self.step_deg
         self.send(rotate_command(axis, angle, frame.get("point") or (0, 0, 0)))
 
+    def set_spindle(self, limits, default):
+        # the range of the machine data and the default speed of the settings, both can change while the app runs. A
+        # speed typed here stays until the default is changed
+        self.rpm.setRange(*(round(value) for value in limits))
+        if default != self.default_rpm:
+            self.default_rpm = default
+            self.rpm.setValue(default)
+
+    def show_spindle(self):
+        # whether the spindle runs, as the machine reports it (nothing on a machine without its pin)
+        value = self.client.value("output_pin spindle", "value") if self.client.ready() else None
+        text = tr("Spindle") if value is None else tr("Spindle: running") if value > 0 else tr("Spindle: off")
+        self.spindle_title.setText(text)
+
     def set_enabled(self, enabled):
         # off while not connected or a job runs. The rotary buttons only for the axes the machine has
         frame = self.client.status.get("rotary_frame") or {}
         present = {axis: bool(frame.get(f"has_{axis.lower()}")) for axis in ROTARY}
         self.rotary_widget.setVisible(any(present.values()))
+        self.show_spindle()
         for button in self.buttons:
             button.setEnabled(enabled)
         for axis, buttons in self.rotary_buttons.items():

@@ -1,4 +1,4 @@
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import QButtonGroup, QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from Backend import i18n
@@ -6,6 +6,7 @@ from Backend.i18n import N_, tr
 from Frontend import appSettings
 from Frontend.colors import Colors, tab_style
 from Frontend.CustomElements.bottomBar import ActionBar
+from Frontend.CustomElements.jogPanel import spindle_input
 from Frontend.CustomElements.panelRow import panel_row
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.CustomElements.userLabels import UserBigLabel, UserSmallLabel
@@ -17,15 +18,17 @@ VIEW_NAMES = {"2d": "2D", "3d": "3D"}
 
 class SettingsPage(QWidget):
     """
-    Language and color theme of the app and how the views start. A choice is saved right away; the pages translate
+    Language and color theme of the app, how the views start and the default spindle speed of the machine page. A choice is saved right away; the pages translate
     and color their widgets while they are built, so language and theme apply after a restart (Restart Now). The
     view defaults apply when the views are built at the next start, they need no restart of their own.
+    The spindle speed applies when the machine page is shown again.
     """
     restartRequested = Signal()
     machineModelRequested = Signal() # opens the editor of the machine model
 
-    def __init__(self):
+    def __init__(self, library):
         super().__init__()
+        self.library = library # for the spindle range of the machine data
         self.setStyleSheet(f"background-color: {Colors.background_page};")
         # what runs now: a choice that differs from it needs a restart
         self.active = (i18n.language(), Colors.theme)
@@ -47,6 +50,19 @@ class SettingsPage(QWidget):
         self.view_group = self.choice_row(grid, 3, tr("View"), VIEW_NAMES, appSettings.saved_view())
         self.grid_group = self.choice_row(grid, 4, tr("3D Grid"), {True: tr("Shown"), False: tr("Hidden")},
                                           appSettings.saved_grid())
+        heading = UserSmallLabel(tr("Machine page"))
+        heading.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        grid.addWidget(heading, 5, 0, 1, len(THEME_NAMES) + 1)
+        label = UserSmallLabel(tr("Spindle Speed"))
+        label.setFixedWidth(160)
+        label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        grid.addWidget(label, 6, 0)
+        self.rpm = spindle_input()
+        self.rpm.setToolTip(tr("The speed the spindle input of the Machine page starts with, e.g. for touching the "
+                               "part. Its range comes from the machine data"))
+        self.show_rpm()
+        self.rpm.valueChanged.connect(appSettings.save_spindle_rpm)
+        grid.addWidget(self.rpm, 6, 1)
         grid.setColumnStretch(len(THEME_NAMES) + 1, 1)
         layout.addLayout(grid)
         self.note = QLabel()
@@ -68,6 +84,17 @@ class SettingsPage(QWidget):
         self.actions = ActionBar([self.restart_button, self.model_button])
         self.actions.row.addStretch(3) # two buttons, not across the whole bar
         self.update_note()
+
+    def showEvent(self, event):
+        # the machine data may have changed
+        super().showEvent(event)
+        self.show_rpm()
+
+    def show_rpm(self):
+        # only shows the saved speed (limited to the range), saves nothing
+        with QSignalBlocker(self.rpm):
+            self.rpm.setRange(*(round(value) for value in self.library.limits().spindle))
+            self.rpm.setValue(appSettings.saved_spindle_rpm())
 
     def choice_row(self, grid, row, title, choices, current):
         # a label and one tab per choice (key: shown name), the current one checked

@@ -20,6 +20,7 @@ SUBSCRIBED = {
     "toolhead": ["position", "homed_axes"],
     "motion_report": ["live_position", "live_velocity"],
     "rotary_frame": None,
+    "output_pin spindle": ["value"],
     "save_variables": ["variables"],
 }
 

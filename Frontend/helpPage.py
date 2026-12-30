@@ -191,6 +191,7 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - **Pause**, **Resume** and **Cancel** control the running job. Pause turns the laser off, goes up to the highest Z, turns the spindle off and parks at the highest Y in the middle of X. Resume goes back over the paused point, turns the spindle on again, moves down and turns the laser on again if it was on (only with the laser safety closed). The feed override stays on the potentiometer.
 - The machine uses **the work zero it has now**, set it before starting.
 - **Jog** moves X, Y and Z by the chosen step (A, B and C by an angle, only the axes the machine has, with Rotate_Axes around the current rotation point). Off while a job runs.
+- **Spindle**: Set starts the spindle with the speed beside it (or changes it while it runs), Stop stops it, e.g. to touch the part at a low speed. The range comes from the machine data, the speed it starts with from the settings. **It keeps running until it is stopped**, also when the app is closed. Off while a job runs.
 - **Work Zero**: X = 0, Y = 0, Z = 0 make the tool tip that coordinate (G92), **Datum** saves and loads work zeros by number. A zero set while the axes are turned is only valid until the next Rotate_Axes.
 - **Move To**: Home homes the axes that aren't homed, Rest and Tool Change move to those positions.
 - The tab **Single Cycle** programs one cycle without changing the program: choose its kind, the tool (it starts on the tool of the machine) and its parameters, the views show it in orange over the program. **Run Cycle** runs it with the work zero and the rotary position the machine has now, changing the tool first if the machine has another one. **Add to Program** puts a copy below the selected cycle.
@@ -209,12 +210,13 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - **Check the file before running it on a machine for the first time**, in the preview of its controller and with the tool above the part.
 """)),
     (N_("Settings"), tr("""
-The **Settings** page chooses the language of the app, its color theme and how the views start.
+The **Settings** page chooses the language of the app, its color theme, how the views start and the default spindle speed.
 
 - **Language**: English or German. Texts without a translation are shown in English.
 - **Color Theme**: Blue, Light or Dark. The cycles keep their colors in every theme.
 - Language and color theme are saved right away and **apply after a restart**. **Restart Now** in the bottom bar restarts the app, it asks to save the program first if it has unsaved changes.
 - **Visualization at the start**: whether the views of the Program and Machine pages start in **2D** or **3D**, and whether the 3D view starts with its grid. They apply the next time the app starts, the tabs and the Grid checkbox of a view still switch while working.
+- **Spindle Speed**: the speed the spindle input of the **Machine** page starts with, e.g. a low one for touching the part. It applies right away. The range comes from the machine data, without a choice it is the slowest speed.
 - Programs and the tool database are saved the same way in every language, a program can be opened in either.
 """)),
     (N_("Machine Model"), tr("""
