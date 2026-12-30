@@ -314,7 +314,9 @@ class MachinePage(QWidget):
         if answer != QMessageBox.Yes:
             return
         self.job = (f"{UPLOAD_FOLDER}/{SINGLE_FILE}", {})
-        self.client.upload(SINGLE_FILE, self.single.job_text(), start=True)
+        entry = self.single.history_entry() # as it is sent, the inputs can change during the upload
+        self.client.upload(SINGLE_FILE, self.single.job_text(), start=True,
+                           callback=lambda ok: self.single.remember(entry) if ok else None)
 
     def add_single(self):
         # a copy into the program below the selected cycle, an undo step of the program page

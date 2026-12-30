@@ -1,9 +1,10 @@
 import html
 import re
+from datetime import datetime
 
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QSizePolicy, \
-    QVBoxLayout, QWidget
+from PySide6.QtCore import QDateTime, QLocale, QSize, Qt, Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton, QSizePolicy, \
+    QSplitter, QVBoxLayout, QWidget
 
 from Backend.cycle import Cycle
 from Backend.cyclehelper import TOOL_RADIUS
@@ -11,8 +12,10 @@ from Backend.Cycles.cycleToolChange import CycleToolChange
 from Backend.expression import evaluate
 import Backend.Cycles # registers all cycle classes
 from Backend.i18n import tr
-from Frontend.colors import Colors
-from Frontend.CustomElements.cycleIcon import cycle_icon
+from Frontend import cycleHistory
+from Frontend.colors import Colors, selected_item_style
+from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
+from Frontend.CustomElements.userLabels import UserBigLabel
 from Frontend.CustomElements.userWidgets import ParameterCheckboxWidget, ParameterItemWidget, ParameterTextWidget, \
     ParameterToolWidget, UserComboBox
 
@@ -29,10 +32,97 @@ def plain(text):
     return re.sub(r"\*\*(.+?)\*\*", r"\1", text)
 
 
+def value_text(cycle, key):
+    # "label: value" of a parameter, a text (e.g. a path) only with its label
+    label, value = cycle.params[key]
+    if isinstance(value, str):
+        return label
+    return f"{label}: {value:g}"
+
+
+class CycleHistoryList(QListWidget):
+    """The single cycles sent to the machine, newest first. A click loads one, a right-click can delete it"""
+    chosen = Signal(dict) # an entry of cycleHistory
+
+    def __init__(self):
+        super().__init__()
+        self.entries = [] # of the rows
+        self.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setMinimumHeight(60)
+        self.setStyleSheet(f"""
+            QListWidget {{ outline: 0; }}
+            QListWidget::item {{ padding: 2px 4px; }}
+            QListWidget::item:hover {{ background-color: {Colors.background_light}; }}
+            QListWidget::item:selected {{ {selected_item_style()} }}
+        """)
+        self.itemClicked.connect(lambda item: self.chosen.emit(self.entries[self.row(item)]))
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self.show_menu)
+        self.fill()
+
+    def fill(self):
+        self.clear()
+        self.entries = []
+        cycles = []
+        for entry in cycleHistory.saved_entries():
+            cycle = Cycle.from_data(entry["cycle"])
+            if type(cycle) in single_cycle_classes(): # else a cycle this version doesn't know
+                self.entries.append(entry)
+                cycles.append(cycle)
+        for row, (entry, cycle) in enumerate(zip(self.entries, cycles)):
+            older = next((other for other in cycles[row + 1:] if type(other) is type(cycle)), type(cycle)())
+            title = f"{cycle.name}   T{entry['tool']}   {self.time_text(entry)}"
+            item = QListWidgetItem(cycle_icon(cycle, pixel_ratio=self.devicePixelRatioF()),
+                                   f"{title}\n{self.summary(cycle, older)}")
+            item.setToolTip("\n".join([title] + [value_text(cycle, key) for key in cycle.params]))
+            self.addItem(item)
+
+    @staticmethod
+    def time_text(entry):
+        # only the time for today
+        time = datetime.fromisoformat(entry["time"])
+        shown = QDateTime.fromString(entry["time"], Qt.ISODate)
+        if time.date() == datetime.now().date():
+            return QLocale().toString(shown.time(), QLocale.ShortFormat)
+        return QLocale().toString(shown, QLocale.ShortFormat)
+
+    @staticmethod
+    def summary(cycle, older):
+        # what tells it apart: the values that differ from the one of its kind sent before it (for the first one
+        # from the defaults), else all of them
+        keys = [key for key in cycle.params if key not in older.params
+                or cycle.params[key][1] != older.params[key][1]]
+        return ", ".join(value_text(cycle, key) for key in keys or cycle.params)
+
+    def show_menu(self, position):
+        item = self.itemAt(position)
+        if item is None:
+            return
+        entry = self.entries[self.row(item)]
+        menu = QMenu(self)
+        load = menu.addAction(tr("Load"))
+        delete = menu.addAction(tr("Delete"))
+        menu.addSeparator()
+        clear = menu.addAction(tr("Clear History"))
+        action = menu.exec(self.viewport().mapToGlobal(position))
+        if action is load:
+            self.chosen.emit(entry)
+        elif action is delete:
+            self.delete(entry)
+        elif action is clear:
+            cycleHistory.save_entries([])
+            self.fill()
+
+    def delete(self, entry):
+        cycleHistory.save_entries([other for other in cycleHistory.saved_entries() if other != entry])
+        self.fill()
+
+
 class SingleCyclePanel(QWidget):
     """
     One cycle programmed on the machine page without changing the program: its type, the tool and its parameters,
-    the errors the machine would stop at. Run sends it as a job of its own, Add to Program puts it into the program
+    the errors the machine would stop at. Run sends it as a job of its own, Add to Program puts it into the program. Below it the history of the cycles sent, a click loads one to change and send it again
     """
     changed = Signal() # a parameter, the type or the tool changed: the preview is drawn again
     runRequested = Signal()
@@ -43,7 +133,16 @@ class SingleCyclePanel(QWidget):
         self.library = library
         self.material = material # function: the material of the program, for the cutting data of the tool
         self.cycle = None
-        box = QVBoxLayout(self)
+        page = QVBoxLayout(self)
+        page.setContentsMargins(0, 0, 0, 0)
+        splitter = QSplitter(Qt.Vertical)
+        splitter.setChildrenCollapsible(False)
+        splitter.setHandleWidth(6)
+        splitter.setStyleSheet("QSplitter::handle { background-color: transparent; }")
+        page.addWidget(splitter)
+        inputs = QWidget()
+        splitter.addWidget(inputs)
+        box = QVBoxLayout(inputs)
         box.setContentsMargins(4, 4, 4, 4)
         box.setSpacing(4)
         self.type_input = UserComboBox()
@@ -74,6 +173,21 @@ class SingleCyclePanel(QWidget):
                                  f"QPushButton:disabled {{ color: {Colors.text_disabled}; }}")
             buttons.addWidget(button)
         box.addLayout(buttons)
+        history = QWidget()
+        history_box = QVBoxLayout(history)
+        history_box.setContentsMargins(0, 0, 0, 0)
+        history_box.setSpacing(0)
+        history_label = UserBigLabel(tr("History"))
+        history_label.setToolTip(tr("The single cycles sent to the machine, the newest first. A click loads one with "
+                                    "its tool, to change it and run it again"))
+        history_box.addWidget(history_label)
+        self.history = CycleHistoryList()
+        self.history.chosen.connect(self.load_entry)
+        history_box.addWidget(self.history)
+        splitter.addWidget(history)
+        splitter.setStretchFactor(0, 2)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([2000, 1000])
         self.widgets = {}
         self.type_input.currentIndexChanged.connect(self.type_changed)
         self.run_button.clicked.connect(self.runRequested)
@@ -83,9 +197,10 @@ class SingleCyclePanel(QWidget):
 
     ############################### Inputs
 
-    def refresh_tools(self, machine_tool = None):
-        # the tool input from the library, on the tool chosen before or else the one active on the machine
-        current = self.tool_number()
+    def refresh_tools(self, machine_tool = None, number = None):
+        # the tool input from the library, on number, else the tool chosen before, else the one active on the machine.
+        # A chosen tool that was deleted from the library stays, as an error, instead of becoming another one
+        current = number if number is not None else self.tool_number()
         if machine_tool is not None:
             self.machine_tool = machine_tool
         if self.tool_widget is not None:
@@ -94,7 +209,7 @@ class SingleCyclePanel(QWidget):
         if not self.library.tools:
             return
         number = current if current is not None else self.machine_tool
-        if self.library.get(number) is None:
+        if current is None and self.library.get(number) is None:
             number = self.library.tools[0].number
         self.tool_widget = ParameterToolWidget(tr("Tool"), self.library, number)
         self.tool_widget.label.setToolTip(tr("The tool the cycle runs with. If the machine has another one, the job "
@@ -147,11 +262,37 @@ class SingleCyclePanel(QWidget):
             if value is None:
                 return # incomplete input, keep the last value
         self.cycle.update_parameter(key, value)
+        for other in self.cycle.derived_params(): # e.g. the end Z that follows Z
+            if other != key and other in self.widgets:
+                widget = self.widgets[other].input
+                widget.blockSignals(True)
+                widget.setText(str(self.cycle.params[other][1]))
+                widget.blockSignals(False)
         self.inputs_changed()
 
     def inputs_changed(self):
         self.show_errors()
         self.changed.emit()
+
+    ############################### History
+
+    def load_entry(self, entry):
+        # a cycle sent before into the inputs, a copy: the history keeps what was sent
+        cycle = Cycle.from_data(entry["cycle"])
+        self.type_input.blockSignals(True)
+        self.type_input.setCurrentIndex(single_cycle_classes().index(type(cycle)))
+        self.type_input.blockSignals(False)
+        self.cycle = cycle
+        self.build_params()
+        self.refresh_tools(number=entry["tool"])
+        self.inputs_changed()
+
+    def history_entry(self):
+        return cycleHistory.new_entry(self.cycle, self.tool_number())
+
+    def remember(self, entry):
+        cycleHistory.add_entry(entry)
+        self.history.fill()
 
     ############################### For the machine page
 
