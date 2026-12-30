@@ -48,7 +48,22 @@ class Program:
     def label(self, index):
         # text of a cycle in the list, the cycles are numbered from 1 below the stock
         cycle = self.program_array[index]
-        return cycle.name if cycle.pinned else f"{index}: {cycle.name}"
+        return cycle.name if cycle.pinned else f"{index}: {cycle.title or cycle.name}"
+
+    def summary(self, index):
+        # second line of a cycle in the list. A cycle with a name of the user also has what its own one tells, e.g. the
+        # number of a tool change
+        cycle = self.program_array[index]
+        own = cycle.name if cycle.title and cycle.name != type(cycle).name else ""
+        return "  ".join(text for text in (own, cycle.summary()) if text)
+
+    def run_time(self, index):
+        # run time of a cycle in s, of a pattern that of all cycles in it. None if it isn't known or has no moves
+        if not self.program_array[index].enabled:
+            return None
+        times = [cycle.run_time for cycle in self.program_array[index:self.block_end(index)]
+                 if cycle.enabled and cycle.run_time is not None]
+        return sum(times) if times else None
 
     ############################### patterns: the cycles in them have a higher level and follow them
 

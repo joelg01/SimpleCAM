@@ -6,13 +6,14 @@ from Backend.cycle import Cycle
 from Backend.i18n import tr
 from Frontend.colors import Colors, selected_item_style
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
-from Frontend.CustomElements.indentDelegate import INDENT, LEVEL, IndentDelegate
+from Frontend.CustomElements.indentDelegate import INDENT, LEVEL, IndentDelegate, details_width, set_details
 
 class CyclesListWidget(QListWidget):
     # hotkeys of the actions on a cycle, MainPage binds them to the selected cycle, the right-click menu shows them
     SHORTCUTS = {"up": "Ctrl+Up", "down": "Ctrl+Down", "duplicate": "Ctrl+D", "shift": "Ctrl+T", "rotate": "Ctrl+R",
                  "delete": "Del", "copy": "Ctrl+C", "cut": "Ctrl+X", "paste": "Ctrl+V", "toggle": "Ctrl+E",
-                 "into": "Ctrl+Right", "out": "Ctrl+Left"}
+                 "into": "Ctrl+Right", "out": "Ctrl+Left", "rename": "F2"}
+    MAX_NAME_WIDTH = 220 # px, a longer name of the user is cut off instead of widening the list
 
     # an action of the right-click menu (a key of SHORTCUTS), with the row clicked (-1: below the last one). MainPage
     # selects the row if it isn't selected and does it like the hotkey, on all selected cycles
@@ -186,6 +187,8 @@ class CyclesListWidget(QListWidget):
         entries = [("copy", tr("Copy")), ("cut", tr("Cut")), ("paste", tr("Paste below")), None,
                    ("toggle", tr("Turn off") if any(cycle.enabled for cycle in chosen) else tr("Turn on")),
                    ("up", tr("Move up")), ("down", tr("Move down")), ("duplicate", tr("Duplicate"))]
+        if len(rows) == 1:
+            entries.insert(4, ("rename", tr("Rename")))
         entries.append(("into", tr("Into Pattern above")))
         if any(cycle.level > 0 for cycle in chosen):
             entries.append(("out", tr("Out of Pattern")))
@@ -225,13 +228,17 @@ class CyclesListWidget(QListWidget):
                 item.setFont(font)
 
     def fitting_width(self):
-        # width that shows the longest entry completely: bold like the selected one, the icon with its gap, the item
-        # padding (4 px each side), the frame and a vertical scroll bar
+        # width that shows the longest entry completely (a name of the user up to MAX_NAME_WIDTH): bold like the selected
+        # one, the icon with its gap, the item padding (4 px each side), the frame and a vertical scroll bar
         font = QFont(self.font())
         font.setBold(True)
         metrics = QFontMetrics(font)
-        text = max((metrics.horizontalAdvance(self.item(i).text()) + INDENT * self.item(i).data(LEVEL)
-                    for i in range(self.count())), default=0)
+        text = 0
+        for item, cycle in zip(map(self.item, range(self.count())), self.program().program_array):
+            name, details = metrics.horizontalAdvance(item.text()), details_width(self.font(), item)
+            if cycle.title:
+                name, details = min(name, self.MAX_NAME_WIDTH), min(details, self.MAX_NAME_WIDTH)
+            text = max(text, max(name, details) + INDENT * item.data(LEVEL))
         checkbox = self.style().pixelMetric(QStyle.PM_IndicatorWidth) + 8
         return (text + checkbox + self.iconSize().width() + 6 + 2 * 4 + 2 * self.frameWidth()
                 + self.verticalScrollBar().sizeHint().width() + 4)
@@ -243,6 +250,14 @@ class CyclesListWidget(QListWidget):
         self.blockSignals(False)
         self.mark_errors()
 
+    def update_details(self):
+        # the second lines: positions and times
+        blocked = self.blockSignals(True)
+        for row in range(self.count()):
+            set_details(self.item(row), self.program(), row)
+        self.blockSignals(blocked)
+        self.scheduleDelayedItemsLayout() # a row without a second line is lower
+
     def fill(self):
         self.clear()
         active_program = self.handler.get_active_program()
@@ -250,6 +265,7 @@ class CyclesListWidget(QListWidget):
             self.addItem(active_program.label(i))
             item = self.item(i)
             item.setData(LEVEL, cycle.level)
+            set_details(item, active_program, i)
             item.setIcon(cycle_icon(cycle, pixel_ratio=self.devicePixelRatioF()))
             if cycle.pinned:
                 item.setFlags(item.flags() & ~Qt.ItemIsDragEnabled)
@@ -268,7 +284,9 @@ class CyclesListWidget(QListWidget):
             if errors:
                 self._error_rows.add(i)
             if program.program_array[i].enabled:
-                self.item(i).setToolTip("\n".join(error.text for error in errors))
+                # without errors what kind of cycle it is, if its name doesn't say it
+                cycle = program.program_array[i]
+                self.item(i).setToolTip("\n".join(error.text for error in errors) or (cycle.name if cycle.title else ""))
             else:
                 self.item(i).setToolTip(tr("Turned off: the machine skips it. Tick it to turn it on."))
             self.paint_row(i)

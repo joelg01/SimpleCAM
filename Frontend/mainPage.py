@@ -29,6 +29,7 @@ from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoIntera
     ParameterChoiceWidget
 from Frontend.CustomElements.pushButton import PushButton
 from Frontend.colors import Colors
+from Frontend.cycleTimes import CycleTimes
 from Frontend.exportDialog import ExportDialog
 from Frontend.mainPageHandler import MainPageHandler
 from Frontend.recentPrograms import add_recent_program, menu_labels, recent_programs, settings
@@ -61,7 +62,8 @@ class MainPage(QWidget):
         self.handler = MainPageHandler()
         self.handler.machine_model = machine_model
         self.library = library # shared with the tools page
-
+        self.cycle_times = CycleTimes(library) # for the cycle list, also that of the machine page
+        self.name_input = None # the input of the name of the selected cycle, None for the stock
 
         ################################################################################################################
         ############################### Top Bar
@@ -148,6 +150,7 @@ class MainPage(QWidget):
         self.export_button.clicked.connect(self.export_clicked)
 
         # Connect Signals
+        self.cycle_times.changed.connect(self.update_cycle_details)
         self.cycles_list.action_requested.connect(self.list_action_requested)
         self.cycles_list.repeat_requested.connect(self.repeat_requested)
         self.cycles_list.cycles_dropped.connect(self.select_cycles) # keeps the dragged cycles selected
@@ -201,6 +204,7 @@ class MainPage(QWidget):
                                     (keys["toggle"], self.toggle_selected, False),
                                     (keys["into"], self.move_into_pattern, False),
                                     (keys["out"], self.move_out_of_pattern, False),
+                                    (keys["rename"], self.rename_selected, False),
                                     (ADD_CYCLE_KEY, self.add_button_clicked, False),
                                     (ADD_OTHER_KEY, self.add_other_clicked, False),
                                     (SHIFT_ALL_KEY, self.shift_all_cycles, False),
@@ -326,7 +330,25 @@ class MainPage(QWidget):
          "toggle": self.toggle_selected, "up": partial(self.move_selected, True),
          "down": partial(self.move_selected, False), "duplicate": self.duplicate_selected,
          "shift": self.shift_selected, "rotate": self.rotate_selected, "delete": self.delete_selected,
-         "into": self.move_into_pattern, "out": self.move_out_of_pattern}[action]()
+         "into": self.move_into_pattern, "out": self.move_out_of_pattern, "rename": self.rename_selected}[action]()
+
+    def rename_selected(self):
+        # its name is the first input of the parameters
+        if self.name_input is not None:
+            self.param_list.scrollToTop()
+            self.name_input.setFocus()
+            self.name_input.selectAll()
+
+    def name_changed(self, text):
+        self.handler.active_cycle.title = text.strip()
+        self.show_active_label()
+        self.cycles_list.mark_errors() # the tooltip has the kind of a named cycle
+        self.update_cycle_details()
+        self.record_change((self.handler.active_cycle_index, "title")) # typing is one undo step
+
+    def show_name_hint(self):
+        self.show_hint(tr("**Name:** your own name for the cycle in the list, e.g. what it mills. It is saved in the program "
+                          "and changes nothing on the machine. Empty: the list shows the kind of the cycle."))
 
     def copy_selected(self):
         # the cycles as in a program file (JSON) in the own format, which paste reads, also in another program.
@@ -393,6 +415,7 @@ class MainPage(QWidget):
         else:
             self.handler.selected_indices = set()
             self.param_list.clear()
+            self.name_input = None
             self.param_label.setText(tr("Parameters"))
             self.show_hint(tr("Add a cycle with \"Add Cycle\" or load a program. Select a cycle to see what it does, "
                               "click into a parameter for an explanation."))
@@ -425,7 +448,14 @@ class MainPage(QWidget):
         self.cycles_widget.setMinimumWidth(max(self.CYCLES_MIN_WIDTH, self.cycles_list.fitting_width()))
 
     def update_visualization(self):
+        # after every change of the program
         self.visualization.refresh()
+        self.update_cycle_details()
+        self.cycle_times.update(self.handler.active_program)
+
+    def update_cycle_details(self):
+        self.cycles_list.update_details()
+        self.fit_cycles_width()
 
     def set_hovered_cycle(self, index):
         # -1 for none. The stock isn't highlighted, it is the whole block
@@ -762,9 +792,18 @@ class MainPage(QWidget):
         self.handler.active_program.sync_stock(self.library, self.handler.machine_model)
         self.param_label.setText(self.active_label())
         self.parameter_widgets = {} # key: widget, to mark the parameters of errors
+        self.name_input = None
+        if not cycle.pinned:
+            widget = ParameterItemWidget(tr("Name"), cycle.title)
+            widget.input.setPlaceholderText(type(cycle).name)
+            widget.input.textChanged.connect(self.name_changed)
+            widget.input.focused.connect(self.show_name_hint)
+            widget.label.clicked.connect(self.show_name_hint)
+            self.add_parameter_row(widget, tr("Name"))
+            widget.label.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred) # the text input would take all the room
+            self.name_input = widget.input
         para = cycle.params
         for key in para.keys():
-            item = QListWidgetItem(self.param_list)
             if key in cycle.tool_params:
                 widget = ParameterToolWidget(para[key][0], self.library, int(para[key][1]))
                 widget.input.currentIndexChanged.connect(
@@ -802,17 +841,20 @@ class MainPage(QWidget):
                 widget.input.textChanged.connect(
                     lambda value, k=key: self.parameter_changed(k, value)
                 )
-            # the row as high as it needs and as wide as the list: the input stays in view on the right,
-            # a label that is too long is cut off (the full text is in the tooltip) instead of making the list scroll
-            widget.label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-            widget.label.setToolTip(para[key][0])
-            item.setSizeHint(QSize(1, widget.sizeHint().height()))
-            self.param_list.addItem(item)
-            self.param_list.setItemWidget(item, widget)
+            self.add_parameter_row(widget, para[key][0])
             widget.input.focused.connect(lambda k=key: self.show_parameter_hint(k))
             widget.label.clicked.connect(lambda k=key: self.parameter_label_clicked(k))
             self.parameter_widgets[key] = widget
         self.show_cycle_hint()
+
+    def add_parameter_row(self, widget, label):
+        # the row as high as it needs and as wide as the list: the input stays in view on the right,
+        # a label that is too long is cut off (the full text is in the tooltip) instead of making the list scroll
+        widget.label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        widget.label.setToolTip(label)
+        item = QListWidgetItem(self.param_list)
+        item.setSizeHint(QSize(1, widget.sizeHint().height()))
+        self.param_list.setItemWidget(item, widget)
 
     def parameter_label_clicked(self, key):
         # the hint and pictures of the parameter without editing it. An input of the list loses the focus,
@@ -830,9 +872,7 @@ class MainPage(QWidget):
         self.handler.update_parameter(key, value)
         merge_key = (self.handler.active_cycle_index, key) # typing in one parameter is one undo step
         # some cycles show a parameter in their name, e.g. "Tool Change: T2"
-        self.cycles_list.item(self.handler.active_cycle_index).setText(self.active_label())
-        self.fit_cycles_width()
-        self.param_label.setText(self.active_label())
+        self.show_active_label()
         self.refresh_parameter_inputs(key)
         self.cycles_list.mark_errors() # a tool change also changes the errors of the following cycles
         self.update_visualization()
@@ -882,6 +922,10 @@ class MainPage(QWidget):
         else:
             self.show_cycle_hint()
         self.show_program_name()
+
+    def show_active_label(self):
+        self.cycles_list.item(self.handler.active_cycle_index).setText(self.active_label())
+        self.param_label.setText(self.active_label())
 
     def active_label(self):
         return self.handler.active_program.label(self.handler.active_cycle_index)

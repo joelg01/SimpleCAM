@@ -200,6 +200,10 @@ class Cycle:
     # False: turned off in the cycle list, left out of the job for the machine, skipped by the views, the tool and
     # rotary position of the following cycles and the error checks
     enabled = True
+    # the user's own name for it, shown in the cycle list instead of name. "": none
+    title = ""
+    # run time in s of all its copies as calculated last (Frontend/cycleTimes.py), None: unknown. Not saved
+    run_time = None
 
     SAFE_DISTANCE_Z = 5 # the approach height above the material
 
@@ -404,6 +408,8 @@ class Cycle:
         data = {"cycle": self.code, "params": {key: value[1] for key, value in self.params.items()}}
         if not self.enabled:
             data["enabled"] = False
+        if self.title:
+            data["name"] = self.title
         return data
 
     def history_data(self):
@@ -424,6 +430,7 @@ class Cycle:
             line = " ".join([str(data.get("cycle", ""))] + [f"{key}={value}" for key, value in params.items()])
             cycle = CycleCustomGcode(line.strip())
         cycle.enabled = bool(data.get("enabled", True))
+        cycle.title = str(data.get("name", ""))
         return cycle
 
     @classmethod
@@ -522,6 +529,17 @@ class Cycle:
         shape = shapes[0] if len(shapes) == 1 else Union(shapes)
         z = self.value("Z")
         return Cut(shape, z, z + self.value("STOCK_Z"))
+
+    def summary(self):
+        # where it is, for the second line in the cycle list: its first point and its floor, "" without a position
+        try:
+            point = next(iter(self.handle_points()), None)
+            values = [] if point is None else list(zip("XY", point))
+            if "Z" in self.params:
+                values.append(("Z", self.value("Z")))
+        except (KeyError, TypeError, ValueError):
+            return "" # an unreadable value, its error shows
+        return " ".join(f"{axis}{round(float(value), 2) + 0.0:g}" for axis, value in values) # no -0
 
     def handle_points(self):
         # (x, y) of the points that can be dragged in the XY view, by default those of _points.

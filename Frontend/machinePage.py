@@ -13,7 +13,7 @@ from Frontend.appSettings import saved_spindle_rpm
 from Frontend.colors import AXIS_COLORS, Colors, selected_item_style, tab_style
 from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
-from Frontend.CustomElements.indentDelegate import LEVEL, IndentDelegate
+from Frontend.CustomElements.indentDelegate import LEVEL, IndentDelegate, set_details
 from Frontend.CustomElements.jogPanel import JogPanel
 from Frontend.CustomElements.messagesPanel import MessagesPanel
 from Frontend.CustomElements.panelRow import panel_row
@@ -63,6 +63,7 @@ class MachineCycleList(QListWidget):
             self.addItem(program.label(row))
             item = self.item(row)
             item.setData(LEVEL, cycle.level)
+            set_details(item, program, row)
             item.setIcon(cycle_icon(cycle, pixel_ratio=self.devicePixelRatioF()))
             if not cycle.enabled:
                 font = item.font()
@@ -76,6 +77,13 @@ class MachineCycleList(QListWidget):
             if 0 <= row < self.count():
                 self.item(row).setSelected(True)
         self.blockSignals(False)
+
+    def update_details(self, program):
+        # the second lines, after the times were calculated
+        if self.count() == len(program.program_array):
+            for row in range(self.count()):
+                set_details(self.item(row), program, row)
+            self.scheduleDelayedItemsLayout()
 
     def selected_rows(self):
         return sorted(self.row(item) for item in self.selectedItems())
@@ -155,6 +163,7 @@ class MachinePage(QWidget):
         program_box.addWidget(self.program_label)
         self.cycles_list = MachineCycleList()
         program_box.addWidget(self.cycles_list)
+        main_page.cycle_times.changed.connect(lambda: self.cycles_list.update_details(self.handler.active_program))
         self.left_stack.addWidget(program_widget)
         self.single = SingleCyclePanel(library, lambda: self.handler.active_program.material())
         self.left_stack.addWidget(self.single)

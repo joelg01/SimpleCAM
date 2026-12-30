@@ -43,6 +43,11 @@ class CycleCustomGcode(Cycle):
         # show the command in the program list, e.g. "Custom: M6"
         self.name = tr("Custom: {command}").format(command=parts[0]) if parts else CycleCustomGcode.name
 
+    def summary(self):
+        # the whole line, the name only has its command
+        line = self.params["GCODE"][1]
+        return line if len(line.split()) > 1 else ""
+
     def paint_icon(self, painter):
         # a "G" for a free G-code line
         font = QFont()

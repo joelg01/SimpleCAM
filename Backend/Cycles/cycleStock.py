@@ -104,6 +104,13 @@ class CycleStock(Cycle):
             self.paint_rect(scene, self.block.x_min, -self.block.z_top, self.block.x_size,
                             self.block.z_top - self.block.z_bottom, highlight, self.block.shape == "CYLINDER_Y")
 
+    def summary(self):
+        # its size
+        if self.block is None:
+            return ""
+        sizes = (self.block.x_size, self.block.y_size, self.block.z_top - self.block.z_bottom)
+        return " × ".join(f"{round(float(size), 2):g}" for size in sizes)
+
     def shape(self):
         shape = str(self.params["SHAPE"][1])
         return shape if shape in SHAPES else "BLOCK"

@@ -33,6 +33,7 @@ def shortcuts_text():
             (tr("Copy, cut, paste cycles"), f"{keys['copy']}, {keys['cut']}, {keys['paste']}"),
             (tr("Move the selected cycles up, down"), f"{keys['up']}, {keys['down']}"),
             (tr("Duplicate the selected cycles"), keys["duplicate"]),
+            (tr("Rename the selected cycle"), keys["rename"]),
             (tr("Shift, rotate the selected cycles"), f"{keys['shift']}, {keys['rotate']}"),
             (tr("Turn the selected cycles off or on"), keys["toggle"]),
             (tr("Move the selected cycles into the pattern above, out of their pattern"), f"{keys['into']}, {keys['out']}"),
@@ -66,6 +67,7 @@ The left column lists the cycles in the order the machine runs them. The **Stock
 
 - **Add Cycle** and **Add Other** insert a new cycle below the selected one.
 - Drag a cycle in the list to move it, or right-click it to move, duplicate, shift, rotate, copy, cut, turn off or delete it.
+- **Name**, the first parameter (or **F2**), gives a cycle a name of your own. The small line below it in the list shows **its first point and the floor Z, and on the right how long it runs**, a pattern with all its copies. The time is that of the simulation at 100 % feed, without tool changes.
 - **Ctrl + click** selects several cycles, **Shift + click** a range of them. Moving, dragging, duplicating, shifting, rotating, copying, turning off and deleting then work on all of them, the parameters show the one clicked last.
 - The **checkbox** of a cycle turns it off without deleting it: **the machine skips it** (it is left out of the job), the views leave it out unless it is selected, and a turned off tool change or Rotate Axes doesn't change the following cycles. Tick it to turn it on again.
 - **Copy and paste** works between programs: the cycles go to the clipboard and are pasted below the selected cycle. In a text editor the copied cycles paste as their G-code lines.

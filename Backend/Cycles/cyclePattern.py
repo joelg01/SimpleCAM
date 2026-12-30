@@ -28,6 +28,13 @@ class PatternMixin:
     def job_order(self):
         return range(self.copy_count())
 
+    def summary(self):
+        try:
+            count = self.count() if self.turns else self.copy_count()
+        except (KeyError, TypeError, ValueError):
+            return ""
+        return f"{count}× {super().summary()}".strip()
+
     def place(self, cycle, index):
         # copy number index of a cycle in the pattern, 0 is the cycle itself
         moved = copy.deepcopy(cycle)
