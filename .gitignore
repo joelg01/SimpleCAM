@@ -5,6 +5,7 @@ __pycache__/
 
 # IDE (per-user state)
 .idea/workspace.xml
+.vscode/
 
 # App scratch files
 default.json
