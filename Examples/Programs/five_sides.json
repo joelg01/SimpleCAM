@@ -1,0 +1,255 @@
+{
+  "version": 1,
+  "stock": {
+    "MATERIAL": "EN-AW 6082",
+    "AUTO": 0,
+    "X_MIN": 0.0,
+    "Y_MIN": 0.0,
+    "X_SIZE": 50.0,
+    "Y_SIZE": 40.0,
+    "Z_TOP": 0.0,
+    "Z_BOTTOM": -60.0,
+    "DATUM_AUTO": 0,
+    "DATUM_X": -25.0,
+    "DATUM_Y": -20.0,
+    "DATUM_Z": 90.0
+  },
+  "cycles": [
+    {
+      "cycle": "M6",
+      "params": {
+        "T": 1
+      }
+    },
+    {
+      "cycle": "Mill_Rect_Pocket",
+      "params": {
+        "X_START": 5.0,
+        "Y_START": 10.0,
+        "X_END": 40.0,
+        "Y_END": 10.0,
+        "WIDTH": 15.0,
+        "CORNER_RADIUS": 4.0,
+        "Z": -5.0,
+        "STOCK_Z": 5.0,
+        "HELIX_RATIO": 0.6,
+        "FINISH_ALLOWANCE": 0.1,
+        "FINISH_PASSES": 1
+      }
+    },
+    {
+      "cycle": "Mill_Slot",
+      "params": {
+        "X_START": 10.0,
+        "Y_START": 35.0,
+        "X_END": 40.0,
+        "Y_END": 35.0,
+        "Z": -5.0,
+        "STOCK_Z": 5.0
+      }
+    },
+    {
+      "cycle": "Rotate_Axes",
+      "params": {
+        "A": 0.0,
+        "B": 90.0,
+        "C": 0.0,
+        "X": 50.0,
+        "Y": 0.0,
+        "Z": 0.0
+      }
+    },
+    {
+      "cycle": "Mill_Slot",
+      "params": {
+        "X_START": 10.0,
+        "Y_START": 35.0,
+        "X_END": 40.0,
+        "Y_END": 35.0,
+        "Z": -5.0,
+        "STOCK_Z": 5.0
+      }
+    },
+    {
+      "cycle": "Mill_Rect_Pocket",
+      "params": {
+        "X_START": 10.0,
+        "Y_START": 10.0,
+        "X_END": 40.0,
+        "Y_END": 10.0,
+        "WIDTH": 20.0,
+        "CORNER_RADIUS": 4.0,
+        "Z": -5.0,
+        "STOCK_Z": 5.0,
+        "HELIX_RATIO": 0.6,
+        "FINISH_ALLOWANCE": 0.1,
+        "FINISH_PASSES": 1
+      }
+    },
+    {
+      "cycle": "Rotate_Axes",
+      "params": {
+        "A": 0.0,
+        "B": 90.0,
+        "C": -90.0,
+        "X": 0.0,
+        "Y": 0.0,
+        "Z": 0.0
+      }
+    },
+    {
+      "cycle": "M6",
+      "params": {
+        "T": 1
+      }
+    },
+    {
+      "cycle": "Mill_Slot",
+      "params": {
+        "X_START": 10.0,
+        "Y_START": 35.0,
+        "X_END": 40.0,
+        "Y_END": 35.0,
+        "Z": -4.5,
+        "STOCK_Z": 4.5
+      }
+    },
+    {
+      "cycle": "Mill_Rect_Pocket",
+      "params": {
+        "X_START": 10.0,
+        "Y_START": 10.0,
+        "X_END": 40.0,
+        "Y_END": 10.0,
+        "WIDTH": 20.0,
+        "CORNER_RADIUS": 4.0,
+        "Z": -5.0,
+        "STOCK_Z": 5.0,
+        "HELIX_RATIO": 0.6,
+        "FINISH_ALLOWANCE": 0.1,
+        "FINISH_PASSES": 1
+      }
+    },
+    {
+      "cycle": "Rotate_Axes",
+      "params": {
+        "A": 0.0,
+        "B": 90.0,
+        "C": -180.0,
+        "X": 0.0,
+        "Y": 40.0,
+        "Z": 0.0
+      }
+    },
+    {
+      "cycle": "Mill_Slot",
+      "params": {
+        "X_START": 10.0,
+        "Y_START": 35.0,
+        "X_END": 40.0,
+        "Y_END": 35.0,
+        "Z": -5.0,
+        "STOCK_Z": 5.0
+      }
+    },
+    {
+      "cycle": "Mill_Rect_Pocket",
+      "params": {
+        "X_START": 10.0,
+        "Y_START": 10.0,
+        "X_END": 40.0,
+        "Y_END": 10.0,
+        "WIDTH": 20.0,
+        "CORNER_RADIUS": 4.0,
+        "Z": -5.0,
+        "STOCK_Z": 5.0,
+        "HELIX_RATIO": 0.6,
+        "FINISH_ALLOWANCE": 0.1,
+        "FINISH_PASSES": 1
+      }
+    },
+    {
+      "cycle": "Rotate_Axes",
+      "params": {
+        "A": 0.0,
+        "B": 90.0,
+        "C": 90.0,
+        "X": 50.0,
+        "Y": 40.0,
+        "Z": 0.0
+      }
+    },
+    {
+      "cycle": "Mill_Slot",
+      "params": {
+        "X_START": 10.0,
+        "Y_START": 35.0,
+        "X_END": 40.0,
+        "Y_END": 35.0,
+        "Z": -5.0,
+        "STOCK_Z": 5.0
+      }
+    },
+    {
+      "cycle": "Mill_Rect_Pocket",
+      "params": {
+        "X_START": 10.0,
+        "Y_START": 10.0,
+        "X_END": 40.0,
+        "Y_END": 10.0,
+        "WIDTH": 20.0,
+        "CORNER_RADIUS": 4.0,
+        "Z": -5.0,
+        "STOCK_Z": 5.0,
+        "HELIX_RATIO": 0.6,
+        "FINISH_ALLOWANCE": 0.1,
+        "FINISH_PASSES": 1
+      }
+    },
+    {
+      "cycle": "Reset_Rotation",
+      "params": {}
+    },
+    {
+      "cycle": "Mill_Rect_Pocket",
+      "params": {
+        "X_START": 15.0,
+        "Y_START": 10.0,
+        "X_END": 40.0,
+        "Y_END": 10.0,
+        "WIDTH": 20.0,
+        "CORNER_RADIUS": 4.0,
+        "Z": -5.5,
+        "STOCK_Z": 5.0,
+        "HELIX_RATIO": 0.6,
+        "FINISH_ALLOWANCE": 0.1,
+        "FINISH_PASSES": 1
+      }
+    },
+    {
+      "cycle": "Rotate_Axes",
+      "params": {
+        "A": 0.0,
+        "B": 45.0,
+        "C": 0.0,
+        "X": 0.0,
+        "Y": 0.0,
+        "Z": -5.0
+      }
+    },
+    {
+      "cycle": "Mill_Line",
+      "params": {
+        "X_START": 0,
+        "Y_START": 0,
+        "X_END": 0,
+        "Y_END": 40.0,
+        "Z": -1.0,
+        "STOCK_XY": 3.55,
+        "STOCK_Z": 5,
+        "FINISH_ALLOWANCE": 0.1,
+        "FINISH_PASSES": 1
+      }
+    }
+  ]
+}

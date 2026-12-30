@@ -237,6 +237,8 @@ if __name__ == "__main__":
     app = QApplication([])
     install_qt_translation(app)
     apply_style(app)
+    # the programs of the user, not in the repository: the file dialogs start there
+    os.makedirs(os.path.join(os.path.dirname(os.path.abspath(__file__)), "Gcodes"), exist_ok=True)
 
     # ... load your windows or widgets
     window = MainWindow()

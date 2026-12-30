@@ -164,7 +164,8 @@ Backend/
 Frontend/            pages and widgets (PySide6)
 Macros/              Klipper config and macros
 Examples/DXF/        drawings to try
-Gcodes/              saved programs (.json)
+Examples/Programs/   programs to try
+Gcodes/              saved programs (.json), not in the repository
 Tools/               tool database
 Machine/             machine model and its STL files
 ```

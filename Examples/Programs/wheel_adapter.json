@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "stock": {
+    "MATERIAL": "EN-AW 6082",
+    "AUTO": 0,
+    "X_MIN": -25.0,
+    "Y_MIN": -25.0,
+    "X_SIZE": 50.0,
+    "Y_SIZE": 50.0,
+    "Z_TOP": 0.0,
+    "Z_BOTTOM": -14.0
+  },
+  "cycles": [
+    {
+      "cycle": "M6",
+      "params": {
+        "T": 1
+      }
+    },
+    {
+      "cycle": "Mill_Open_Rect_Pocket",
+      "params": {
+        "X_START": -30.0,
+        "Y_START": 7.5,
+        "X_END": -7.5,
+        "Y_END": 7.5,
+        "Z": -9.0,
+        "CORNER_RADIUS": 8.0,
+        "STOCK_XY": 20.0,
+        "STOCK_Z": 9.0
+      }
+    },
+    {
+      "cycle": "Mill_Open_Rect_Pocket",
+      "params": {
+        "X_START": -7.5,
+        "Y_START": -30.0,
+        "X_END": -7.5,
+        "Y_END": -7.5,
+        "Z": -9.0,
+        "CORNER_RADIUS": 8.0,
+        "STOCK_XY": 20.0,
+        "STOCK_Z": 9.0
+      }
+    },
+    {
+      "cycle": "Mill_Open_Rect_Pocket",
+      "params": {
+        "X_START": 30.0,
+        "Y_START": -7.5,
+        "X_END": 7.5,
+        "Y_END": -7.5,
+        "Z": -9.0,
+        "CORNER_RADIUS": 8.0,
+        "STOCK_XY": 20.0,
+        "STOCK_Z": 9.0
+      }
+    },
+    {
+      "cycle": "Mill_Open_Rect_Pocket",
+      "params": {
+        "X_START": 7.5,
+        "Y_START": 30.0,
+        "X_END": 7.5,
+        "Y_END": 7.5,
+        "Z": -9.0,
+        "CORNER_RADIUS": 8.0,
+        "STOCK_XY": 20.0,
+        "STOCK_Z": 9.0
+      }
+    },
+    {
+      "cycle": "Mill_Line",
+      "params": {
+        "X_START": -24.0,
+        "Y_START": -10.0,
+        "X_END": -24.0,
+        "Y_END": 8.0,
+        "Z": -9.0,
+        "STOCK_XY": 3.0,
+        "STOCK_Z": 9.0
+      }
+    },
+    {
+      "cycle": "Mill_Line",
+      "params": {
+        "X_START": 10.0,
+        "Y_START": -24.0,
+        "X_END": -8.0,
+        "Y_END": -24.0,
+        "Z": -9.0,
+        "STOCK_XY": 3.0,
+        "STOCK_Z": 9.0
+      }
+    },
+    {
+      "cycle": "Mill_Line",
+      "params": {
+        "X_START": 24.0,
+        "Y_START": 10.0,
+        "X_END": 24.0,
+        "Y_END": -8.0,
+        "Z": -9.0,
+        "STOCK_XY": 3.0,
+        "STOCK_Z": 9.0
+      }
+    },
+    {
+      "cycle": "Mill_Line",
+      "params": {
+        "X_START": -10.0,
+        "Y_START": 24.0,
+        "X_END": 8.0,
+        "Y_END": 24.0,
+        "Z": -9.0,
+        "STOCK_XY": 3.0,
+        "STOCK_Z": 9.0
+      }
+    },
+    {
+      "cycle": "Mill_Circular_Pocket",
+      "params": {
+        "X_START": 0.0,
+        "Y_START": 0.0,
+        "DIAMETER": 17.0,
+        "Z": -4.0,
+        "STOCK_Z": 4.0,
+        "HELIX_RATIO": 0.6
+      }
+    },
+    {
+      "cycle": "Mill_Circular_Pocket",
+      "params": {
+        "X_START": 0.0,
+        "Y_START": 0.0,
+        "DIAMETER": 10.2,
+        "Z": -9.0,
+        "STOCK_Z": 5.0,
+        "HELIX_RATIO": 0.6
+      }
+    }
+  ]
+}

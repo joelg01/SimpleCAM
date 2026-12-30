@@ -71,7 +71,7 @@ The left column lists the cycles in the order the machine runs them. The **Stock
 - **Copy and paste** works between programs: the cycles go to the clipboard and are pasted below the selected cycle. In a text editor the copied cycles paste as their G-code lines.
 - **Modify Program** shifts or rotates all cycles at once and has Undo and Redo.
 - A cycle with a **red background** would stop the program on the machine, its tooltip and the top bar say why.
-- **Load** offers the programs opened last, "Browse..." opens any file.
+- **Load** offers the programs opened last, "Browse..." opens any file. Programs to try are in the folder **Examples/Programs** of the app.
 - The program name shows a * while there are unsaved changes. Loading another program or closing the window asks to save them.
 
 ## Patterns
