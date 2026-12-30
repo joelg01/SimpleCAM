@@ -206,16 +206,16 @@ def apply_style(app):
         QCheckBox {{
             color: {Colors.background_button};
         }}
-        QCheckBox::indicator {{
+        QCheckBox::indicator, QListView::indicator {{
             width: 14px;
             height: 14px;
             border: 2px solid {Colors.accent};
             border-radius: 5px;
         }}
-        QCheckBox::indicator:unchecked {{
+        QCheckBox::indicator:unchecked, QListView::indicator:unchecked {{
             background-color: {Colors.background_light};
         }}
-        QCheckBox::indicator:checked {{
+        QCheckBox::indicator:checked, QListView::indicator:checked {{
             background-color: {Colors.accent};
             image: url("CHECK_ICON"); /* the styled indicator replaces the tick Qt draws */
         }}

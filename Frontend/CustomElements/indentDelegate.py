@@ -1,5 +1,5 @@
-from PySide6.QtCore import QRect, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPen
 from PySide6.QtWidgets import QApplication, QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
 from Frontend.colors import Colors
@@ -10,6 +10,7 @@ LEVEL = Qt.UserRole + 1 # item data: how many patterns the cycle is in
 SUMMARY = Qt.UserRole + 2 # item data: the second line, its position
 TIME = Qt.UserRole + 3 # item data: its run time, at the right end of the second line
 MARGIN = 4 # px above, below and right of the two lines
+CHECKBOX = 18 # px, with its border
 GAP = 8 # px between the position and the time
 SUMMARY_ALPHA = 190 # the second line is a little paler
 
@@ -60,19 +61,27 @@ class IndentDelegate(QStyledItemDelegate):
     def paint(self, painter, option, index):
         option = self.indented(option, index)
         summary, time = index.data(SUMMARY) or "", index.data(TIME) or ""
-        if not summary and not time:
-            super().paint(painter, option, index)
-            return
         self.initStyleOption(option, index)
         style = option.widget.style() if option.widget is not None else QApplication.style()
-        # the row without its text, then the two lines where the text would be
+        # only the background of the row, then the parts where Qt would put them. Qt itself leaves a strip of the panel
+        # color beside the checkbox of a colored row
         left = style.subElementRect(QStyle.SE_ItemViewItemText, option, option.widget).left()
-        text, option.text = option.text, ""
-        style.drawControl(QStyle.CE_ItemViewItem, option, painter, option.widget)
+        check = style.subElementRect(QStyle.SE_ItemViewItemCheckIndicator, option, option.widget)
+        icon_rect = style.subElementRect(QStyle.SE_ItemViewItemDecoration, option, option.widget)
+        row = QStyleOptionViewItem(option)
+        row.text, row.icon = "", QIcon()
+        row.features &= ~(QStyleOptionViewItem.HasCheckIndicator | QStyleOptionViewItem.HasDecoration)
+        style.drawControl(QStyle.CE_ItemViewItem, row, painter, option.widget)
+        if option.features & QStyleOptionViewItem.HasCheckIndicator:
+            self.paint_checkbox(painter, check, option.checkState == Qt.Checked)
+        option.icon.paint(painter, icon_rect, Qt.AlignCenter,
+                          QIcon.Selected if option.state & QStyle.State_Selected else QIcon.Normal)
+        text = option.text
         left += style.pixelMetric(QStyle.PM_FocusFrameHMargin, option, option.widget) + 1 # as Qt draws a text
         name, small = QFontMetrics(option.font), QFontMetrics(small_font(option.font))
         width = option.rect.right() - MARGIN - left
-        top = option.rect.top() + (option.rect.height() - name.height() - small.height()) // 2
+        height = name.height() + (small.height() if summary or time else 0)
+        top = option.rect.top() + (option.rect.height() - height) // 2
         own = index.data(Qt.ForegroundRole) # of a turned off cycle
         if option.state & QStyle.State_Selected:
             color = QColor(Colors.text_selected)
@@ -92,6 +101,20 @@ class IndentDelegate(QStyledItemDelegate):
         painter.drawText(line, Qt.AlignRight | Qt.AlignVCenter, time)
         room = width - (small.horizontalAdvance(time) + GAP if time else 0)
         painter.drawText(line, Qt.AlignLeft | Qt.AlignVCenter, small.elidedText(summary, Qt.ElideRight, room))
+        painter.restore()
+
+    @staticmethod
+    def paint_checkbox(painter, rect, checked):
+        # the same as the checkboxes of the parameters: QCheckBox::indicator in main.py and Frontend/icons/check.svg
+        left, top = rect.right() + 1 - CHECKBOX, rect.top() + (rect.height() - CHECKBOX) // 2
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QPen(QColor(Colors.accent), 2))
+        painter.setBrush(QColor(Colors.accent if checked else Colors.background_light))
+        painter.drawRoundedRect(QRectF(left + 1, top + 1, CHECKBOX - 2, CHECKBOX - 2), 4, 4) # the middle of the border
+        if checked:
+            painter.setPen(QPen(Qt.white, 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            painter.drawPolyline([QPointF(left + 2 + x, top + 2 + y) for x, y in ((2.5, 7.5), (5.5, 10.5), (11.5, 3.5))])
         painter.restore()
 
     def editorEvent(self, event, model, option, index):
