@@ -221,7 +221,7 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - With a **machine model** (Settings > Edit Machine Model) the 3D view shows the machine as it stands now, **Machine** shows or hides it. The part lies at **the work zero that is active on the machine**, not at the datum of the Stock. The zero and the travel of the model have to match the real machine for that.
 - While a job of this program runs, its **current cycle is marked green** in the list and named in the top bar. The machine reads the job a little ahead, so the mark can switch a moment before the tool gets there.
 - **For a tool change** the machine goes up to the highest Z, turns the spindle off, parks like with Pause and waits. A prompt names the tool, on every page of the app and in Mainsail. Put the tool in and press **Resume** in either one, the other prompt closes. Cancel Job ends the job: **no tool is active then**, so the next job asks for its tool again. If the tool is in the spindle already, the job doesn't stop.
-- **Pause**, **Resume** and **Cancel** control the running job. Pause turns the laser off, goes up to the highest Z, turns the spindle off and parks at the highest Y in the middle of X. Resume goes back over the paused point, turns the spindle on again, moves down and turns the laser on again if it was on (only with the laser safety closed). The feed override stays on the potentiometer.
+- **Pause**, **Resume** and **Cancel** control the running job. Pause turns the laser off, goes up to the highest Z, turns the spindle off and parks at the highest Y in the middle of X. Resume goes back over the paused point, turns the spindle on again, moves down and turns the laser on again if it was on (only with the laser safety closed). Cancel turns the laser off, goes up to the highest Z, turns the spindle off and the rotary axes back to 0, **the work zero stays**. The feed override stays on the potentiometer.
 - The machine uses **the work zero it has now**, set it before starting, or the saved **Datum** chosen as the Work Zero of the Stock. The question before the start says which one.
 - **Jog** moves X, Y and Z by the chosen step (A, B and C by an angle, only the axes the machine has, with Rotate_Axes around the current rotation point). An axis with an **Increment** in the machine model turns by whole increments, at least one. Off while a job runs.
 - **Spindle**: Set starts the spindle with the speed beside it (or changes it while it runs), Stop stops it, e.g. to touch the part at a low speed. The range comes from the machine data, the speed it starts with from the settings. **It keeps running until it is stopped**, also when the app is closed. Off while a job runs.
@@ -282,7 +282,8 @@ The jobs are plain G1/G2/G3 moves, split into pieces of at most 0.2 s so the fee
 - **Set the workpiece zero** before starting a program, e.g. with Set_Workpiece_Coordinates X=0 Y=0 Z=0. Save_Current_Coord_Sys DAT=n and Load_Saved_Coord_Sys DAT=n keep zeros.
 - Before each cycle the job checks that the active tool has **the radius the moves were calculated for** (Check_Tool) and stops the program if not.
 - Between cycles with the same tool **the spindle keeps running**, it stops at a tool change, a rotation, your own G-code and the end of the program.
-- The rotary axes need the Klipper extra rotary_frame.py, see the README of the app.
+- After a restart of Klipper the workpiece zero is gone: load or set it again.
+- **The setup guide is Macros/README.md** in the folder of the app: installing, what to adapt to your machine, calibrating the spindle and the rotary axes, and what to do when something stops.
 """)),
 ]
 

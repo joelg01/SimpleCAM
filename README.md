@@ -89,38 +89,15 @@ Coordinates: `Z` is the floor of the cut and `STOCK_Z` is the material above it.
 
 ## Machine side (Klipper)
 
-`Macros/` is a copy of the Klipper config directory (`~/printer_data/config`). After changing a file there, copy it to the printer and restart Klipper. `printer.cfg` is the config of the mill. `TestBench/` is for a small test bench without rotary motors: copy `Macros/` to the bench and then the contents of `TestBench/` over it, which replaces `printer.cfg` and `CNC_Mill/Rotary.cfg`. `CNC_Mill.cfg` includes the macros and sets up `[save_variables]` in `CNC_Mill/variables.cfg`.
+**[Macros/README.md](Macros/README.md) is the setup guide**: installing the macros and the Klipper extras, what to adapt to your machine, tools and zeros, tool change, emergency stop, calibrating the rotary axes, the handwheel and what to do when something stops.
 
-Don't overwrite `CNC_Mill/variables.cfg` on the printer with the repo version: on the machine it also holds the tool table and the saved coordinate systems.
+`Macros/` is a copy of the Klipper config directory (`~/printer_data/config`). After changing a file there, copy it to the printer and restart Klipper, but don't overwrite `CNC_Mill/variables.cfg` there: on the machine it also holds the tool table and the saved coordinate systems. `printer.cfg` is the config of the author's mill, an example for others. `TestBench/` is for a small test bench without rotary motors: copy `Macros/` to the bench and then the contents of `TestBench/` over it, which replaces `printer.cfg` and `CNC_Mill/Rotary.cfg`.
 
-Programs define their tools (see above), but not the workpiece zero. By hand, a tool and a zero are set like this:
-
-```
-Tool TOOL_NUMBER=1 DIAMETER=6 CUTTER_LENGTH=21 CUTTING_SPEED=450 FEED_PER_TOOTH=0.05 TOOTH_COUNT=3 CUTTING_CROSSSECTION=3 STEP_Z=5.5 LENGTH=0
-M6 T1
-Set_Workpiece_Coordinates X=0 Y=0 Z=0
-```
-
-`Tool` stores a tool in the tool table (it doesn't select it). Its optional `FEED_PER_TOOTH_FINISH` (default 0.02) and `FEED_PER_TOOTH_PLUNGE` (default a quarter of `FEED_PER_TOOTH`) give the finishing feed and the feed for plunging: the helix of the pockets, the ramp of Mill Profile, drilling and the plunge of Mill Slot. Tools stored before these values existed plunge as before. `Edit_Tool TOOL_NUMBER=n LENGTH=...` changes single values of an existing tool and keeps the rest, `M6 T<n>` selects it and applies its length offset (in a job the machine first goes up and waits for `RESUME` or `CANCEL_PRINT`, unless the tool is already active), and `List_Tools` prints the table. `Save_Current_Coord_Sys DAT=n` and `Load_Saved_Coord_Sys DAT=n` save and restore a workpiece zero.
-
-### Klipper extras
-
-`Macros/rotary_frame.py` and `Macros/emergency_stop.py` are extensions of Klipper and have to be linked into it. Copy `Macros/` to the config folder of the printer and run this once on the Klipper host, then restart the Klipper service (not while a job runs):
-
-```
-bash ~/printer_data/config/install_extras.sh
-sudo systemctl restart klipper
-```
-
-It links every extra of the config folder into `~/klipper/klippy/extras` (another Klipper folder can be given as an argument) and adds it to `~/klipper/.git/info/exclude`. A later change to an extra only needs its file copied and a restart of the service.
-
-### Emergency stop
-
-The button has to stop the machine in hardware. `Macros/emergency_stop.py` also shuts Klipper down at once, without waiting for the running G-code like `M112` in a `[gcode_button]` does. Setup: install the extra (see above), set the pin in `[emergency_stop]` in `printer.cfg` and restart the Klipper service. Use a contact that opens when the button is pressed: `~!PC15` for one that feeds the pin with 3.3 V. `QUERY_EMERGENCY_STOP` prints the state. After a stop release the button, then `FIRMWARE_RESTART`. A shutdown also turns off the `enable_pin` of every stepper.
+Programs define their tools. The workpiece zero is set on the machine, or a Stock loads a saved one.
 
 ### Rotary axes
 
-In the app, "Rotate Axes" and "Reset Rotation" are in "Add Other". The cycles after a Rotate Axes are shown where they land on the part: on the block in the 3D view, and in purple over the stock in the 2D views. `Rotate_Axes A=.. B=.. C=.. X=.. Y=.. Z=..` retracts, turns the axes and switches to the rotated work coordinate system, turning around the point X Y Z of the work coordinates at all axes 0. That point becomes X0 Y0 Z0 of the cycles after it, so a point on the face to mill makes Z0 that surface. The cycles after it are programmed in that system, and `Rotate_Axes A=0 B=0 C=0` brings back the original zero. A turns the table around X, C is mounted on A and turns around Z, B tilts the head around Y. Directions follow ISO: positive is the right hand rule for the tool relative to the part, so a positive A or C turns the table the opposite way (+C is clockwise seen from above, +A moves the +Y side of the table down). Set each `dir_pin` to match. Only B turns the program axes, so program Z stays along the tool. A and C only move the rotation point with the table, so the rest of the program stays parallel to the machine axes and has to be written in those directions. Setup: install the extra `Macros/rotary_frame.py` (see above), define `[manual_stepper axis_b]` (and `axis_a`, `axis_c`), set the positions in `[rotary_frame]` in `printer.cfg` and restart the Klipper service. Axes without their values refuse to turn.
+In the app, "Rotate Axes" and "Reset Rotation" are in "Add Other". The cycles after a Rotate Axes are shown where they land on the part: on the block in the 3D view, and in purple over the stock in the 2D views. `Rotate_Axes A=.. B=.. C=.. X=.. Y=.. Z=..` retracts, turns the axes and switches to the rotated work coordinate system, turning around the point X Y Z of the work coordinates at all axes 0. That point becomes X0 Y0 Z0 of the cycles after it, so a point on the face to mill makes Z0 that surface. The cycles after it are programmed in that system, and `Rotate_Axes A=0 B=0 C=0` brings back the original zero. A turns the table around X, C is mounted on A and turns around Z, B tilts the head around Y. Directions follow ISO: positive is the right hand rule for the tool relative to the part, so a positive A or C turns the table the opposite way (+C is clockwise seen from above, +A moves the +Y side of the table down). Set each `dir_pin` to match. Only B turns the program axes, so program Z stays along the tool. A and C only move the rotation point with the table, so the rest of the program stays parallel to the machine axes and has to be written in those directions. The [setup guide](Macros/README.md#rotary-axes) says how to install the extra `rotary_frame.py` and measure the axes. Axes without their values refuse to turn.
 
 If a cycle has invalid parameters (for example a pocket deeper than the cutter length), the app marks it red and the Machine page refuses to send the job. The G-code has a `Cycle_Error` line in place of its moves, which stops the program there.
 
