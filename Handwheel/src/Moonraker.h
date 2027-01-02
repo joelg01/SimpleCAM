@@ -7,12 +7,16 @@
 #include <WiFi.h>
 #include "Axes.h"
 
+// Whether the machine runs a job (print_stats of Klipper). Jogging is only allowed when it is Free
+enum class Job { Unknown, Free, Running, Paused };
+
 // Position of all axes: X Y Z where the machine is right now, in program coordinates
 struct MachinePosition {
   float values[AXIS_COUNT] = {0, 0, 0, 0, 0, 0};
   float rotationPoint[3] = {0, 0, 0};  // of the last SET_ROTARY_FRAME, Rotate_Axes needs it again
   bool linearKnown = false;
   bool rotaryKnown = false;  // false if [rotary_frame] isn't configured
+  Job job = Job::Unknown;
 
   bool known(int axis) const { return isRotary(axis) ? rotaryKnown : linearKnown; }
 };
@@ -25,7 +29,7 @@ class Moonraker {
   // with it. On failure error is the reason.
   bool sendGcode(const String &script, unsigned long timeoutMs, String &error);
 
-  // The live X Y Z and [rotary_frame] a, b, c, point; the parts it can't read are marked unknown
+  // The live X Y Z and [rotary_frame] a, b, c, point, and the state of the job; the parts it can't read are marked unknown
   MachinePosition queryPosition();
 
  private:

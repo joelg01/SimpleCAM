@@ -12,6 +12,8 @@
 // Wheel (Encoder, optional): on the axis list it scrolls like the top and bottom buttons, on the jog
 // screen each detent is one step (clockwise positive), always: the Jogger counts what it has sent,
 // so turning faster than the machine only makes it arrive later. Turning it keeps the screen on; with ENCODER_POWER_PIN its supply is off while the screen is dark.
+// While a job runs or is paused nothing can be jogged, also when the state of the machine isn't known. What is
+// pressed or turned then is dropped, the screen says why.
 // Power: the screen dims after a while without a button press and goes dark later (on USB power it
 // stays dimmed, so it charges faster but can still be read). A press on the
 // dark screen only wakes it. After a minute without a press it also goes back to the axis list, so a
@@ -217,6 +219,11 @@ bool handleWheel(int clicks) {
 
 // A held jog button repeats once the last move is done, so it never runs ahead of the machine
 void repeatHeld() {
+  // a button held while jogging was blocked doesn't start to jog when the job ends, only after it was released
+  static bool heldBlocked = false;
+  if (jogger.blocked()) heldBlocked = true;
+  else if (!buttons.heldFor(Buttons::Top, 0) && !buttons.heldFor(Buttons::Bottom, 0)) heldBlocked = false;
+  if (heldBlocked) return;
   if (mode != Mode::Jog || !jogger.idle() || wakeButton >= 0) return;
   float step = stepSize(axis, stepIndex);
   if (buttons.heldFor(Buttons::Top, REPEAT_DELAY_MS)) jogger.queue(axis, step);

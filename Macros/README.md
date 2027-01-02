@@ -305,6 +305,8 @@ The folder `Handwheel/` of the repository has the firmware of a wireless handwhe
 2. Copy `Handwheel/include/config.example.h` to `config.h` in the same folder and enter the WiFi, the address of the machine and the jog steps. The file explains every value, also the wiring of an optional encoder wheel.
 3. Connect the M5Stack with USB and run `pio run -t upload` in the folder `Handwheel`.
 
+It doesn't jog while a job runs or is paused, also not during a tool change: what you press then is dropped and the screen says why. The state is read twice per second, so **don't press it just when a job starts**.
+
 ## Updating
 
 - Copy the changed files to the printer and restart Klipper (`RESTART`). After a change to a `.py` file restart the service instead: `sudo systemctl restart klipper`. Never while a job runs.

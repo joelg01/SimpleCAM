@@ -8,6 +8,7 @@ const unsigned long POLL_MS = 500;           // position update interval
 const unsigned long LIVE_POLL_MS = 250;      // while a jog runs, Klipper updates live_position every 0.25 s
 const unsigned long JOG_TIMEOUT_MS = 60000;  // a jog waits for M400 (a turn may retract Z first)
 const unsigned long WHEEL_SEND_MS = 100;     // a new target of the wheel at most this often
+const unsigned long JOB_VALID_MS = 2000;     // without a newer answer the state of the job is unknown
 const unsigned long WHEEL_SETTLE_MS = 300;   // without a detent the wheel session ends
 
 // X Y Z: a relative G1 inside SAVE/RESTORE_GCODE_STATE followed by M400, so the request only
@@ -67,6 +68,7 @@ void Jogger::begin() {
 
 void Jogger::queue(int axis, float distance) {
   Lock lock(mutex_);
+  if (currentJob() != Job::Free) return;
   if (pendingDistance_ != 0 && pendingAxis_ != axis) return;
   pendingAxis_ = axis;
   pendingDistance_ += distance;
@@ -75,6 +77,7 @@ void Jogger::queue(int axis, float distance) {
 
 void Jogger::wheel(int axis, float distance) {
   Lock lock(mutex_);
+  if (currentJob() != Job::Free) return;
   if ((wheelActive_ || wheelDistance_ != 0) && wheelAxis_ != axis) return;
   wheelAxis_ = axis;
   wheelDistance_ += distance;
@@ -84,6 +87,21 @@ void Jogger::wheel(int axis, float distance) {
 bool Jogger::idle() {
   Lock lock(mutex_);
   return pendingDistance_ == 0 && !busy_ && !wheelActive_ && wheelDistance_ == 0;
+}
+
+bool Jogger::blocked() {
+  Lock lock(mutex_);
+  return currentJob() != Job::Free;
+}
+
+void Jogger::updateJob(Job job) {
+  if (job == Job::Unknown) return;  // one lost answer: the last state counts for JOB_VALID_MS
+  job_ = job;
+  jobReadAt_ = millis();
+}
+
+Job Jogger::currentJob() const {
+  return millis() - jobReadAt_ > JOB_VALID_MS ? Job::Unknown : job_;
 }
 
 void Jogger::clearStatus() {
@@ -96,7 +114,9 @@ void Jogger::clearStatus() {
 
 JogState Jogger::state() {
   Lock lock(mutex_);
-  return state_;
+  JogState result = state_;
+  result.job = currentJob();
+  return result;
 }
 
 unsigned long Jogger::version() {
@@ -125,6 +145,7 @@ void Jogger::runLive() {
     if (busy) {
       MachinePosition position = live_.queryPosition();
       Lock lock(mutex_);
+      updateJob(position.job);
       // only X Y Z: the angles belong to the other task, which calculates the next turn from them
       if (busy_ && position.linearKnown) {
         for (int i = 0; i < 3; i++) state_.position.values[i] = position.values[i];
@@ -164,6 +185,7 @@ void Jogger::run() {
 void Jogger::poll() {
   MachinePosition position = moonraker_.queryPosition();
   Lock lock(mutex_);
+  updateJob(position.job);
   state_.position = position;
   version_++;
 }
@@ -175,6 +197,8 @@ void Jogger::sendPending() {
     int axis = pendingAxis_;
     float distance = pendingDistance_;
     pendingDistance_ = 0;
+    // a job started since the press: drop it
+    if (currentJob() != Job::Free) return;
     // a turn is an absolute angle, a linear jog is relative and needs no position
     if (isRotary(axis) && !state_.position.rotaryKnown) {
       state_.status = "Rotary angles unknown";
@@ -204,6 +228,15 @@ void Jogger::runWheel() {
   unsigned long lastInput;
   {
     Lock lock(mutex_);
+    if (currentJob() != Job::Free) {
+      // a job started: drop what wasn't sent, and no M400, it would wait in the middle of the job
+      wheelDistance_ = 0;
+      wheelSent_ = 0;
+      wheelActive_ = false;
+      busy_ = false;
+      version_++;
+      return;
+    }
     axis = wheelAxis_;
     active = wheelActive_;
     distance = wheelDistance_;

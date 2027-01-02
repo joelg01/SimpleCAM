@@ -42,6 +42,20 @@ bool readNumber(const String &body, int from, const char *name, float &value) {
   return end != p;
 }
 
+// "print_stats": {"state": "printing"}: printing, paused, or one without a job (standby, complete, cancelled, error)
+Job readJob(const String &body) {
+  int stats = body.indexOf("\"print_stats\"");
+  int key = stats >= 0 ? body.indexOf("\"state\"", stats) : -1;
+  int colon = key >= 0 ? body.indexOf(':', key) : -1;
+  int start = colon >= 0 ? body.indexOf('"', colon) : -1;
+  int end = start >= 0 ? body.indexOf('"', start + 1) : -1;
+  if (end <= start + 1) return Job::Unknown;
+  String state = body.substring(start + 1, end);
+  if (state == "printing") return Job::Running;
+  if (state == "paused") return Job::Paused;
+  return Job::Free;
+}
+
 // gcode_position is where the queued moves end, motion_report.live_position where the machine is now,
 // but in machine coordinates. toolhead.position is the end of the queue in machine coordinates, so the
 // way still to go is live - toolhead, which only has to be turned back by B: [rotary_frame] moves by
@@ -110,8 +124,9 @@ MachinePosition Moonraker::queryPosition() {
   if (WiFi.status() != WL_CONNECTED) return result;
   String body;
   if (request("/printer/objects/query?gcode_move=gcode_position&motion_report=live_position"
-              "&toolhead=position&rotary_frame=a,b,c,point",
+              "&toolhead=position&rotary_frame=a,b,c,point&print_stats=state",
               nullptr, QUERY_TIMEOUT_MS, body) == 200) {
+    result.job = readJob(body);
     result.linearKnown = readArray(body, body.indexOf("\"gcode_position\""), result.values, 3);
     int frame = body.indexOf("\"rotary_frame\"");
     result.rotaryKnown = frame >= 0 &&

@@ -1,6 +1,7 @@
 // Sends the jogs and polls the position in its own FreeRTOS task, so the main loop never waits for
 // the network and reads every button press. Clicks during a move add up and are sent as one move
 // when it is done. The wheel sends its moves while it turns and counts them (see wheel()), so every detent arrives.
+// While a job runs or is paused, or the state of the machine isn't known, every jog is dropped.
 // All state shared with the task is behind a mutex; the main loop reads a copy.
 #pragma once
 
@@ -12,6 +13,7 @@ struct JogState {
   MachinePosition position;
   String status;
   bool statusIsError = false;
+  Job job = Job::Unknown;  // jogging only works while it is Free
   String command;  // the last move sent, without the SAVE/RESTORE_GCODE_STATE around it
 };
 
@@ -34,6 +36,8 @@ class Jogger {
   void wheel(int axis, float distance);
   // No move pending or running: a held button may repeat
   bool idle();
+  // A job runs or is paused, or the state is unknown: queue() and wheel() ignore everything
+  bool blocked();
   // Clears the status and the last command
   void clearStatus();
 
@@ -50,6 +54,9 @@ class Jogger {
   // Second task: reads X Y Z while a jog runs, because the requests of the first one wait for the machine
   void runLive();
   void poll();
+  // These two with the mutex taken
+  void updateJob(Job job);
+  Job currentJob() const;
   void sendPending();
   void runWheel();
   bool sendWheelMove(int axis, double amount, const MachinePosition &position);
@@ -62,6 +69,8 @@ class Jogger {
   int pendingAxis_ = 0;
   float pendingDistance_ = 0;
   bool busy_ = false;
+  Job job_ = Job::Unknown;  // the last state read, and when
+  unsigned long jobReadAt_ = 0;
   // wheel session
   bool wheelActive_ = false;
   int wheelAxis_ = 0;

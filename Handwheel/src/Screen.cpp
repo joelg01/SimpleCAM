@@ -11,6 +11,16 @@ String formatPosition(const JogState &state, int axis) {
   return state.position.known(axis) ? String(state.position.values[axis], 3) : String("---");
 }
 
+// Why jogging doesn't work, "" if it does
+const char *blockedText(Job job) {
+  switch (job) {
+    case Job::Running: return "Job running, no jogging";
+    case Job::Paused: return "Job paused, no jogging";
+    case Job::Unknown: return "Machine state unknown, no jogging";
+    default: return "";
+  }
+}
+
 // Up to 3 decimals without trailing zeros
 String formatStep(int axis, int stepIndex) {
   String text(stepSize(axis, stepIndex), 3);
@@ -98,13 +108,16 @@ void Screen::drawBattery() {
 void Screen::drawStatus(const JogState &state) {
   String text = state.status;
   bool error = state.statusIsError;
+  bool blocked = state.job != Job::Free;
+  if (blocked) text = blockedText(state.job);
   if (WiFi.status() != WL_CONNECTED) {
     text = "WiFi disconnected";
     error = true;
+    blocked = false;
   }
   if (text.length() == 0) return;
   canvas_.setFont(&fonts::Font2);
-  canvas_.setTextColor(error ? TFT_RED : TFT_GREEN);
+  canvas_.setTextColor(blocked ? TFT_ORANGE : error ? TFT_RED : TFT_GREEN);
   canvas_.setTextDatum(bottom_center);
   // at most two lines, broken at the last space that fits
   int maxW = contentW_ - 4;
@@ -228,7 +241,8 @@ void Screen::drawJog(const JogState &state, int axis, int stepIndex) {
   canvas_.drawString("hold Back: step size", contentW_ / 2, middle + 58);
   if (isRotary(axis)) canvas_.drawString("turning raises Z first", contentW_ / 2, middle + 78);
   // the move sent last; a status (an error) at the bottom takes its place
-  if (state.command.length() > 0 && state.status.length() == 0 && WiFi.status() == WL_CONNECTED) {
+  if (state.command.length() > 0 && state.status.length() == 0 && state.job == Job::Free &&
+      WiFi.status() == WL_CONNECTED) {
     canvas_.setTextColor(TFT_LIGHTGREY);
     drawWrapped(state.command, middle + (isRotary(axis) ? 92 : 72), 3);
   }
