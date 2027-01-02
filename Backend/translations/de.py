@@ -947,6 +947,8 @@ TEXTS = {
         'Geschätzte Zeit: {time}',
     'Calculated from the feeds at 100 % and the accelerations of the machine data, like in the simulation. Without the tool change and the way to the cycle and back':
         'Berechnet aus den Vorschüben bei 100 % und den Beschleunigungen der Maschinendaten, wie in der Simulation. Ohne den Werkzeugwechsel und den Weg zum Zyklus und zurück',
+    "The tool database can't be read, so there are no tools, cutters and materials now. The damaged file was kept as:\n{file}\n\nTo get them back, close the app and put an older version of the file there as {name}.":
+        'Die Werkzeugdatenbank kann nicht gelesen werden, deshalb gibt es jetzt keine Werkzeuge, Fräser und Materialien. Die beschädigte Datei wurde aufbewahrt als:\n{file}\n\nUm sie zurückzubekommen, schließe die App und lege eine ältere Version der Datei als {name} dorthin.',
     'Single Cycle':
         'Einzelzyklus',
     'The cycles of the program, select the ones to send':

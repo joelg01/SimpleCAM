@@ -7,6 +7,7 @@ import shutil
 
 from Backend.i18n import tr
 from Backend.machineLimits import DEFAULT_LIMITS
+from Backend.safeFile import move_aside, write_text
 from Backend.tool import Tool, speed_and_feed
 
 DEFAULT_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "../Tools/tools.json"))
@@ -174,6 +175,7 @@ class ToolLibrary:
         self.materials = []
         self.cutting_data = []
         self.tools = [] # sorted by number
+        self.broken_file = None # where a damaged file was moved, the library is empty then
         self.load()
 
     ############################### File
@@ -181,6 +183,15 @@ class ToolLibrary:
     def load(self):
         if not os.path.exists(self.file_path):
             return # empty library, the file is created on save
+        try:
+            self.read()
+        except (ValueError, KeyError, TypeError, AttributeError):
+            # kept beside it, the next save would overwrite it. Nothing half read stays
+            self.cutters, self.materials, self.cutting_data, self.tools = [], [], [], []
+            self.broken_file = move_aside(self.file_path)
+
+    def read(self):
+        # fills the library from the file, an error of Python if its content isn't one
         with open(self.file_path, encoding="utf-8") as f:
             data = json.load(f)
         if data.get("version", 1) < VERSION:
@@ -221,8 +232,7 @@ class ToolLibrary:
                 "materials": [material.to_dict() for material in self.materials],
                 "cutting_data": [entry.to_dict() for entry in self.cutting_data],
                 "tools": [tool.to_dict() for tool in self.tools]}
-        with open(self.file_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
+        write_text(self.file_path, json.dumps(data, indent=2, ensure_ascii=False))
 
     ############################### Tools (numbers)
 

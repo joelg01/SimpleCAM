@@ -13,6 +13,7 @@ from Backend.Cycles.cycleToolChange import CycleToolChange
 from Backend.machineKinematics import MachineKinematics
 from Backend.profilePath import PathError
 from Backend.rotaryFrame import IDENTITY
+from Backend.safeFile import write_text
 from Backend.stock import Stock
 from Backend.i18n import tr
 
@@ -338,8 +339,7 @@ class Program:
         return ""
 
     def save(self):
-        with open(self.file_path, "w", encoding="utf-8") as f:
-            f.write(json.dumps(self.to_data(), indent=2, ensure_ascii=False) + "\n")
+        write_text(self.file_path, json.dumps(self.to_data(), indent=2, ensure_ascii=False) + "\n")
 
     def to_data(self):
         # the first stock on its own, those of further operations are entries among the cycles

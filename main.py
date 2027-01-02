@@ -2,9 +2,10 @@ import os
 import sys
 
 from PySide6.QtCore import QLibraryInfo, QProcess, QTranslator
-from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QStyle, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWidget, QStyle, QVBoxLayout, QWidget
 
 from Backend import i18n
+from Backend.i18n import tr
 from Frontend import appSettings
 
 # the language and the color theme before the pages are imported: they translate and color while they are built
@@ -132,6 +133,15 @@ class MainWindow(QMainWindow):
         elif current is self.prepare_page:
             self.about_page.show_guide("Tools")
 
+    def report_broken_library(self):
+        # at the start: the tool database was damaged, the app runs with an empty one
+        if self.library.broken_file is not None:
+            QMessageBox.warning(self, tr("Tools"), tr("The tool database can't be read, so there are no tools, cutters and "
+                                                      "materials now. The damaged file was kept as:\n{file}\n\nTo get "
+                                                      "them back, close the app and put an older version of the file there "
+                                                      "as {name}.").format(
+                file=self.library.broken_file, name=os.path.basename(self.library.file_path)))
+
     def show_fitting(self):
         # the start size, maximized on a screen that is too small for it
         available = self.screen().availableGeometry()
@@ -257,4 +267,5 @@ if __name__ == "__main__":
     # ... load your windows or widgets
     window = MainWindow()
     window.show_fitting()
+    window.report_broken_library()
     app.exec()

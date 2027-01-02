@@ -11,6 +11,7 @@ import numpy as np
 from Backend.i18n import tr
 from Backend.machineLimits import DEFAULT_ACCELERATIONS, DEFAULT_SPINDLE, DEFAULT_VELOCITIES, MachineLimits
 from Backend.rotaryFrame import rotation_x, rotation_y, rotation_z
+from Backend.safeFile import move_aside, write_text
 
 DEFAULT_FOLDER = os.path.abspath(os.path.join(os.path.dirname(__file__), "../Machine"))
 FILE_NAME = "machine.json"
@@ -166,8 +167,7 @@ class MachineModel:
                 self.set_content(self.read(json.load(f)))
         except (ValueError, KeyError, TypeError, AttributeError):
             # kept beside it, the next save would overwrite it
-            self.broken_file = os.path.join(self.folder, "machine.broken.json")
-            os.replace(self.file_path(), self.broken_file)
+            self.broken_file = move_aside(self.file_path())
 
     def set_content(self, content):
         (self.parts, self.limits, self.increments, self.spindle, self.velocities, self.accelerations) = content
@@ -227,8 +227,7 @@ class MachineModel:
 
     def save(self):
         os.makedirs(self.folder, exist_ok=True)
-        with open(self.file_path(), "w", encoding="utf-8") as f:
-            f.write(self.text())
+        write_text(self.file_path(), self.text())
 
     ############################### Configurations
 
