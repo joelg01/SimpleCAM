@@ -69,7 +69,7 @@ The left column lists the cycles in the order the machine runs them. The **Stock
 
 - Each operation has its own stock, material, zero and datum, and **begins with a Tool Change of its own**. The rotary axes are at 0 there.
 - The views, the simulation and the collision check show **the operation of the selected cycle**. Its stock is the full raw material, **what the operation before has milled isn't taken off**: give it the size the part has then.
-- **Each operation is a job of its own.** On the Machine page Send Program sends the one of the selected cycle, Export asks which one. Clamp the part and set its zero in between.
+- **Each operation is a job of its own.** On the Machine page **Send Operation** sends the one of the selected cycle, Export asks which one. Clamp the part and set its zero in between. **Send All Operations** runs all of them in one job, see the guide of the Machine page.
 - **Work Zero** of each Stock chooses its zero: **Datum 1, 2, ...** is one saved on the machine, which the job loads at its start. To define it, move the tool to the zero of the part on the Machine page, set X, Y and Z to 0 there and press **Save** beside that Datum number. With two datums two parts can be clamped beside each other. **Current one** keeps the zero the machine has.
 - Shifting or rotating all cycles works on the selected operation.
 
@@ -214,7 +214,8 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - Enter the **IP address** of the machine on the right and press Connect. Port 7125 is used unless the address ends in :port. The app reconnects by itself and remembers the address.
 - **Open Mainsail** opens the web interface of the machine in the browser, for what the app doesn't do (console history, config files, webcam, updates).
 - The bar at the top shows the connection, the job with its progress and the feed override of the potentiometer.
-- **Send Program** writes the job of the program as it is (saved or not), uploads it into the folder SimpleCAM on the machine and starts it. With several operations it sends the one of the selected cycle.
+- **Send Program** writes the job of the program as it is (saved or not), uploads it into the folder SimpleCAM on the machine and starts it. With several operations the button names the one it sends, that of the selected cycle.
+- **Send All Operations** runs all operations in one job, **with as few tool changes as possible**: with a tool in the spindle every part is milled that needs it next. The cycles of one operation keep their order. All parts are clamped at the same time, each Stock has its own saved **Datum** as Work Zero. The question before the start shows the order. With **Pause at every tool change** the machine goes up and pauses: change the tool, then press Resume. Without it the machine doesn't stop, M6 only switches the tool data. Between the parts the tool goes up to the highest Z. **The simulation shows one operation at a time**, so leave room for the tool and the spindle between the parts.
 - **Send Selected** runs only the selected cycles, **Start from Selected** the program from the first selected cycle to the end. Both first set **the tool and the rotary position the program has there**, so they run like inside the program.
 - Every start asks first. Cycles with errors are refused, correct them on the Program page.
 - The views show **the tool of the machine in green** where it is now, on the turned part too, and the right column its position in program and machine coordinates.

@@ -17,7 +17,7 @@ SUBSCRIBED = {
     "pause_resume": ["is_paused"],
     "idle_timeout": ["state"],
     "gcode_move": ["speed_factor", "gcode_position", "homing_origin", "position"],
-    "toolhead": ["position", "homed_axes"],
+    "toolhead": ["position", "homed_axes", "axis_maximum"],
     "motion_report": ["live_position", "live_velocity"],
     "rotary_frame": None,
     "output_pin spindle": ["value"],

@@ -409,6 +409,50 @@ class Program:
         lines += ["; End of Program", "Resting_Position"]
         return "\n".join(lines), starts
 
+    @property
+    def all_job_name(self):
+        # the file all operations are uploaded as together
+        return f"{self.name} - All Operations.gcode"
+
+    def all_operations_text(self, library, chunks, top, stops):
+        """
+        One job of all operations, chunks: their cycles in the order to run (operationOrder.plan). top: highest Z of the
+        machine, where it changes the tool and goes from part to part. stops: the job pauses for every tool change but the
+        first, M6 itself only switches the tool data. Returns the text and the byte offsets like gcode_text
+        """
+        up = f"_Machine_Move Z={top:g} F=6000"
+        starts, lines = [], ["; " + self.all_job_name]
+        offset = len(lines[0].encode("utf-8")) + 1
+        operations, frames = self.operations(), self.frames()
+        tool = operation = None
+
+        def add(text, row = None):
+            nonlocal offset
+            if row is not None:
+                starts.append((row, offset))
+            lines.append(text)
+            offset += len(text.encode("utf-8")) + 1
+
+        for chunk in chunks:
+            stock = operations[chunk.operation].start
+            first = chunk.rows[0]
+            change, other = chunk.tool != tool, chunk.operation != operation
+            if change or other:
+                add(up)
+            if change and stops and tool is not None:
+                add(f"; Change to T{chunk.tool}, then resume\nPAUSE", chunk.change)
+            if other:
+                add("\n".join(["; " + self.label(stock), *self.stock_at(stock).zero_lines()]))
+            if change:
+                add(self.program_array[chunk.change].program_gcode(self.library_tool(chunk.change, library)), chunk.change)
+            if other and frames[first - 1].turned():
+                add(self.turn_line(frames[first - 1]))
+            for row, _, entry in self.job_entries(chunk.rows, library):
+                add(entry if isinstance(entry, str) else entry.text(), row)
+            tool, operation = chunk.tool, chunk.operation
+        add("; End of Program\nResting_Position")
+        return "\n".join(lines), starts
+
     def steps(self, rows, library, continues = False):
         """
         The Steps of a job of the rows (sorted, only enabled cycles): one per cycle, but the cycles of a rotary pattern

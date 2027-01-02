@@ -4,9 +4,10 @@ from copy import deepcopy
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QBrush, QColor, QDesktopServices
-from PySide6.QtWidgets import QAbstractItemView, QButtonGroup, QFrame, QStackedWidget, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, \
+from PySide6.QtWidgets import QAbstractItemView, QButtonGroup, QCheckBox, QFrame, QStackedWidget, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, \
     QProgressBar, QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget
 
+from Backend import operationOrder
 from Backend.cyclehelper import TOOL_RADIUS
 from Backend.machinePosition import active_tool, tool_position, tool_radius as machine_tool_radius
 from Frontend.appSettings import saved_spindle_rpm
@@ -27,6 +28,7 @@ from Frontend.recentPrograms import settings
 from Backend.i18n import N_, tr
 
 ADDRESS_KEY = "machine_address" # in the settings of the user, like the recent programs
+STOPS_KEY = "all_operations_stops" # whether the job of all operations pauses at every tool change
 UPDATE_MS = 100 # the page shows the status at most this often, the machine sends it more often while moving
 SELECTED_FILE = "_selected_cycles.gcode" # the jobs of single cycles, overwritten by the next one
 FROM_FILE = "_from_cycle.gcode"
@@ -241,14 +243,19 @@ class MachinePage(QWidget):
 
         # actions in the bottom bar of the window
         self.send_program_button = PushButton(tr("Send Program"))
+        self.send_all_button = PushButton(tr("Send All Operations"))
         self.send_selected_button = PushButton(tr("Send Selected"))
         self.start_from_button = PushButton(tr("Start from Selected"))
         self.pause_button = PushButton(tr("Pause"))
         self.resume_button = PushButton(tr("Resume"))
         self.cancel_button = PushButton(tr("Cancel"))
-        self.actions = ActionBar([self.send_program_button, self.send_selected_button, self.start_from_button,
+        self.actions = ActionBar([self.send_program_button, self.send_all_button, self.send_selected_button, self.start_from_button,
                                   self.pause_button, self.resume_button, self.cancel_button])
+        for button in (self.send_program_button, self.send_all_button, self.send_selected_button, self.start_from_button):
+            self.actions.row.setStretchFactor(button, 2) # the longer texts get more of the room
         for button, tip in ((self.send_program_button, N_("Upload the program to the machine and start it")),
+                            (self.send_all_button, N_("Run all operations in one job, with all parts clamped at their datums. "
+                                                      "They take turns, so that the tool is changed as rarely as possible")),
                             (self.send_selected_button, N_("Run only the selected cycles, with the tool and rotary "
                                                            "position they have in the program")),
                             (self.start_from_button, N_("Run the program from the first selected cycle to the end, "
@@ -259,6 +266,7 @@ class MachinePage(QWidget):
             button.setToolTip(tr(tip))
 
         self.send_program_button.clicked.connect(self.send_program)
+        self.send_all_button.clicked.connect(self.send_all)
         self.send_selected_button.clicked.connect(self.send_selected)
         self.start_from_button.clicked.connect(self.start_from_selected)
         self.pause_button.clicked.connect(self.client.pause)
@@ -433,9 +441,7 @@ class MachinePage(QWidget):
         datum = program.stock_at(rows[0]).saved_datum()
         zero = None if datum is None else self.saved_zero(datum)
         if datum is not None and zero is None:
-            QMessageBox.warning(self, tr("Send to Machine"), tr(
-                "{stock} uses Datum {number}, which isn't saved on the machine yet. Set X, Y and Z to 0 at the zero of the part, "
-                "then press Save beside Datum {number} on the right.").format(stock=program.label(program.operation(rows[0]).start), number=datum))
+            QMessageBox.warning(self, tr("Send to Machine"), self.datum_missing(rows[0], datum))
             return
         warnings = [warning for warning in program.save_warnings(self.library, rows[0])
                     if any(warning.startswith(program.label(row) + ":") for row in rows)]
@@ -462,6 +468,88 @@ class MachinePage(QWidget):
         self.job = (f"{UPLOAD_FOLDER}/{file_name}", starts)
         self.client.upload(file_name, text, start=True)
 
+    def send_all(self):
+        # all operations in one job (Backend/operationOrder.py)
+        program = self.handler.active_program
+        title = tr("Send to Machine")
+        if not self.can_send():
+            return
+        operations = program.operations()
+        problems = [f"{program.label(row)}: " + " ".join(error.text for error in errors)
+                    for row in range(len(program.program_array)) if (errors := program.errors(row, self.library))]
+        if problems:
+            QMessageBox.warning(self, title, tr("The machine would stop the job at these cycles, "
+                                "correct them on the program page first:") + "\n\n" + "\n\n".join(problems))
+            return
+        chunks = operationOrder.plan(program)
+        used = sorted({chunk.operation for chunk in chunks})
+        problem = operationOrder.problem(program)
+        if len(used) < 2:
+            problem = tr("Only one operation has cycles that mill, send it on its own.")
+        zeros = {}
+        for index in used if not problem else ():
+            datum = program.stock_at(operations[index].start).saved_datum()
+            zeros[index] = self.saved_zero(datum)
+            if zeros[index] is None:
+                problem = self.datum_missing(operations[index].start, datum)
+                break
+        top = self.client.value("toolhead", "axis_maximum")
+        if not problem and not top:
+            problem = tr("The machine doesn't report its highest Z.")
+        if problem:
+            QMessageBox.warning(self, title, problem)
+            return
+        # one line per tool, the runs of the operations with it in their order
+        lines, tool = [], None
+        for chunk in chunks:
+            if chunk.tool != tool:
+                lines.append(f"T{chunk.tool}:  ")
+                tool = chunk.tool
+            else:
+                lines[-1] += ",  "
+            numbers = [row for row in chunk.rows if program.program_array[row].makes_toolpath()] or chunk.rows
+            span = f"{numbers[0]}" if len(numbers) == 1 else f"{numbers[0]} - {numbers[-1]}"
+            lines[-1] += tr("operation {number} ({cycles})").format(number=chunk.operation + 1, cycles=span)
+        details = [tr("Run all operations in one job?"),
+                   tr("Tools put in: {count}. The order (operation and its cycles):").format(
+                       count=operationOrder.tool_changes(chunks)) + "\n" + "\n".join(lines),
+                   "\n".join([tr("All parts have to be clamped at these zeros:")] + [
+                       tr("{stock}: Datum {number}, machine coordinates X{x} Y{y} Z{z}").format(
+                           stock=program.label(operations[index].start), number=program.stock_at(operations[index].start).saved_datum(),
+                           **{axis: f"{round(value, 3) + 0.0:g}" for axis, value in zip("xyz", zeros[index])}) for index in used]),
+                   tr("Between the parts the tool goes up to the highest Z. The simulation shows one operation at a time: check "
+                      "yourself that tool and spindle clear the other parts and the clamps.")]
+        warnings = operationOrder.warnings(program, chunks, zeros)
+        for index in used:
+            warnings += program.save_warnings(self.library, operations[index].start)
+        if warnings:
+            details.append(tr("Warnings:") + "\n" + "\n".join(warnings))
+        stops = self.ask_all("\n\n".join(details))
+        if stops is None:
+            return
+        text, starts = program.all_operations_text(self.library, chunks, top[2], stops)
+        self.job = (f"{UPLOAD_FOLDER}/{program.all_job_name}", starts)
+        self.client.upload(program.all_job_name, text, start=True)
+
+    def ask_all(self, text):
+        # asks before the job of all operations starts: whether it pauses for the tool changes, None if cancelled
+        box = QMessageBox(QMessageBox.Question, tr("Send to Machine"), text, QMessageBox.Yes | QMessageBox.Cancel, self)
+        box.setDefaultButton(QMessageBox.Cancel)
+        stops = QCheckBox(tr("Pause at every tool change, Resume goes on (M6 alone doesn't stop the machine)"))
+        stops.setChecked(settings().value(STOPS_KEY, True, type=bool))
+        box.setCheckBox(stops)
+        if box.exec() != QMessageBox.Yes:
+            return None
+        settings().setValue(STOPS_KEY, stops.isChecked())
+        return stops.isChecked()
+
+    def datum_missing(self, row, number):
+        # row: a cycle of the operation whose saved zero the machine doesn't have
+        program = self.handler.active_program
+        return tr("{stock} uses Datum {number}, which isn't saved on the machine yet. Set X, Y and Z to 0 at the zero of the part, "
+                  "then press Save beside Datum {number} on the right.").format(
+                      stock=program.label(program.operation(row).start), number=number)
+
     def saved_zero(self, number):
         # machine coordinates of a zero saved on the machine (Save_Current_Coord_Sys), None if there is none
         variables = self.client.value("save_variables", "variables") or {}
@@ -483,10 +571,20 @@ class MachinePage(QWidget):
         state = client.job_state() if client.ready() else ""
         has_selection = bool(self.selected_cycle_rows())
         self.send_program_button.setEnabled(self.can_send() and len(self.handler.operation()) > 1)
+        # with several operations it says which one it sends
+        program = self.handler.active_program
+        several = len(program.operations()) > 1
+        self.send_program_button.setText(tr("Send Operation {number}").format(
+            number=program.operation_number(self.handler.active_cycle_index) + 1) if several else tr("Send Program"))
+        self.send_all_button.setVisible(several)
+        self.send_all_button.setEnabled(self.can_send())
         self.send_selected_button.setEnabled(self.can_send() and has_selection)
         self.start_from_button.setEnabled(self.can_send() and has_selection)
         self.pause_button.setEnabled(state == "printing")
         self.resume_button.setEnabled(state == "paused")
+        # one place for both, only one of them can be used
+        self.pause_button.setVisible(state != "paused")
+        self.resume_button.setVisible(state == "paused")
         self.cancel_button.setEnabled(state in ("printing", "paused"))
         self.jog_panel.set_enabled(self.can_send())
         self.single.set_enabled(self.can_send())
@@ -520,6 +618,9 @@ class MachinePage(QWidget):
             running = self.running_row()
             if running >= 0:
                 parts.append(tr("Cycle {cycle}").format(cycle=html.escape(self.handler.active_program.label(running))))
+            if running >= 0 and self.isVisible() and running not in self.handler.operation() and client.job_file().endswith(
+                    f"/{self.handler.active_program.all_job_name}"):
+                self.cycle_view_clicked(running) # the job went on with another part, the views show that one
             self.cycles_list.set_running(running)
             speed = client.value("gcode_move", "speed_factor")
             if speed is not None:
@@ -554,7 +655,8 @@ class MachinePage(QWidget):
             return -1
         position = client.value("virtual_sdcard", "file_position", 0) or 0
         started = [row for row, offset in starts if offset <= position]
-        return started[-1] if started else -1
+        # another program can have been loaded since the job was sent
+        return started[-1] if started and started[-1] < len(program.program_array) else -1
 
     def update_position(self):
         # the tool in the views and the positions in numbers
