@@ -193,6 +193,8 @@ class Cycle:
     drawing_params = []
     # True: only closed contours fit into its drawing_params, take_contour(key, path) puts one in
     takes_closed_contours = False
+    # True: reverse() turns the direction of its path around, the same material is removed
+    reversible = False
     # the function of Backend/cycleMoves.py that writes the moves of the cycle (path, parameter values, ToolData),
     # None for a cycle without moves (tool change, rotation, custom G-code). A cycle with moves needs a known tool
     moves = None

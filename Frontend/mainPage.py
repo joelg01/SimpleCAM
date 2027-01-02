@@ -596,6 +596,17 @@ class MainPage(QWidget):
         self.visualization.show_for_picking()
         self.show_pick_hint()
 
+    def reverse_path(self):
+        # the button of a path: the selected cycle mills the same material in the other direction
+        try:
+            self.handler.active_cycle.reverse()
+        except PathError as error:
+            self.show_problem(error.text)
+            return
+        self.show_dragged_values()
+        self.refresh_parameter_inputs("RIGHT")
+        self.record_change()
+
     def show_pick_hint(self, error = ""):
         if self.pick_key == "ISLANDS":
             self.show_hint(tr("**Click the closed contours of the drawing in the view that stay standing**, a click on an "
@@ -868,7 +879,9 @@ class MainPage(QWidget):
             )
         elif key in cycle.text_params:
             button = tr("From Geometry") if key in cycle.drawing_params else None
-            widget = ParameterTextWidget(para[key][0], para[key][1], button=button)
+            widget = ParameterTextWidget(para[key][0], para[key][1], button=button, reverse=cycle.reversible)
+            if cycle.reversible:
+                widget.reverse_button.clicked.connect(self.reverse_path)
             if button is not None:
                 widget.button.setToolTip(tr("Copies contours of an imported drawing or part: press it, then click them in the view. "
                                             "Without a drawing in this plane it loads one"))

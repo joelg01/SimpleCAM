@@ -12,6 +12,7 @@ from Backend.Cycles.cycleToolChange import CycleToolChange
 from Backend.expression import evaluate
 import Backend.Cycles # registers all cycle classes
 from Backend.i18n import tr
+from Backend.profilePath import PathError
 from Frontend import cycleHistory
 from Frontend.colors import Colors, selected_item_style
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
@@ -240,7 +241,9 @@ class SingleCyclePanel(QWidget):
             if key in cycle.tool_params:
                 continue # the tool comes from the tool input above
             if key in cycle.text_params:
-                widget = ParameterTextWidget(label, value)
+                widget = ParameterTextWidget(label, value, reverse=cycle.reversible)
+                if cycle.reversible:
+                    widget.reverse_button.clicked.connect(self.reverse_path)
                 widget.input.textChanged.connect(lambda k=key, w=widget: self.parameter_changed(k, w.input.toPlainText()))
             elif key in cycle.bool_params:
                 widget = ParameterCheckboxWidget(label)
@@ -271,6 +274,14 @@ class SingleCyclePanel(QWidget):
                 widget.blockSignals(True)
                 widget.setText(str(self.cycle.params[other][1]))
                 widget.blockSignals(False)
+        self.inputs_changed()
+
+    def reverse_path(self):
+        try:
+            self.cycle.reverse()
+        except PathError:
+            return # an error of the cycle, already shown
+        self.build_params()
         self.inputs_changed()
 
     def inputs_changed(self):

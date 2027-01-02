@@ -33,6 +33,7 @@ class CycleMillProfile(Cycle):
     moves = True # the moves come from write_toolpath
     text_params = ["PATH"]
     drawing_params = ["PATH"]
+    reversible = True
     bool_params = ["RIGHT", "RETURN_PATH", "FREE", "UNDERCUT"]
     _default_params = {
         "PATH": [tr("Path"), "G1 X0 Y0\nG1 X40 Y0\nG3 X50 Y10 I0 J10\nG1 X50 Y30"],
@@ -56,9 +57,11 @@ class CycleMillProfile(Cycle):
         'PATH': tr('Path: one move per line. The first line is the start point (G1 X0 Y0), then G1 X Y for a line, '
                 'G2 (clockwise) or G3 (counterclockwise) X Y I J for an arc with its center at I J relative to the start '
                 'of the arc. A missing X or Y keeps the last value. Text after ; is ignored. **If the path ends at its start '
-                'it is closed and milled all around.** **"From Geometry" copies a contour of a drawing**: press it, then click the contour in the view.'),
+                'it is closed and milled all around.** **"From Geometry" copies a contour of a drawing**: press it, then click the contour in the view. '
+                '**"Reverse" mills the same material in the other direction.**'),
         'RIGHT': tr('Material on the Right: the material to remove lies **on the right of the path**, seen in its direction. '
-                 'Off: on the left.'),
+                 'Off: on the left. With a clockwise spindle **Off is climb milling, On conventional milling**. "Reverse" '
+                 'beside Path switches it and turns the path around, so the same side is milled.'),
         'OFFSET': tr('Offset: distance from the path to the finished wall, **towards the material**. 0 mills the wall exactly '
                   'on the path, a positive value leaves material for a later pass, a negative value (down to minus the '
                   'tool radius) cuts beyond the path.'),
@@ -189,6 +192,12 @@ class CycleMillProfile(Cycle):
     def side(self):
         # +1: the material and the tool are on the left of the path, -1: on the right
         return -1 if self.value("RIGHT") else 1
+
+    def reverse(self):
+        # the tool runs the other way along the same wall: the path from its end to its start, and the material, which
+        # stays where it is, on its other side. Raises PathError if the path can't be read
+        self.params["PATH"][1] = self.path().reversed().text()
+        self.params["RIGHT"][1] = 0 if self.value("RIGHT") else 1
 
     ############################### program file
 

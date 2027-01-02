@@ -210,9 +210,9 @@ class ParameterTextWidget(ParameterErrorMixin, QWidget):
     """
     Parameter with several lines of text, the label above a text box: code (e.g. the path of Mill Profile) in a fixed
     font without wrapping, else (a comment) wrapped in the normal font. button: text of a button beside the label that
-    stays pressed, None without one.
+    stays pressed, None without one. reverse: with a button "Reverse", for a path.
     """
-    def __init__(self, label_text, value, parent=None, code=True, button=None):
+    def __init__(self, label_text, value, parent=None, code=True, button=None, reverse=False):
         super().__init__(parent)
         self.label = UserSmallLabel(label_text)
         self.input = UserPlainTextEdit()
@@ -231,6 +231,20 @@ class ParameterTextWidget(ParameterErrorMixin, QWidget):
             self.button.setCheckable(True)
             self.button.setStyleSheet(tab_style() + "QPushButton { padding: 2px 8px; }")
             header.addWidget(self.button)
+        self.reverse_button = None
+        if reverse:
+            self.reverse_button = QPushButton(tr("Reverse"))
+            self.reverse_button.setStyleSheet(tab_style() + "QPushButton { padding: 2px 8px; }")
+            self.reverse_button.setToolTip(tr("The tool mills the same material in the other direction: turns the path around "
+                                              "and switches Material on the Right"))
+            if button is None:
+                header.addWidget(self.reverse_button)
         layout.addLayout(header)
+        if reverse and button is not None: # both don't fit beside the label
+            header.removeWidget(self.button)
+            buttons = QHBoxLayout()
+            buttons.addWidget(self.button, 1)
+            buttons.addWidget(self.reverse_button, 1)
+            layout.addLayout(buttons)
         layout.addWidget(self.input)
         layout.setContentsMargins(0, 0, 0, 0)
