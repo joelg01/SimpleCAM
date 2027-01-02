@@ -7,7 +7,7 @@ import zlib
 import numpy as np
 
 from Backend.arcFit import fit
-from Backend.dxfDrawing import Drawing, DxfDrawing, DxfError
+from Backend.dxfDrawing import Drawing, DxfDrawing, DxfError, middle_point
 from Backend.i18n import tr
 from Backend.profilePath import Segment
 
@@ -182,12 +182,14 @@ class StepDrawing(Drawing):
     def __init__(self, part, shape):
         self.unit = "mm" # OpenCASCADE converts the unit of the file
         self.ignored = {}
-        found, surface_height, top = self._find_edges(shape) # [(height, segments, open, center)]
-        names, segments, segment_layers, marks, open_sides = {}, [], [], [], []
+        found, free, surface_height, top = self._find_edges(shape) # [(height, segments, open, covered, center)]
+        names, segments, segment_layers, marks, open_sides, covered = {}, [], [], [], [], []
         for height in sorted({entry[0] for entry in found}, reverse=True):
             names[height] = f"Z {height:g}"
-        for height, pieces, is_open, center in found:
+        for height, pieces, is_open, is_covered, center in found:
             layer = names[height]
+            if is_covered:
+                covered += range(len(segments), len(segments) + len(pieces))
             if is_open:
                 open_sides += range(len(segments), len(segments) + len(pieces))
             segments += pieces
@@ -199,11 +201,14 @@ class StepDrawing(Drawing):
         super().__init__(segments, segment_layers, {name: True for name in names.values()}, marks,
                          {name: height for height, name in names.items()}, open_sides, part)
         self.top = top
+        self.covered = frozenset(covered)
+        self.free = [loop for height in sorted({entry[0] for entry in free}, reverse=True)
+                     for loop in free_loops(height, [entry for entry in free if entry[0] == height])]
         # around a surface the part is as high as the contour on its inside, not in a hole or under the top of a stud
         surfaces = set()
         for group, path in self.loops():
             height = self.height(min(group))
-            checks = [surface_height(*point) for point in points_inside(path)]
+            checks = [surface_height(*point, height if group & self.covered else None) for point in points_inside(path)]
             if sum(z is not None and abs(z - height) < 2 * LEVEL for z in checks) > len(checks) / 2:
                 surfaces |= group
         self.surfaces = frozenset(surfaces)
@@ -213,9 +218,10 @@ class StepDrawing(Drawing):
         from OCP.BRep import BRep_Tool
         from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
         from OCP.BRepBndLib import BRepBndLib
+        from OCP.BRepClass3d import BRepClass3d_SolidClassifier
         from OCP.Bnd import Bnd_Box
         from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
-        from OCP.TopAbs import TopAbs_ShapeEnum, TopAbs_Orientation
+        from OCP.TopAbs import TopAbs_Orientation, TopAbs_ShapeEnum, TopAbs_State
         from OCP.TopExp import TopExp_Explorer
         from OCP.TopoDS import TopoDS
         from OCP.gp import gp_Dir, gp_Lin, gp_Pnt, gp_Vec
@@ -248,6 +254,13 @@ class StepDrawing(Drawing):
                         found.append(sign * np.array([normal.X(), normal.Y(), normal.Z()]) / normal.Magnitude())
             return np.array(found).reshape(-1, 3)
 
+        def beside_z(box, face):
+            # whether a face is over or under a box
+            other = Bnd_Box()
+            BRepBndLib.Add_s(face, other, False)
+            a, b, c, d = box.CornerMin(), box.CornerMax(), other.CornerMin(), other.CornerMax()
+            return a.X() < d.X() and c.X() < b.X() and a.Y() < d.Y() and c.Y() < b.Y()
+
         top = heights(shape)[1]
         above = IntCurvesFace_ShapeIntersector()
         above.Load(shape, 1e-6)
@@ -258,11 +271,15 @@ class StepDrawing(Drawing):
 
         bottom = heights(shape)[0]
 
-        def surface_height(x, y):
-            # how high the part is there below its top, None beside it
+        def surface_height(x, y, wanted = None):
+            # how high the part is there below its top, None beside it. wanted: this height if a surface is there, also
+            # under something else
             above.Perform(gp_Lin(gp_Pnt(x, y, bottom - 1), gp_Dir(0, 0, 1)), 0.0, top - bottom + 2)
             hits = [above.WParameter(i) for i in range(1, above.NbPnt() + 1)]
-            return max(hits) + bottom - 1 - top if hits else None
+            hits = [hit + bottom - 1 - top for hit in hits]
+            if wanted is not None and any(abs(hit - wanted) < 2 * LEVEL for hit in hits):
+                return wanted
+            return max(hits, default=None)
 
         faces = list(explore(shape, TopAbs_ShapeEnum.TopAbs_FACE, TopoDS.Face))
         ranges = [heights(face) for face in faces]
@@ -275,7 +292,7 @@ class StepDrawing(Drawing):
                     entry = (edge, [])
                     group.append(entry)
                 entry[1].append(number)
-        floors, walls = set(), set()
+        floors, walls, undersides = set(), set(), []
         for number, face in enumerate(faces):
             z = normals(face)[:, 2]
             low, high = ranges[number]
@@ -283,9 +300,68 @@ class StepDrawing(Drawing):
                 floors.add(number)
             elif len(z) and np.all(np.abs(z) < VERTICAL):
                 walls.add(number)
+            if np.any(z < -VERTICAL):
+                undersides.append(number)
 
-        found = []
+        # covered: floors with something above a part of them. All their edges count, free: the edges of the part of them
+        # that the tool sees from above, [(height, Segments, open)]
+        found, free, covered = [], [], set()
+        inside = BRepClass3d_SolidClassifier(shape)
+
+        def in_material(x, y, z):
+            inside.Perform(gp_Pnt(x, y, z), 1e-7)
+            return inside.State() == TopAbs_State.TopAbs_IN
+
+        for group in connected(floors, [beside for entries in edges.values() for _, beside in entries]):
+            z = ranges[group[0]][1]
+            boxes = [Bnd_Box() for _ in group]
+            for box, number in zip(boxes, group):
+                BRepBndLib.Add_s(faces[number], box, False)
+                box.Enlarge(-LEVEL)
+            hanging = [number for number in undersides if ranges[number][1] > z + LEVEL
+                       and any(beside_z(box, faces[number]) for box in boxes)]
+            if not hanging:
+                continue
+            outline = [] # (its Segments, open, covered, center) of the edges of the floor
+            for edge, beside in (entry for entries in edges.values() for entry in entries):
+                if sum(number in group for number in beside) == 1 and not BRep_Tool.Degenerated_s(edge):
+                    curve = BRepAdaptor_Curve(edge)
+                    first, last = curve.FirstParameter(), curve.LastParameter()
+                    segments, center = segments_of(curve, first, last)
+                    if not segments:
+                        continue
+                    sides = [] # points just beside the edge, in pairs
+                    for t in (0.07, 0.3, 0.53, 0.73, 0.93):
+                        point, along = gp_Pnt(), gp_Vec()
+                        curve.D1(first * (1 - t) + last * t, point, along)
+                        side = np.array([-along.Y(), along.X()])
+                        side *= BESIDE / max(np.linalg.norm(side), 1e-12)
+                        sides.append([(point.X() + s * side[0], point.Y() + s * side[1], z + 2 * LEVEL) for s in (1, -1)])
+                    rises = any(ranges[number][0] > z - LEVEL and ranges[number][1] > z + LEVEL for number in beside)
+                    outline.append((segments, not rises and not any(in_material(*point) for point in sides[2]),
+                                    any(not free_above(*a) and not free_above(*b) for a, b in sides), center))
+            parts = free_part([faces[number] for number in group], [faces[number] for number in hanging], z, free_above)
+            if parts is None:
+                continue
+            covered.update(group)
+            height = round(z - top, 3) + 0.0
+            if parts: # else the tool can't see any of it
+                found += [(height, *entry) for entry in outline]
+            for pieces in parts:
+                middle = pieces[0].points()
+                middle = (middle[0] + middle[1]) / 2 if len(middle) == 2 else middle[len(middle) // 2]
+                near = [is_open for segments, is_open, _, _ in outline for segment in segments
+                        if np.linalg.norm(segment.nearest(middle[None])[0] - middle) < 2 * LEVEL]
+                # open only at an edge of the floor itself, not under what covers it
+                is_open = bool(near) and all(near)
+                if is_open:
+                    along = pieces[0].tangent(middle)
+                    side = np.array([-along[1], along[0]]) * BESIDE
+                    is_open = all(free_above(*(middle + s * side), z + 2 * LEVEL) for s in (1, -1))
+                free.append((height, pieces, is_open))
         for edge, beside in (entry for group in edges.values() for entry in group):
+            if any(number in covered for number in beside):
+                continue
             if BRep_Tool.Degenerated_s(edge):
                 continue
             curve = BRepAdaptor_Curve(edge)
@@ -307,16 +383,152 @@ class StepDrawing(Drawing):
             if length < 1e-12:
                 continue
             side *= BESIDE / length
-            free = [free_above(point.X() + s * side[0], point.Y() + s * side[1], z + 2 * LEVEL) for s in (1, -1)]
-            if not any(free):
+            seen = [free_above(point.X() + s * side[0], point.Y() + s * side[1], z + 2 * LEVEL) for s in (1, -1)]
+            if not any(seen):
                 continue
             pieces, center = segments_of(curve, first, last)
             if pieces:
                 # open: a floor ends there without a wall (or a fillet, a slope) that goes up
                 rises = any(ranges[number][0] > z - LEVEL and ranges[number][1] > z + LEVEL for number in beside)
-                is_open = floor and all(free) and not rises
-                found.append((round(z - top, 3) + 0.0, pieces, is_open, center))
-        return found, surface_height, top
+                is_open = floor and all(seen) and not rises
+                found.append((round(z - top, 3) + 0.0, pieces, is_open, False, center))
+        return found, free, surface_height, top
+
+
+def connected(floors, neighbours):
+    # the floors in groups of those that share an edge, neighbours: the faces beside each edge
+    group = {number: {number} for number in floors}
+    for beside in neighbours:
+        beside = [number for number in beside if number in floors]
+        for a, b in zip(beside, beside[1:]):
+            if group[a] is not group[b]:
+                group[a] |= group[b]
+                for number in group[a]:
+                    group[number] = group[a]
+    return [sorted(numbers) for numbers in {id(numbers): numbers for numbers in group.values()}.values()]
+
+
+def free_part(floor, hanging, z, free_above):
+    """
+    The part of a floor (coplanar faces) that the tool sees from above: [Segments] of its edges. hanging: the faces over it that look down. None if the whole floor is free or it can't be told. The edges of
+    those faces, seen from above, cut the floor into pieces that are free or covered.
+    """
+    from OCP.BRep import BRep_Builder, BRep_Tool
+    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Splitter
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+    from OCP.GeomAbs import GeomAbs_SurfaceType
+    from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+    from OCP.TopAbs import TopAbs_ShapeEnum
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.collections import List_TopoDS_Shape
+    from OCP.TopoDS import TopoDS, TopoDS_Compound
+    from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Pnt
+
+    def explore(shape, kind, cast):
+        explorer = TopExp_Explorer(shape, kind)
+        while explorer.More():
+            yield cast(explorer.Current())
+            explorer.Next()
+
+    def flat_edge(segment):
+        start, end = gp_Pnt(*map(float, segment.start), z), gp_Pnt(*map(float, segment.end), z)
+        if not segment.is_arc():
+            return BRepBuilderAPI_MakeEdge(start, end).Edge()
+        circle = gp_Circ(gp_Ax2(gp_Pnt(*map(float, segment.center), z), gp_Dir(0, 0, 1 if segment.ccw else -1)),
+                         float(segment.radius()))
+        return (BRepBuilderAPI_MakeEdge(circle) if segment.full_circle() else BRepBuilderAPI_MakeEdge(circle, start, end)).Edge()
+
+    cuts, known = [], set()
+    for face in hanging:
+        lines = []
+        for edge in explore(face, TopAbs_ShapeEnum.TopAbs_EDGE, TopoDS.Edge):
+            if not BRep_Tool.Degenerated_s(edge):
+                curve = BRepAdaptor_Curve(edge)
+                lines += segments_of(curve, curve.FirstParameter(), curve.LastParameter())[0]
+        surface = BRepAdaptor_Surface(face)
+        if surface.GetType() == GeomAbs_SurfaceType.GeomAbs_Cylinder and lines:
+            # the sides of a lying cylinder, where it is widest
+            cylinder = surface.Cylinder()
+            place, along = cylinder.Axis().Location(), cylinder.Axis().Direction()
+            along = np.array([along.X(), along.Y()])
+            if np.linalg.norm(along) > VERTICAL:
+                along /= np.linalg.norm(along)
+                place = np.array([place.X(), place.Y()])
+                reach = np.vstack([line.points() for line in lines]) @ along
+                for side in (1, -1):
+                    beside = place + side * cylinder.Radius() * np.array([-along[1], along[0]])
+                    lines.append(Segment(*(beside + (t - beside @ along) * along for t in (reach.min(), reach.max()))))
+        for line in lines:
+            ends = sorted([tuple(np.round(line.start, 4)), tuple(np.round(line.end, 4))])
+            key = (*ends, None if line.center is None else (tuple(np.round(line.center, 4)), line.ccw))
+            if key not in known and (line.full_circle() or np.linalg.norm(line.end - line.start) > LEVEL):
+                known.add(key)
+                cuts.append(flat_edge(line))
+    if not cuts:
+        return None
+    parts, tools = List_TopoDS_Shape(), List_TopoDS_Shape()
+    for face in floor:
+        parts.Append(face)
+    for cut in cuts:
+        tools.Append(cut)
+    splitter = BRepAlgoAPI_Splitter()
+    splitter.SetArguments(parts)
+    splitter.SetTools(tools)
+    splitter.Build()
+    if not splitter.IsDone():
+        return None
+    free, builder, blocked = TopoDS_Compound(), BRep_Builder(), False
+    builder.MakeCompound(free)
+    for piece in explore(splitter.Shape(), TopAbs_ShapeEnum.TopAbs_FACE, TopoDS.Face):
+        seen = [free_above(x, y, z + 2 * LEVEL) for x, y in points_on(piece)]
+        if seen and sum(seen) > len(seen) / 2:
+            builder.Add(free, piece)
+        else:
+            blocked = True
+    if not blocked:
+        return None
+    unite = ShapeUpgrade_UnifySameDomain(free, True, True, False)
+    unite.Build()
+    found = []
+    for face in explore(unite.Shape(), TopAbs_ShapeEnum.TopAbs_FACE, TopoDS.Face):
+        for edge in explore(face, TopAbs_ShapeEnum.TopAbs_EDGE, TopoDS.Edge):
+            curve = BRepAdaptor_Curve(edge)
+            pieces = segments_of(curve, curve.FirstParameter(), curve.LastParameter())[0]
+            if pieces:
+                found.append(pieces)
+    return found
+
+
+def free_loops(height, entries):
+    # the free parts of the floors at a height as closed contours: [(height, Path, open per segment)]
+    segments = [segment for _, pieces, _ in entries for segment in pieces]
+    is_open = [open_side for _, pieces, open_side in entries for _ in pieces]
+    drawing = Drawing(segments, ["0"] * len(segments), {"0": True}, [])
+    loops = []
+    for _, path in drawing.loops():
+        middles = np.array([middle_point(segment) for segment in segments])
+        loops.append((height, path, [is_open[int(np.argmin(np.linalg.norm(middles - middle_point(segment), axis=1)))]
+                                     for segment in path.segments]))
+    return loops
+
+
+def points_on(face):
+    # XY of points inside a flat face, in the middle of its largest triangles
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.TopLoc import TopLoc_Location
+    BRepMesh_IncrementalMesh(face, 0.05, False, 0.3, False)
+    place = TopLoc_Location()
+    mesh = BRep_Tool.Triangulation_s(face, place)
+    if mesh is None:
+        return []
+    move, found = place.Transformation(), []
+    for i in range(1, mesh.NbTriangles() + 1):
+        nodes = [mesh.Node(mesh.Triangle(i).Value(k)).Transformed(move) for k in (1, 2, 3)]
+        a, b, c = (np.array([node.X(), node.Y()]) for node in nodes)
+        found.append((abs((b - a)[0] * (c - a)[1] - (b - a)[1] * (c - a)[0]), *((a + b + c) / 3)))
+    return [(x, y) for _, x, y in sorted(found, reverse=True)[:5]]
 
 
 def points_inside(path, count = 7):
@@ -343,7 +555,7 @@ def segments_of(curve, first, last):
     kind = curve.GetType()
     if kind == GeomAbs_CurveType.GeomAbs_Line:
         return ([Segment(start, end)] if np.linalg.norm(end - start) > LEVEL else []), None
-    if kind == GeomAbs_CurveType.GeomAbs_Circle:
+    if kind == GeomAbs_CurveType.GeomAbs_Circle and abs(curve.Circle().Axis().Direction().Z()) > 1 - 1e-9:
         circle = curve.Circle()
         center = np.array([circle.Location().X(), circle.Location().Y()])
         if last - first > 2 * np.pi - 1e-6:

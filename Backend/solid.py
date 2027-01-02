@@ -12,6 +12,7 @@ SolidMesh = namedtuple("SolidMesh", ["vertices", "triangles", "cut", "copy"])
 
 ABOVE_STOCK = 1 # how far a cut reaches past the stock towards the tool
 MIN_AIR = 0.01 # mean thickness of a piece in the air, thinner ones are only rounding between shapes that touch
+CUTTER_SIDES = 64 # of the cutter in an undercut
 MIN_HEIGHT = 0.01 # height of the outline of a cut without stock in Z, a solid needs some
 # from part coordinates to (x, z, -y): projecting along the last axis gives the view of the XZ scene
 XZ_VIEW = [[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0]]
@@ -31,6 +32,19 @@ def prism(shape, floor, height, frame):
             if not solid.is_empty():
                 solids.append(solid.transform(frame.matrix()))
     return solids
+
+
+def cut_solids(cut, height, frame):
+    # the solids a cut removes in one frame: prism(), or only the way of the cutter itself under other material
+    if not cut.undercut:
+        return prism(cut.shape, cut.z, height, frame)
+    solids = []
+    for lines, ((low, r_low), (high, r_high)) in cut.undercut:
+        cutter = Manifold.cylinder(high - low, r_low, r_high, circular_segments=CUTTER_SIDES)
+        for line in lines:
+            placed = [cutter.translate((float(x), float(y), cut.z + low)) for x, y in line]
+            solids += [Manifold.batch_hull([a, b]) for a, b in zip(placed, placed[1:])]
+    return [Manifold.batch_boolean(solids, OpType.Add).transform(frame.matrix())] if solids else []
 
 
 def stock_corners(stock):
@@ -65,7 +79,7 @@ def carve(stock, cuts, active_index):
             height = frame.to_program(corners)[:, 2].max() + ABOVE_STOCK - cut.z
             if height <= 0:
                 continue # above the whole stock, it removes nothing
-            for solid in prism(cut.shape, cut.z, height, frame):
+            for solid in cut_solids(cut, height, frame):
                 solid = solid.as_original()
                 source[solid.original_id()] = index, number
                 solids.append(solid)
@@ -82,7 +96,7 @@ def carve(stock, cuts, active_index):
 def finished_solid(cut, frame, stock):
     # the Manifold a cut removes in one frame, from its floor out past the stock, None if it removes nothing
     height = frame.to_program(stock_corners(stock))[:, 2].max() + ABOVE_STOCK - cut.z
-    solids = prism(cut.shape, cut.z, height, frame) if height > 0 else []
+    solids = cut_solids(cut, height, frame) if height > 0 else []
     return Manifold.batch_boolean(solids, OpType.Add) if solids else None
 
 
@@ -97,7 +111,7 @@ def in_air(stock, cuts, rows):
             continue
         if row in rows:
             solids = [solid for frame in cut.frames()
-                      for solid in prism(cut.shape, cut.z, max(cut.top - cut.z, MIN_HEIGHT), frame)]
+                      for solid in cut_solids(cut, max(cut.top - cut.z, MIN_HEIGHT), frame)]
             for piece in (Manifold.batch_boolean(solids, OpType.Add) - part).decompose() if solids else []:
                 if 2 * piece.volume() > MIN_AIR * piece.surface_area():
                     mesh = piece.to_mesh()
@@ -146,7 +160,7 @@ def stock_silhouette(stock, view, frame):
 def silhouette(cut, view, frame):
     # polygons of the area a cut covers in one of its frames, from its floor to the top of its material, seen along Z ("xy") or Y ("xz").
     # In coordinates of the view (x, y) or (x, z), a polygon inside another one is a hole
-    solids = prism(cut.shape, cut.z, max(cut.top - cut.z, MIN_HEIGHT), frame)
+    solids = cut_solids(cut, max(cut.top - cut.z, MIN_HEIGHT), frame)
     if not solids:
         return []
     solid = Manifold.batch_boolean(solids, OpType.Add)

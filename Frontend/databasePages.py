@@ -348,6 +348,7 @@ class CuttersPage(DatabasePage):
         **{key: Tool.hints[key] for key in Cutter.fields},
         "corner_radius": Tool.hints["corner_radius"],
         "shank_diameter": Tool.hints["shank_diameter"],
+        "flank_angle": Tool.hints["flank_angle"],
     }
 
     def entries(self):

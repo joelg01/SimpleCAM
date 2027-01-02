@@ -1,3 +1,5 @@
+from itertools import product
+
 import numpy as np
 from manifold3d import CrossSection, FillRule, JoinType
 
@@ -6,7 +8,7 @@ from Backend.cycleMoves import SAFE_DISTANCE_XY
 from Backend.Cycles.cycleMillContourPocket import CycleMillContourPocket
 from Backend.Cycles.cycleMillFace import CycleMillFace
 from Backend.i18n import tr
-from Backend.profilePath import Path, PathError, Segment, cross, left_normal, line_circle, unit
+from Backend.profilePath import Path, PathError, Segment, cross, in_line, left_normal, line_circle, unit
 
 
 # Makes the cycle that mills a chosen surface flat ("Face" above the views). Face Surface covers a rectangle and reaches
@@ -52,9 +54,13 @@ def pocket_path(contour, islands, tool_radius, higher):
         standing += area_of(island.path.points())
     surface = (area_of(contour.path.points()) - standing).offset(-TOUCH)
     best, least, problem = None, np.inf, None
-    for distance in (tool_radius + PAST_EDGE, 2 * tool_radius + PAST_EDGE):
+    outlines = [(contour.path, contour.segment_open)]
+    straight = across_gaps(contour.path, contour.segment_open)
+    if straight is not None:
+        outlines.insert(0, straight)
+    for (outline, is_open), distance in product(outlines, (tool_radius + PAST_EDGE, 2 * tool_radius + PAST_EDGE)):
         try:
-            path = over_open_sides(contour.path, contour.segment_open, distance)
+            path = over_open_sides(outline, is_open, distance)
         except PathError as error:
             problem = problem or error
             continue
@@ -173,6 +179,34 @@ def material_above(triangles, z):
         if abs(area) > 1e-9: # not a vertical one
             turned.append(polygon if area > 0 else polygon[::-1])
     return CrossSection(turned, fillrule=FillRule.NonZero) if turned else CrossSection()
+
+
+def across_gaps(path, is_open):
+    # (the path straight on across open gaps in an edge, e.g. a hole on it, open per segment), None if it has none
+    segments, flags = list(path.segments), list(is_open)
+    if all(flags) or not any(flags):
+        return None
+    first = next(i for i in range(len(flags)) if flags[i - 1] and not flags[i])
+    segments, flags = segments[first:] + segments[:first], flags[first:] + flags[:first]
+    result, opened, index, found = [], [], 0, False
+    while index < len(segments):
+        end = index
+        while end < len(segments) and flags[end]:
+            end += 1
+        if end > index: # an open part between two edges
+            if in_line(segments[index - 1], segments[end % len(segments)]):
+                result.append(Segment(segments[index].start, segments[end - 1].end))
+                opened.append(False)
+                found = True
+            else:
+                result += segments[index:end]
+                opened += [True] * (end - index)
+            index = end
+        else:
+            result.append(segments[index])
+            opened.append(False)
+            index += 1
+    return (Path(result), opened) if found else None
 
 
 def over_open_sides(path, is_open, distance):

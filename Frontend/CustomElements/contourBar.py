@@ -17,6 +17,9 @@ ACTIONS = (
     (kinds.FACE, tr("Face"), tr("Mills the surface inside each contour flat. Face Surface, a rectangle that reaches past the edges. "
                                 "For a STEP part with walls or other material beside the surface a Contour Pocket over its open "
                                 "sides")),
+    (kinds.UNDERCUT, tr("Undercut"), tr("Mills the edges of the surface that lie under other material, e.g. of a dovetail or "
+                                        "T-slot groove, from its open end. For a slitting, T-slot or dovetail cutter, mill "
+                                        "the free part with Face first")),
     (kinds.INSIDE, tr("Profile Inside"), tr("Mill Profile along the inside of each contour, one tool diameter wide")),
     (kinds.OUTSIDE, tr("Profile Outside"), tr("Mill Profile around each contour, one tool diameter wide")),
     (kinds.DRILL, tr("Drill"), tr("Drill Hole in the center of each circle, with the diameter of the tool")),
@@ -86,6 +89,7 @@ class ContourBar(QWidget):
         for kind, button in self.buttons.items():
             button.setVisible(any(contour.closed != (kind in (kinds.LEFT, kinds.RIGHT)) for contour in contours))
             button.setEnabled(any(contour.possible(kind) for contour in contours))
+        self.buttons[kinds.UNDERCUT].setVisible(any(contour.covered() for contour in contours))
         if contours and not error:
             faces = bool(selection.faces())
             self.buttons[kinds.FACE].setVisible(faces or closed > 0)

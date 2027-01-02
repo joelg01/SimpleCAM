@@ -108,7 +108,8 @@ def tool_collisions(timeline, stock, stopped = lambda: False):
                 begin, stop = segment, min(segment + CHUNK, last)
                 segment = materialRemoval.kernels.check_moves(
                     height_map.heights, height_map.xs, height_map.ys, height_map.bottom, height_map.top, removal.starts,
-                    removal.ends, travel, begin, stop, run.radius, run.corner, shank, run.shank, run.cutter, EDGE, TOLERANCE,
+                    removal.ends, travel, begin, stop, run.radius, run.corner, shank, run.shank, run.cutter,
+                    run.taper, EDGE, TOLERANCE,
                     *limit, not alone, found)
                 if alone:
                     for index in np.nonzero(found[begin:segment])[0]:
@@ -122,7 +123,7 @@ def tool_collisions(timeline, stock, stopped = lambda: False):
             elif shank and there(height_map.material_over(start, end, run.shank - EDGE, 0.0, run.cutter + TOLERANCE,
                                                           first=True, limits=limit)):
                 add(segment, run.row, 2)
-            height_map.sweep(start, end, run.radius, run.corner)
+            height_map.sweep(start, end, run.radius, run.corner, run.shank, run.cutter, run.taper)
             segment += 1
     return merged(events)
 

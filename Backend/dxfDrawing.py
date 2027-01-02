@@ -141,6 +141,8 @@ class Drawing:
         self.open_sides = frozenset(open_sides) # segments where a floor of the part ends without a wall
         self.top = None # of a part: the height of its top in the turned file, see StepPart.drawing
         self.surfaces = None # segments around a flat floor that is seen from above, None: not known
+        self.covered = frozenset() # segments of such a floor that lie (partly) under other material
+        self.free = [] # the part of those floors that is seen from above: closed contours (height, Path, open per segment)
         self.segments = segments
         self.segment_layers = segment_layers # layer of each segment
         self.layers = layers # name: shown by default (not off or frozen), only layers with segments
@@ -192,6 +194,10 @@ class Drawing:
                 self._data["top"] = self.top
             if self.surfaces is not None:
                 self._data["surfaces"] = sorted(self.surfaces)
+            if self.covered:
+                self._data["covered"] = sorted(self.covered)
+                self._data["free"] = [[height, path.text(), [int(is_open) for is_open in opened]]
+                                      for height, path, opened in self.free]
         return self._data
 
     @staticmethod
@@ -221,6 +227,10 @@ class Drawing:
             drawing.top = float(data["top"])
         if "surfaces" in data:
             drawing.surfaces = frozenset(int(index) for index in data["surfaces"])
+        if "covered" in data:
+            drawing.covered = frozenset(int(index) for index in data["covered"])
+            drawing.free = [(float(height), Path.parse(text), [bool(is_open) for is_open in opened])
+                            for height, text, opened in data["free"]]
         return drawing
 
     def height(self, index):

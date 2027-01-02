@@ -15,6 +15,7 @@ EPS = 1e-6 # points closer than this are the same point
 ARC_TOLERANCE = 0.01 # largest difference between the radius at the start and at the end of an arc
 CLOSE_TOLERANCE = 1e-3 # a path that ends in an arc this close to its start is closed (rounding of the G-code)
 TANGENT_TURN = 0.01 # corners with a smaller turn (radians) count as tangent, rounded coordinates never are exactly
+IN_LINE = np.cos(np.radians(1)) # cosine of the largest angle between two edges that are in line across a gap
 
 
 class PathError(ValueError):
@@ -786,3 +787,31 @@ def closest_intersection(a, b, near):
     if not points:
         return None
     return min(points, key=lambda point: np.linalg.norm(point - near))
+
+
+def in_line(before, after):
+    # whether a straight line goes on from one segment to the other across a gap
+    gap = after.start - before.end
+    if np.linalg.norm(gap) < 1e-6:
+        return False
+    direction = unit(gap)
+    return bool(before.tangent_end() @ direction > IN_LINE and after.tangent_start() @ direction > IN_LINE)
+
+
+def merged(segments):
+    # straight pieces in line as one
+    result = [segments[0]]
+    for segment in segments[1:]:
+        last = result[-1]
+        if not last.is_arc() and not segment.is_arc() and last.tangent_end() @ segment.tangent_start() > 1 - 1e-10:
+            result[-1] = Segment(last.start, segment.end)
+        else:
+            result.append(segment)
+    return result
+
+
+def beyond_ends(path, distance):
+    # an open path made longer at both ends, so that the cutter goes down and up beside the part
+    start, end = path.segments[0], path.segments[-1]
+    return Path(merged([Segment(start.start - start.tangent_start() * distance, start.start), *path.segments,
+                        Segment(end.end, end.end + end.tangent_end() * distance)]))

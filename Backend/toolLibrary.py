@@ -25,6 +25,7 @@ class Cutter:
         self.values = {key: field[3] for key, field in self.fields.items()}
         self.shank_diameter = None # None: the same as the diameter (and it follows it)
         self.corner_radius = 0.0 # at the tip, CAM only
+        self.flank_angle = 90.0 # less for a dovetail cutter, CAM only
 
     def label(self):
         if self.name:
@@ -37,7 +38,8 @@ class Cutter:
 
     # the geometry as the pages show it: key, label (the machine's values, then the ones only the CAM uses)
     ROWS = [(key, field[1]) for key, field in fields.items()] + [("corner_radius", tr("Corner Radius")),
-                                                                  ("shank_diameter", tr("Shank Diameter"))]
+                                                                  ("shank_diameter", tr("Shank Diameter")),
+                                                                  ("flank_angle", tr("Flank Angle"))]
 
     def value(self, key):
         # a value of ROWS
@@ -45,6 +47,8 @@ class Cutter:
             return self.corner_radius
         if key == "shank_diameter":
             return self.shank()
+        if key == "flank_angle":
+            return self.flank_angle
         return self.values[key]
 
     def set_geometry(self, key, value):
@@ -56,6 +60,10 @@ class Cutter:
             self.values[key] = round(value)
         elif value < 0 or (value == 0 and key in ("diameter", "shank_diameter")):
             return False
+        elif key == "flank_angle":
+            if not 10 <= value <= 90:
+                return False
+            self.flank_angle = float(value)
         elif key == "corner_radius":
             self.corner_radius = float(value)
         elif key == "shank_diameter":
@@ -81,6 +89,8 @@ class Cutter:
             data["shank_diameter"] = self.shank_diameter
         if self.corner_radius:
             data["corner_radius"] = self.corner_radius
+        if self.flank_angle != 90:
+            data["flank_angle"] = self.flank_angle
         return data
 
     @classmethod
@@ -93,6 +103,7 @@ class Cutter:
         if data.get("shank_diameter") is not None:
             cutter.shank_diameter = float(data["shank_diameter"])
         cutter.corner_radius = float(data.get("corner_radius", 0.0))
+        cutter.flank_angle = float(data.get("flank_angle", 90.0))
         return cutter
 
 
@@ -279,6 +290,7 @@ class ToolLibrary:
         new_cutter.values = dict(cutter.values)
         new_cutter.shank_diameter = cutter.shank_diameter
         new_cutter.corner_radius = cutter.corner_radius
+        new_cutter.flank_angle = cutter.flank_angle
         for entry in self.data_of_cutter(cutter.id):
             copy = self.set_cutting_data(new_cutter.id, entry.material)
             copy.values, copy.comment = dict(entry.values), entry.comment
@@ -388,6 +400,7 @@ class ToolLibrary:
         result.values["length"] = tool.length
         result.shank_diameter = cutter.shank()
         result.corner_radius = cutter.corner()
+        result.flank_angle = cutter.flank_angle
         result.limits = self.limits()
         return result
 

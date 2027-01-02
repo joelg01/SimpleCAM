@@ -2,7 +2,7 @@ import numpy as np
 from PySide6.QtWidgets import QMessageBox
 
 from Backend.cycle import Cycle
-from Backend.contours import FACE, POCKET, ContourSelection
+from Backend.contours import FACE, POCKET, UNDERCUT, ContourSelection
 from Backend.Cycles.cycleResetRotation import CycleResetRotation
 from Backend.sideSelection import SideSelection, find_rotation, rotate_cycle, turned_to
 from Backend.history import History
@@ -104,6 +104,8 @@ class MainPageHandler:
         top, lost, chosen = side.cycle.value("Z"), 0, []
         if kind == FACE:
             made = side.face_cycles(radius, block, stock_top)
+        elif kind == UNDERCUT:
+            made = side.undercut_cycles(self.section_tool(end, library))
         else:
             if kind == POCKET:
                 chosen, lost = side.pockets()
@@ -142,6 +144,10 @@ class MainPageHandler:
             cycles = self.contour_selection().face_cycles(radius, stock if stock is not None and stock.valid() else None)
             self.insert_made(cycles, drawing, end)
             return cycles, 0, False
+        if kind == UNDERCUT:
+            cycles = self.contour_selection().undercut_cycles(self.section_tool(end, library))
+            self.insert_made(cycles, drawing, end)
+            return cycles, 0, False
         if kind == POCKET:
             chosen, lost = self.contour_selection().pockets()
         else:
@@ -149,6 +155,12 @@ class MainPageHandler:
         cycles = [contour.cycle(kind, drawing.value("Z"), radius, islands) for contour, islands in chosen]
         self.insert_made(cycles, drawing, end)
         return cycles, lost, kind == POCKET and any(contour.open_side for contour, _ in chosen)
+
+    def section_tool(self, end, library):
+        # the Tool a cycle inserted at end uses, with default cutting data if it has none for the material, or None
+        program = self.active_program
+        number = program.active_tool(end - 1)
+        return program.library_tool(end - 1, library) or (library.geometry(number) if number is not None else None)
 
     def insert_made(self, cycles, drawing, end):
         self.change_level(cycles, drawing.level)

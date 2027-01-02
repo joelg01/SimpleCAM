@@ -21,6 +21,7 @@ POINTS_PER_RADIUS = 30 # grid points over the radius of the smallest tool, so th
 MAX_POINTS = 500_000 # of a grid, a large stock gets a coarser one
 MAX_POINTS_TOTAL = 1_500_000 # of all grids together
 MIN_POINTS = 150_000 # a small stock with a large tool still gets this fine
+UNDER_TOLERANCE = 1e-3 # mm, material this much over the cutting edges is still cut
 CORNER_STEPS = 12 # positions of a tool with a corner radius on a ramp that are tried per point, also in stockKernels.py
 CHECKPOINTS = 40 # stored surfaces over the program, going back starts from the one before
 WORK_POINTS = 1_000_000 # grid points the compiled code looks at before work() looks at the time, about a millisecond
@@ -103,7 +104,7 @@ class HeightMap:
             self.stored = heights
             self.changed = [0, len(self.ys)]
 
-    def sweep(self, start, end, radius, corner):
+    def sweep(self, start, end, radius, corner, neck, cutter, taper):
         # lowers the surface to the tool tip along a straight move. At each point the tool covers on the way its lowest
         # height counts: on a ramp that is at the last moment it covers the point going down, the first going up
         cover = self.cover(start, end, radius, corner)
@@ -111,18 +112,26 @@ class HeightMap:
             return
         j0, j1, i0, i1, distance, height = cover
         area = self.heights[j0:j1, i0:i1]
+        where = distance <= radius * radius
+        if neck < radius:
+            # a slitting, T-slot or dovetail cutter: beside its neck only what the cutting edges reach, the material above
+            # them stays (what is cut under it isn't seen from above). taper: how much the radius shrinks per mm of height
+            edge = cutter if taper <= 0 else np.minimum(cutter, (radius - np.sqrt(distance)) / taper)
+            where &= (distance <= neck * neck) | (area <= max(start[2], end[2]) + edge + UNDER_TOLERANCE)
         np.minimum(area, np.maximum(height, self.bottom).astype(np.float32) if np.ndim(height) else height, out=area,
-                   where=distance <= radius * radius)
+                   where=where)
         self.stored = None
         self.changed = [min(self.changed[0], j0), max(self.changed[1], j1)] if self.changed else [j0, j1]
 
-    def sweep_moves(self, starts, ends, first, last, radius, corner):
-        # sweep() for the moves first to last - 1 of the arrays or only some of them, returns the next move
+    def sweep_moves(self, starts, ends, first, last, tool):
+        # sweep() with the tool of a Run for the moves first to last - 1 of the arrays or only some of them, returns the next
+        # move
+        cutter = tool.radius, tool.corner, tool.shank, tool.cutter, tool.taper
         if kernels is None:
-            self.sweep(starts[first].tolist(), ends[first].tolist(), radius, corner)
+            self.sweep(starts[first].tolist(), ends[first].tolist(), *cutter)
             return first + 1
         following, j0, j1 = kernels.sweep_moves(self.heights, self.xs, self.ys, self.bottom, self.top, starts, ends, first,
-                                                last, radius, corner, WORK_POINTS)
+                                                last, *cutter, WORK_POINTS)
         if j1:
             self.stored = None
             self.changed = [min(self.changed[0], j0), max(self.changed[1], j1)] if self.changed else [j0, j1]
@@ -438,7 +447,7 @@ class MaterialRemoval:
             tool, height_map = self.timeline.runs[run], self.maps[self.run_maps[run]]
             last = min(self.run_segments[run + 1] if run + 1 < len(self.run_segments) else len(self.starts), self.target,
                        (self.done // self.spacing + 1) * self.spacing)
-            self.done = height_map.sweep_moves(self.starts, self.ends, self.done, last, tool.radius, tool.corner)
+            self.done = height_map.sweep_moves(self.starts, self.ends, self.done, last, tool)
             if self.done % self.spacing == 0 and self.done not in self.checkpoints:
                 self.checkpoints[self.done] = self.stored_maps()
             if time.perf_counter() > stop:
@@ -449,7 +458,7 @@ class MaterialRemoval:
                 run = self.run_of(self.target)
                 tool, height_map = self.timeline.runs[run], self.maps[self.run_maps[run]]
                 height_map.sweep_moves(self.starts[self.target:self.target + 1], (self.tip @ height_map.rotation)[None], 0, 1,
-                                       tool.radius, tool.corner)
+                                       tool)
             self.tip_cut = True
         return True
 

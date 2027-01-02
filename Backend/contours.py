@@ -10,6 +10,7 @@ from Backend.dxfDrawing import middle_point
 from Backend.faceCut import face_cycle
 from Backend.i18n import tr
 from Backend.profilePath import PathError
+from Backend.undercut import undercut_cycles
 
 
 # Makes cycles from the contours chosen in a drawing (CycleDxfDrawing). A cycle gets a copy of the geometry in its own
@@ -17,6 +18,7 @@ from Backend.profilePath import PathError
 
 # what a contour can become, the closed ones first
 POCKET, FACE, INSIDE, OUTSIDE, DRILL, LEFT, RIGHT = "pocket", "face", "inside", "outside", "drill", "left", "right"
+UNDERCUT = "undercut" # the edges of a surface under other material
 INSIDE_TOLERANCE = 0.01 # how far a contour can stick out of one it is inside
 CIRCLE_TOLERANCE = 1e-3 # between the centers and radii of arcs that are one circle
 
@@ -28,6 +30,7 @@ class Contour:
         self.height = height # of a contour of a STEP part: its floor below the top of the part, else None
         self.open_side = any(open_sides) # a floor of the part ends there without a wall, at least on one side
         self.segment_open = [False] * len(path.segments) # which segments are such sides
+        self.segment_covered = [False] * len(path.segments) # which ones lie under other material of the part
         self.falls = all(open_sides) # on all sides: e.g. a hole in the floor of a pocket, not an island
         self.closed = path.closed()
         self.circle = self.find_circle() # (center, radius) of a full circle, also one of several arcs, else None
@@ -69,7 +72,14 @@ class Contour:
         size = area.area()
         return size < 0.999 * other.section().area() and (area - other.section()).area() <= 1e-3 * size
 
+    def covered(self):
+        return any(self.segment_covered)
+
     def possible(self, kind):
+        if kind == UNDERCUT:
+            return self.covered()
+        if self.covered() and kind not in (POCKET, FACE):
+            return False # a normal tool would cut into the material above, a pocket only clears what is free
         if kind in (LEFT, RIGHT):
             return not self.closed
         return self.closed and (kind != DRILL or self.circle is not None)
@@ -178,13 +188,52 @@ class ContourSelection:
         height = drawing.height(min(group))
         contour = Contour(path, None if height is None else height * self.cycle.value("SCALE"),
                           [index in drawing.open_sides for index in group])
-        if contour.open_side:
+        if contour.open_side or group & drawing.covered:
             matrix, offset = self.cycle.placement()
-            middles = np.array([matrix @ middle_point(drawing.segments[index]) + offset for index in group])
-            opened = [index in drawing.open_sides for index in group]
-            contour.segment_open = [opened[int(np.argmin(np.linalg.norm(middles - middle_point(segment), axis=1)))]
-                                    for segment in path.segments]
+            indices = list(group)
+            middles = np.array([matrix @ middle_point(drawing.segments[index]) + offset for index in indices])
+            source = [indices[int(np.argmin(np.linalg.norm(middles - middle_point(segment), axis=1)))]
+                      for segment in path.segments]
+            contour.segment_open = [index in drawing.open_sides for index in source]
+            contour.segment_covered = [index in drawing.covered for index in source]
         return contour
+
+    def free_parts(self, contour):
+        # what the tool sees from above of a surface that is partly covered: [(Contour, its islands)]
+        drawing = self.cycle.shown()
+        matrix, offset = self.cycle.placement()
+        loops = []
+        for height, path, opened in drawing.free:
+            height *= self.cycle.value("SCALE")
+            if abs(height - contour.height) > 1e-6:
+                continue
+            loop = Contour(path.transformed(lambda p: matrix @ p + offset, lambda v: matrix @ v), height, opened)
+            loop.segment_open = list(opened)
+            if loop.inside(contour) or abs(loop.section().area() - contour.section().area()) < 1e-3:
+                loops.append(loop)
+        around = {loop: [other for other in loops if other is not loop and loop.inside(other)] for loop in loops}
+        return [(loop, [other for other in loops if loop in around[other] and len(around[other]) == len(around[loop]) + 1
+                        and not other.falls]) for loop in loops if len(around[loop]) % 2 == 0]
+
+    def undercut_cycles(self, tool):
+        # the cycles for the covered edges of the chosen contours, raises PathError
+        drawing = self.cycle.shown()
+        solid = self.cycle.solid()
+        if solid is None:
+            raise PathError(tr("STEP files need the Python package cadquery-ocp-novtk (see requirements.txt)."))
+        matrix, offset = self.cycle.placement()
+        cycles = []
+        for group, path in drawing.loops():
+            picked = group & self.elements
+            if not picked & drawing.covered or not group <= drawing.surfaces:
+                continue
+            surface = self.contour(path.transformed(lambda p: matrix @ p + offset, lambda v: matrix @ v), group)
+            middles = np.array([matrix @ middle_point(drawing.segments[index]) + offset for index in picked])
+            chosen = [bool(np.linalg.norm(middles - middle_point(segment), axis=1).min() < INSIDE_TOLERANCE)
+                      for segment in surface.path.segments]
+            free = [loop for outer, islands in self.free_parts(surface) for loop in (outer, *islands)]
+            cycles += undercut_cycles(surface, free, chosen, self.cycle.value("Z"), tool, solid[0])
+        return cycles
 
     def faces(self):
         """
@@ -215,7 +264,7 @@ class ContourSelection:
         result = []
         for group, path in found:
             contour = self.contour(path.transformed(lambda p: matrix @ p + offset, lambda v: matrix @ v), group)
-            result.append((contour, self.others_inside(contour, ())[0]))
+            result += self.free_parts(contour) if contour.covered() else [(contour, self.others_inside(contour, ())[0])]
         return result
 
     def face_cycles(self, tool_radius, stock, stock_top = None):
@@ -253,6 +302,9 @@ class ContourSelection:
                               and pocket in around[contour]]) for pocket in pockets], 0
         result, lost = [], 0
         for contour in chosen:
+            if contour.covered():
+                result += self.free_parts(contour)
+                continue
             islands, open_lines = self.others_inside(contour)
             result.append((contour, islands))
             lost += open_lines
@@ -301,6 +353,11 @@ def lowest_element_at(drawing, point, tolerance):
     return int(owners[near[np.argmin(drawing.piece_heights()[near])]])
 
 
+def seen_at(drawing, height, point):
+    # whether a point of a partly covered floor is in the part of it that is seen from above
+    return sum(Contour(path).contains(point) for z, path, _ in drawing.free if abs(z - height) < 1e-6) % 2 == 1
+
+
 def surface_at(drawing, point):
     """
     An element around the surface of a part at a point of the drawing, -1 beside the part and in a hole: the innermost
@@ -308,7 +365,8 @@ def surface_at(drawing, point):
     """
     if drawing is None or not drawing.surfaces:
         return -1
-    around = [(abs(path.signed_area()), group) for group, path in drawing.loops() if Contour(path).contains(point)]
+    around = [(abs(path.signed_area()), group) for group, path in drawing.loops() if Contour(path).contains(point)
+              and (not group & drawing.covered or seen_at(drawing, drawing.height(min(group)), point))]
     if not around:
         return -1
     smallest = min(area for area, _ in around)

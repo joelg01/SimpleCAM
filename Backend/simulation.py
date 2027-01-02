@@ -24,9 +24,10 @@ MAX_CUT_COPIES = 4
 
 # a cycle with moves: its row, start and end in s, the radius and corner radius of its tool, the direction up the tool
 # on the part and the rotation of its Frame (program to part), the length of the tool from the spindle nose, the length of
-# its cutting edges and the radius of its shank above them, and the angles (A, B, C)
+# its cutting edges and the radius of its shank above them, the angles (A, B, C), and how much the radius of a dovetail
+# cutter shrinks per mm of height (taper)
 Run = namedtuple("Run", ["row", "start", "end", "radius", "corner", "length", "cutter", "shank", "angles", "axis",
-                         "rotation"])
+                         "rotation", "taper"])
 # a cycle whose moves can't be calculated
 Skipped = namedtuple("Skipped", ["row", "reason"])
 # the simulation at one time. part: the tool tip on the part, axis: direction up the tool, segment: index of the running
@@ -92,7 +93,7 @@ class Timeline:
                     shank = tool.shank_diameter / 2 if tool.shank_diameter else radius
                     self.runs.append(Run(row, first, len(self._kinds), radius, min(tool.corner_radius, radius), tool.values["length"],
                                          tool.values["cutter_length"], shank, (frame.a, frame.b, frame.c),
-                                         frame.tool_axis(), frame.rotation))
+                                         frame.tool_axis(), frame.rotation, tool.taper()))
             elif cycles[row].pattern or cycles[row].reference:
                 continue # the cycles in a pattern have the moves, a drawing has none
             elif cycles[row].makes_toolpath():

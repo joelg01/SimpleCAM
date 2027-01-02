@@ -10,6 +10,7 @@ from Backend.Cycles.cycleResetRotation import CycleResetRotation
 from Backend.Cycles.cycleRotateAxes import CycleRotateAxes
 from Backend.Cycles.cycleToolChange import CycleToolChange
 from Backend.machineKinematics import MachineKinematics
+from Backend.profilePath import PathError
 from Backend.rotaryFrame import IDENTITY
 from Backend.stock import Stock
 from Backend.i18n import tr
@@ -184,11 +185,24 @@ class Program:
             try:
                 cut = cycle.cut(self.tool_radius(index, library), self.parents(index))
                 if cut is not None:
-                    cut = cut._replace(frame=frame, copies=tuple(self.copy_frames(index, frame)[1:]))
+                    cut = cut._replace(frame=frame, copies=tuple(self.copy_frames(index, frame)[1:]),
+                                       undercut=self.undercuts(index, library))
             except (KeyError, ValueError, TypeError):
                 cut = None
             cuts.append(cut)
         return cuts
+
+    def undercuts(self, index, library):
+        # Cut.undercut of the cycle with its copies
+        cycle = self.program_array[index]
+        if not cycle.params.get("UNDERCUT", (None, 0))[1]:
+            return ()
+        number = self.active_tool(index)
+        tool = self.library_tool(index, library) or (library.geometry(number) if number is not None else None)
+        try:
+            return tuple(filter(None, (copy.undercut(tool) for copy in cycle.copies(self.parents(index)))))
+        except PathError:
+            return ()
 
     def stock_block(self, cuts):
         # the raw material of the 3D view: the defined stock if it is valid, else the block around the cuts (None without any)

@@ -9,7 +9,7 @@ from Backend.cycleMoves import ToolData, finish_allowance, finish_offsets
 from Backend.cutShapes import Polygons, arc
 from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
-from Backend.profilePath import Path, PathError, Segment, closed_polygons, cross, left_normal, number
+from Backend.profilePath import Path, PathError, Segment, beyond_ends, closed_polygons, cross, left_normal, number
 from Backend.toolpath import TRAVEL_FEED
 from Backend.i18n import tr
 
@@ -33,7 +33,7 @@ class CycleMillProfile(Cycle):
     moves = True # the moves come from write_toolpath
     text_params = ["PATH"]
     drawing_params = ["PATH"]
-    bool_params = ["RIGHT", "RETURN_PATH", "FREE"]
+    bool_params = ["RIGHT", "RETURN_PATH", "FREE", "UNDERCUT"]
     _default_params = {
         "PATH": [tr("Path"), "G1 X0 Y0\nG1 X40 Y0\nG3 X50 Y10 I0 J10\nG1 X50 Y30"],
         "RIGHT": [tr("Material on the Right"), 0],
@@ -43,6 +43,7 @@ class CycleMillProfile(Cycle):
         "STOCK_XY": [tr("Stock in XY"), 5],
         "RETURN_PATH": [tr("Return along Path"), 0],
         "FREE": [tr("Free beyond Stock"), 0],
+        "UNDERCUT": [tr("Undercut"), 0],
         "FINISH_ALLOWANCE": [tr("Finishing Allowance"), 0.1],
         "FINISH_PASSES": [tr("Finishing Passes"), 1],
     }
@@ -72,6 +73,11 @@ class CycleMillProfile(Cycle):
         'FREE': tr('Free beyond Stock: **only for a closed path**. On: there is no material beyond Stock in XY (e.g. a pocket that '
                 'is already roughed), so the tool takes the full depth steps. Off: the material is solid, the tool cuts with '
                 'its full width and takes smaller depth steps, like Mill Slot.'),
+        'UNDERCUT': tr('Undercut: mills under other material with a slitting, T-slot or dovetail cutter, **only along an open '
+                       'path**. The whole Stock in Z is cut at once, and the cutter goes down and up beyond both ends of the '
+                       'path: **there must be room beside the part**. **The way for its neck has to be milled before**, and '
+                       'Stock in XY is the width under the material. The cutter needs a Shank Diameter (its neck) smaller '
+                       'than its Diameter.'),
     }
 
     def sketch_xy(self):
@@ -238,11 +244,10 @@ class CycleMillProfile(Cycle):
             return closed_toolpath(path, self.side(), distance, z0, stock_z, stock_xy, bool(self.value("FREE")), tool,
                                    z_save, CLEARANCE_Z, allowance, len(finishing))
 
-        passes_z = math.ceil(stock_z / tool.values["step_z"])
-        step_z = stock_z / passes_z
-        step_xy = min(tool.values["cutting_area"] / min(step_z, stock_z), r_tool * 1.5)
-        passes_xy = math.ceil((stock_xy - allowance) / step_xy)
-        step_xy = (stock_xy - allowance) / passes_xy
+        undercut = bool(self.value("UNDERCUT"))
+        if undercut:
+            path = beyond_ends(path, r_tool + SAFE_DISTANCE_XY)
+        passes_z, step_z, passes_xy, step_xy = self.steps(tool, allowance)
 
         side = self.side()
         offsets = {} # side step: path of the tool center
@@ -294,7 +299,7 @@ class CycleMillProfile(Cycle):
         def point(p):
             return f"G1 X{number(p[0])} Y{number(p[1])}"
 
-        return_path = bool(self.value("RETURN_PATH"))
+        return_path = bool(self.value("RETURN_PATH")) and not undercut # it could touch the material above
         passes = [(allowance + (passes_xy - 1 - j) * step_xy, step_xy + SAFE_DISTANCE_XY,
                    z0 + (passes_z - 1 - i) * step_z, "ROUGH")
                   for i in range(passes_z) for j in range(passes_xy)] # (side step, lead, depth, feed)
@@ -336,6 +341,37 @@ class CycleMillProfile(Cycle):
                 previous_z = None
         return lines
 
+    def steps(self, tool, allowance):
+        # (number of depth steps, their height, number of side steps, their width) of the roughing of an open path
+        stock_z = self.value("STOCK_Z")
+        # under other material all at once: higher up the cutter would cut into that
+        passes_z = 1 if self.value("UNDERCUT") else math.ceil(stock_z / tool.values["step_z"])
+        step_z = stock_z / passes_z
+        step_xy = min(tool.values["cutting_area"] / min(step_z, stock_z), tool.values["diameter"] / 2 * 1.5)
+        passes_xy = max(math.ceil((self.value("STOCK_XY") - allowance) / step_xy), 1)
+        return passes_z, step_z, passes_xy, (self.value("STOCK_XY") - allowance) / passes_xy
+
+    def center_lines(self, tool):
+        # points of the way of the tool center along each side step of an Undercut, the finished wall first
+        values = {key: self.value(key) for key in ("FINISH_ALLOWANCE", "FINISH_PASSES", "STOCK_Z")}
+        allowance = finish_allowance(values, tool.values["cutting_area"])
+        _, _, passes, step = self.steps(tool, allowance)
+        r_tool = tool.values["diameter"] / 2
+        path = beyond_ends(self.path(), r_tool + SAFE_DISTANCE_XY)
+        distance = r_tool + self.value("OFFSET")
+        return [path.offset(self.side() * (distance + side)).points()
+                for side in (0.0, *(allowance + k * step for k in range(passes)))]
+
+    def undercut_errors(self, tool):
+        if not self.value("UNDERCUT"):
+            return []
+        if self.path().closed():
+            return [CycleError(tr("Undercut needs an open path, the cutter goes down beyond its ends."), "UNDERCUT")]
+        if tool is not None and not tool.undercuts():
+            return [CycleError(tr("Undercut needs a cutter with a neck: T{number} has a Shank Diameter that isn't smaller "
+                                  "than its Diameter.").format(number=tool.number), "UNDERCUT")]
+        return []
+
     def errors(self, tool):
         errors = self.stock_z_errors(tool)
         if self.value("STOCK_XY") < 0.1:
@@ -346,6 +382,7 @@ class CycleMillProfile(Cycle):
         except PathError as error:
             errors.append(CycleError(error.text, "PATH"))
             return errors
+        errors += self.undercut_errors(tool)
         if tool is None:
             return errors # all_errors() says that the tool is missing
         r_tool = tool.values["diameter"] / 2
@@ -447,6 +484,13 @@ class CycleMillProfile(Cycle):
         except PathError:
             return None
         return Polygons(polygons) if polygons else None
+
+    def undercut(self, tool):
+        # for the 3D view: (center lines, ((height, radius) at the tip and at the top of the cutter)), None for a normal cut
+        if not self.value("UNDERCUT") or tool is None or self.path().closed():
+            return None
+        r, length = tool.values["diameter"] / 2, tool.values["cutter_length"]
+        return self.center_lines(tool), ((0.0, r), (length, max(r - length * tool.taper(), 0.01)))
 
     def paint_icon(self, painter):
         # a band along a path of lines and an arc

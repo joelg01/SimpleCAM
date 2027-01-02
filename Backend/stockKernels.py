@@ -10,6 +10,7 @@ import math
 import numpy as np
 from numba import njit
 
+UNDER_TOLERANCE = 1e-3 # mm, like in materialRemoval.py
 CORNER_STEPS = 12 # like in materialRemoval.py, not imported: the cache only notices changes of this file
 
 F = np.float32
@@ -72,7 +73,7 @@ def area(xs, ys, start, end, radius):
 
 
 @njit(cache=True)
-def sweep(heights, xs, ys, bottom, top, start, end, radius, corner):
+def sweep(heights, xs, ys, bottom, top, start, end, radius, corner, neck, cutter, taper):
     # HeightMap.sweep: (first row, row after the last, points looked at), rows 0, 0 if nothing was lowered
     z0, z1 = start[2], end[2]
     if min(z0, z1) >= top:
@@ -86,6 +87,8 @@ def sweep(heights, xs, ys, bottom, top, start, end, radius, corner):
     moves = square >= 1e-12
     sloped = moves and abs(dz) >= 1e-9
     limit = F(radius * radius)
+    under = neck < radius
+    reach = F(max(z0, z1) + UNDER_TOLERANCE)
     low32, bottom32, dx32, dy32, square32 = F(low), F(bottom), F(dx), F(dy), F(square)
     rows0, rows1 = 0, 0
     for j in range(j0, j1):
@@ -97,7 +100,7 @@ def sweep(heights, xs, ys, bottom, top, start, end, radius, corner):
             continue # nothing left in this row
         y = ys[j] - F(start[1])
         lowered = 0
-        if not sloped and corner <= 0:
+        if not sloped and corner <= 0 and not under:
             for i in range(len(row)):
                 distance = squared_distance(xs[i0 + i] - F(start[0]), y, dx32, dy32, square32, moves)
                 old = row[i]
@@ -112,6 +115,13 @@ def sweep(heights, xs, ys, bottom, top, start, end, radius, corner):
                 distance = squared_distance(x, y, dx32, dy32, square32, moves)
                 if distance > limit:
                     continue
+                if under and distance > F(neck * neck):
+                    # beside the neck only what the cutting edges reach, material above them stays
+                    edge = F(cutter)
+                    if taper > 0:
+                        edge = min(edge, (F(radius) - math.sqrt(distance)) / F(taper))
+                    if row[i] > reach + edge:
+                        continue
                 if sloped:
                     height = ramp_height(x, y, F(z0), dx32, dy32, F(dz), square32, radius, corner, False)
                 else:
@@ -172,12 +182,13 @@ def material_over(heights, xs, ys, bottom, top, start, end, radius, corner, lift
 
 
 @njit(f"Tuple((int64, int64, int64))({HEIGHTS}, {LINE}, {LINE}, float64, float64, {POINTS}, {POINTS}, int64, int64, "
-      "float64, float64, int64)", cache=True)
-def sweep_moves(heights, xs, ys, bottom, top, starts, ends, first, last, radius, corner, most):
+      "float64, float64, float64, float64, float64, int64)", cache=True)
+def sweep_moves(heights, xs, ys, bottom, top, starts, ends, first, last, radius, corner, neck, cutter, taper, most):
     # cuts the moves first to last - 1, or fewer once most points were looked at: (the next move, rows changed)
     rows0, rows1, looked = 0, 0, 0
     for index in range(first, last):
-        j0, j1, count = sweep(heights, xs, ys, bottom, top, starts[index], ends[index], radius, corner)
+        j0, j1, count = sweep(heights, xs, ys, bottom, top, starts[index], ends[index], radius, corner, neck,
+                              cutter, taper)
         if j1:
             rows0, rows1 = (min(rows0, j0), max(rows1, j1)) if rows1 else (j0, j1)
         looked += count + 50 # a move beside the stock isn't free
@@ -187,9 +198,9 @@ def sweep_moves(heights, xs, ys, bottom, top, starts, ends, first, last, radius,
 
 
 @njit(f"int64({HEIGHTS}, {LINE}, {LINE}, float64, float64, {POINTS}, {POINTS}, boolean[::1], int64, int64, float64, float64, "
-      f"boolean, float64, float64, float64, float64, {POINTS}, {POINTS}, boolean, int8[::1])", cache=True)
+      f"boolean, float64, float64, float64, float64, float64, {POINTS}, {POINTS}, boolean, int8[::1])", cache=True)
 def check_moves(heights, xs, ys, bottom, top, starts, ends, travel, first, last, radius, corner, has_shank, shank, cutter,
-                edge, tolerance, enter, leave, stop, found):
+                taper, edge, tolerance, enter, leave, stop, found):
     # the loop of collisions.tool_collisions for one run: checks each move, then cuts it. found[move]: 1 a travel move
     # into the material, 2 the shank touches it, 0 none. stop: ends before cutting the first move where something was
     # found. Returns the next move
@@ -203,5 +214,5 @@ def check_moves(heights, xs, ys, bottom, top, starts, ends, travel, first, last,
             found[index] = 2
         if stop and found[index]:
             return index
-        sweep(heights, xs, ys, bottom, top, start, end, radius, corner)
+        sweep(heights, xs, ys, bottom, top, start, end, radius, corner, shank, cutter, taper)
     return last

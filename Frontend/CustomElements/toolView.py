@@ -132,7 +132,7 @@ class ToolView(QWidget):
             shank_top = self.holder_length - self.collet_depth
             if tip - cutter > shank_top:
                 painter.drawRect(QRectF(-rs, shank_top, shank, tip - cutter - shank_top))
-            cutter_path = self.cutter_path(r, tip, cutter, rc)
+            cutter_path = self.cutter_path(r, tip, cutter, rc, self.tool.taper())
             painter.setBrush(self.color_cutter)
             painter.drawPath(cutter_path)
             # flutes as diagonal lines
@@ -167,8 +167,8 @@ class ToolView(QWidget):
                 painter.setPen(self.pen("diameter"))
                 painter.drawLine(QPointF(-r, tip - cutter), QPointF(-r, tip))
                 painter.drawLine(QPointF(r, tip - cutter), QPointF(r, tip))
-            elif self.key == "cutter_length":
-                painter.setPen(self.pen("cutter_length"))
+            elif self.key in ("cutter_length", "flank_angle"):
+                painter.setPen(self.pen(self.key))
                 painter.drawPath(cutter_path)
             elif self.key == "corner_radius" and rc > 0:
                 painter.setPen(self.pen("corner_radius"))
@@ -276,10 +276,11 @@ class ToolView(QWidget):
                  f"{values['cutting_speed']:g} m/min")
 
     @staticmethod
-    def cutter_path(r, tip, cutter, rc):
-        # outline of the cutting part, the corners at the tip rounded with rc
-        path = QPainterPath(QPointF(-r, tip - cutter))
-        path.lineTo(r, tip - cutter)
+    def cutter_path(r, tip, cutter, rc, taper):
+        # outline of the cutting part, the corners at the tip rounded with rc, narrower towards the top with a taper
+        upper = max(r - cutter * taper, 0.1)
+        path = QPainterPath(QPointF(-upper, tip - cutter))
+        path.lineTo(upper, tip - cutter)
         path.lineTo(r, tip - rc)
         if rc > 0:
             path.arcTo(QRectF(r - 2 * rc, tip - 2 * rc, 2 * rc, 2 * rc), 0, -90)

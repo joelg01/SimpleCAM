@@ -23,7 +23,8 @@ CycleError = namedtuple("CycleError", ["text", "key"], defaults=[None])
 # material a cycle removes: its area (Backend/cutShapes.py), the floor Z, the top of the material Z + STOCK_Z,
 # and the Frame that places these program coordinates on the part
 # copies: the frames a rotary pattern repeats it in besides that
-class Cut(namedtuple("Cut", ["shape", "z", "top", "frame", "copies"], defaults=[IDENTITY, ()])):
+# undercut: what a cutter does under other material, [(center lines, the ends of its profile)] of Cycle.undercut()
+class Cut(namedtuple("Cut", ["shape", "z", "top", "frame", "copies", "undercut"], defaults=[IDENTITY, (), ()])):
     def frames(self):
         return self.frame, *self.copies
 
@@ -518,6 +519,10 @@ class Cycle:
 
     def cut_shape(self, tool_radius):
         # area the cycle removes for the 3D view, the same outline as paint_xy. None: removes nothing
+        return None
+
+    def undercut(self, tool):
+        # see CycleMillProfile, None: everything above the floor is removed
         return None
 
     def cut(self, tool_radius, parents = ()):

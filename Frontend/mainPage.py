@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout, QListWidget, QListWidgetItem
     QMessageBox, QSizePolicy, QListView, QApplication
 
 from Backend.cycle import Cycle
-from Backend.contours import ContourSelection
+from Backend.contours import UNDERCUT, ContourSelection
 from Backend.Cycles.cycleDxfDrawing import CycleDxfDrawing
 from Backend.dxfDrawing import DxfError
 from Backend.i18n import tr
@@ -36,6 +36,7 @@ from Frontend.recentPrograms import add_recent_program, menu_labels, recent_prog
 from Frontend.CustomElements.userLabels import UserBigLabel
 
 
+UNDERCUT_LEFT = 0.2 # mm between a cutter and the edge under the material from which it is told
 ADD_CYCLE_KEY = "Ctrl+Shift+A"
 ADD_OTHER_KEY = "Ctrl+Shift+O"
 SHIFT_ALL_KEY = "Ctrl+Shift+T"
@@ -653,7 +654,12 @@ class MainPage(QWidget):
         if not cycles:
             return
         self.select_cycles(cycles, cycles[0])
-        if lost:
+        left = max(cycle.value("OFFSET") for cycle in cycles) if kind == UNDERCUT else 0
+        if left > UNDERCUT_LEFT:
+            self.show_problem(tr("This cutter only gets to {distance} mm from the edge under the material (Offset), closer it "
+                                 "would cut into the part. A thinner neck or a matching flank angle gets closer.").format(
+                distance=f"{left:g}"))
+        elif lost:
             self.show_problem(tr("{count} open lines inside the pocket aren't islands, it mills over them. Only closed "
                                  "contours stay standing.").format(count=lost))
         elif open_side:

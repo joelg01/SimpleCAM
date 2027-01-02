@@ -1,3 +1,5 @@
+import math
+
 from Backend.i18n import tr
 from Backend.machineLimits import DEFAULT_LIMITS
 
@@ -50,6 +52,10 @@ class Tool:
                           "collet. The same as the diameter unless you change it (smaller for a necked cutter, "
                           "larger for a small cutter on a 3 or 6 mm shank). For the drawing and the collision check "
                           "of the simulation, the machine doesn't use it."),
+        "flank_angle": tr("Flank Angle in degrees, between the face at the tip and the side of the cutter: **90 for a normal "
+                       "cutter, e.g. 60 for a dovetail cutter**, which is widest at the tip (its diameter). A cutter for "
+                       "undercuts (dovetail, T-slot, slitting cutter) also needs its thinner neck as the Shank Diameter and "
+                       "the height of its cutting edges as the Cutter Length. Only in the CAM, the machine doesn't use it."),
         "feed_per_tooth_finish": tr("Finishing Feed per Tooth in mm, for the finishing passes (the last pass along a "
                                  "finished wall or floor). Usually smaller than the feed per tooth."),
         "feed_per_tooth_plunge": tr("Plunge Feed per Tooth in mm, for moves down into the material: helix entries of the "
@@ -61,12 +67,25 @@ class Tool:
         self.name = name # only in the CAM, the machine doesn't store it
         self.material = "" # the material of the cutting data, for the comment in a program
         self.shank_diameter = None # of the cutter above the cutting part, only for the drawing (None: the diameter)
+        self.flank_angle = 90.0 # between the tip face and the side of the cutter, less than 90: a dovetail cutter; CAM only
         self.corner_radius = 0.0 # of the cutting edge at the tip, at most the radius (ball end mill); CAM only
         self.limits = DEFAULT_LIMITS # MachineLimits, the library sets those of the machine model
         self.values = {key: field[3] for key, field in self.fields.items()}
 
     def set_value(self, key, value):
         self.values[key] = self.fields[key][2](value)
+
+    def neck(self):
+        # radius of the shank above the cutting part
+        return (self.shank_diameter or self.values["diameter"]) / 2
+
+    def taper(self):
+        # how much smaller the radius of the cutting part gets per mm of height, 0 for a cylinder
+        return flank_taper(self.flank_angle)
+
+    def undercuts(self):
+        # whether it can mill under other material: a slitting, T-slot or dovetail cutter
+        return self.neck() < self.values["diameter"] / 2 - 1e-6
 
     def label(self):
         if self.name:
@@ -131,6 +150,10 @@ class Tool:
                 tool.set_value(key, data[key])
         tool.default_feeds(set(data), "feed_per_tooth_finish", "feed_per_tooth_plunge")
         return tool
+
+
+def flank_taper(angle):
+    return 0.0 if angle >= 90 else 1 / math.tan(math.radians(angle))
 
 
 def speed_and_feed(values, limits = DEFAULT_LIMITS):
