@@ -152,6 +152,7 @@ class MainPage(QWidget):
 
         # Connect Signals
         self.cycle_times.changed.connect(self.update_cycle_details)
+        self.cycle_times.warningsChanged.connect(self.show_warnings)
         self.cycles_list.action_requested.connect(self.list_action_requested)
         self.cycles_list.repeat_requested.connect(self.repeat_requested)
         self.cycles_list.cycles_dropped.connect(self.select_cycles) # keeps the dragged cycles selected
@@ -461,6 +462,12 @@ class MainPage(QWidget):
     def update_cycle_details(self):
         self.cycles_list.update_details()
         self.fit_cycles_width()
+
+    def show_warnings(self):
+        # other cycles mill into an imported part than before
+        self.cycles_list.mark_errors()
+        if self.hint_key is None and self.handler.pick_rows is None and not self.saved_timer.isActive():
+            self.show_cycle_hint()
 
     def set_hovered_cycle(self, index):
         # -1 for none. The stock isn't highlighted, it is the whole block
@@ -1029,18 +1036,19 @@ class MainPage(QWidget):
     def cycle_errors(self):
         return self.handler.active_program.errors(self.handler.active_cycle_index, self.library)
 
-    def show_hint(self, text, error = "", sketches = ()):
+    def show_hint(self, text, error = "", sketches = (), warning = ""):
         self.hint_key = None
-        self.hint_label.setText(text, error)
+        self.hint_label.setText(text, error, warning)
         self.hint_label.set_sketches(sketches)
 
     def show_cycle_hint(self):
-        # description of the selected cycle, its errors in red above it, its pictures left of it
+        # description of the selected cycle, its errors in red and its warning above it, its pictures left of it
         cycle = self.handler.active_cycle
         errors = self.cycle_errors()
         error = (tr("Error: ") + " ".join(error.text for error in errors)) if errors else ""
         off = "" if cycle.enabled else tr("**Turned off, the machine skips it** (tick it in the list to turn it on). ")
-        self.show_hint(f"**{cycle.name}:** {off}{cycle.description}", error, cycle.sketches(None))
+        self.show_hint(f"**{cycle.name}:** {off}{cycle.description}", error, cycle.sketches(None),
+                       cycle.part_warning if cycle.enabled else "")
         self.mark_error_parameters(errors)
 
     def mark_error_parameters(self, errors):

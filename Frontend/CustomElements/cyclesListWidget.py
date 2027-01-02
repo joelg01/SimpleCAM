@@ -50,6 +50,7 @@ class CyclesListWidget(QListWidget):
         self._hovered = -1 # row under the mouse, as last emitted
         self._highlighted = -1 # row highlighted for the cycle under the mouse in a view
         self._error_rows = set()
+        self._warning_rows = set()
         self._running = -1 # row the simulation runs
 
     def mousePressEvent(self, event):
@@ -99,7 +100,8 @@ class CyclesListWidget(QListWidget):
         elif row == self._running:
             item.setBackground(QColor(Colors.running))
         else:
-            item.setBackground(QColor(Colors.error) if row in self._error_rows else QBrush())
+            item.setBackground(QColor(Colors.error) if row in self._error_rows else
+                               QColor(Colors.warning) if row in self._warning_rows else QBrush())
 
     def program(self):
         return self.handler.get_active_program()
@@ -276,9 +278,10 @@ class CyclesListWidget(QListWidget):
                 self.style_row(i)
 
     def mark_errors(self):
-        # cycles the machine would refuse get a red background, the tooltip lists the errors
+        # cycles the machine would refuse get a red background, those that mill into an imported part an orange one. The
+        # tooltip has the reasons
         program = self.handler.get_active_program()
-        self._error_rows = set()
+        self._error_rows, self._warning_rows = set(), set()
         for i in range(self.count()):
             errors = program.errors(i, self.library)
             if errors:
@@ -286,7 +289,11 @@ class CyclesListWidget(QListWidget):
             if program.program_array[i].enabled:
                 # without errors what kind of cycle it is, if its name doesn't say it
                 cycle = program.program_array[i]
-                self.item(i).setToolTip("\n".join(error.text for error in errors) or (cycle.name if cycle.title else ""))
+                texts = [error.text for error in errors]
+                if cycle.part_warning:
+                    self._warning_rows.add(i)
+                    texts.append(cycle.part_warning)
+                self.item(i).setToolTip("\n".join(texts) or (cycle.name if cycle.title else ""))
             else:
                 self.item(i).setToolTip(tr("Turned off: the machine skips it. Tick it to turn it on."))
             self.paint_row(i)

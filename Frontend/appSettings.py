@@ -13,6 +13,8 @@ PERSPECTIVE_KEY = "perspective" # of the 3D views, as it was chosen last in one 
 
 MACHINE_KEY = "simulated_machine" # whether the simulation shows the machine model
 
+PART_KEY = "part" # whether the 3D view shows the finished part of a STEP import for all cycles
+
 SPINDLE_KEY = "spindle_rpm" # what the spindle speed of the machine page starts with
 
 
@@ -47,6 +49,14 @@ def saved_machine():
 
 def save_machine(shown):
     settings().setValue(MACHINE_KEY, shown)
+
+
+def saved_part():
+    return settings().value(PART_KEY, False, type=bool)
+
+
+def save_part(shown):
+    settings().setValue(PART_KEY, shown)
 
 
 def saved_spindle_rpm():

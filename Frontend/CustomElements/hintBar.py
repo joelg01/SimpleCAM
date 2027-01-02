@@ -66,8 +66,9 @@ class HintBar(QWidget):
         # **text** is shown bold, everything else as written
         return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(text)).replace("\n", "<br>")
 
-    def setText(self, text, error = ""):
-        # text: may mark the important parts as **bold**. error: shown in bold red above the text
+    def setText(self, text, error = "", warning = ""):
+        # text: may mark the important parts as **bold**. error: shown in bold red above the text, warning: below
+        # it on the warning color
         if self.success_shown:
             self.success_shown = False
             self.set_look(Colors.background_label, "normal")
@@ -75,5 +76,10 @@ class HintBar(QWidget):
             text = f'<b style="color: {Colors.error};">{html.escape(error)}</b><br>' + self.to_html(text)
         else:
             text = self.to_html(text)
+        if warning:
+            warning = (f'<span style="background-color: {Colors.warning}; color: {Colors.text};"><b>&nbsp;{html.escape(warning)}'
+                       f'&nbsp;</b></span><br>')
+            head, line, rest = text.partition("</b><br>") if error else ("", "", text)
+            text = head + line + warning + rest
         self.label.setTextFormat(Qt.RichText)
         self.label.setText(text)

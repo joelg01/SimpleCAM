@@ -9,11 +9,12 @@ import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 
 from Backend.contours import lowest_element_at, surface_at
+from Backend.partCheck import Parts, key
 from Backend.profilePath import PathError
 from Backend.solid import carve, in_air
 from Frontend import appSettings
 from Frontend.CustomElements.gridScene import GridScene
-from Frontend.CustomElements.heightMapItem import HeightMapItem
+from Frontend.CustomElements.heightMapItem import COVER_BACK, HeightMapItem, pushed_back
 from Frontend.CustomElements.toolpathItem import path_colors
 from Backend.i18n import tr
 from Frontend.colors import Colors
@@ -39,7 +40,7 @@ COLOR_CRASH = np.array([0.88, 0.12, 0.12]) # the tool and the parts of the machi
 REMOVAL_TIME = 0.015 # s per picture for removing material, after a jump in time the rest follows in the next pictures
 PATH_WIDTH = 1.5 # px of the moves of the simulation
 DRAWING_COLOR = (0.12, 0.12, 0.12, 1) # the elements of the DXF drawings
-PART_COLOR, PART_ALPHA = np.array([0.30, 0.62, 0.85]), 0.6 # the finished part of a selected STEP import
+PART_COLOR, PART_ALPHA = np.array([0.30, 0.62, 0.85]), 0.35 # the finished part of a STEP import, what the cycles mill shows through
 CONTOUR_COLOR = (1, 0, 0, 1) # the chosen contours of the selected import, like in the 2D views
 BESIDE_CLICK = [(x * d, y * d) for d in (3, 7) for x, y in ((-1, 0), (1, 0), (0, -1), (0, 1), (-.7, -.7), (.7, .7), (-.7, .7), (.7, -.7))]
 # px around a click whose faces are tried for a line near the click, see mouseReleaseEvent
@@ -154,16 +155,37 @@ def mesh_arrays(solid, cuts, selected, stock):
 
 
 class PartItem(gl.GLMeshItem):
-    """A solid seen through everything drawn before it, but not through itself."""
+    """
+    A solid seen through everything drawn before it, but not through itself, nor through the items of covers(): these
+    have a paint_cover() that only writes the depth
+    """
+    def __init__(self, covers, **options):
+        self.covers = covers
+        super().__init__(**options)
+
     def paint(self):
         GL.glDepthMask(GL.GL_TRUE)
         GL.glClear(GL.GL_DEPTH_BUFFER_BIT)
         GL.glColorMask(False, False, False, False) # first only the depth, then the color of the nearest faces
+        for item in self.covers():
+            item.paint_cover()
         super().paint()
         GL.glColorMask(True, True, True, True)
         GL.glDepthFunc(GL.GL_LEQUAL)
         super().paint()
         GL.glDepthFunc(GL.GL_LESS)
+
+
+class MilledCover(gl.GLMeshItem):
+    """The milled surfaces of the carved stock, not drawn itself: they cover the finished part behind them (PartItem)."""
+    def paint(self):
+        pass
+
+    def paint_cover(self):
+        super().paint()
+
+    def mvpMatrix(self):
+        return pushed_back(self, COVER_BACK)
 
 
 class CameraBar(QWidget):
@@ -241,7 +263,11 @@ class View3D(gl.GLViewWidget):
         self.addItem(self.axis_lines)
         self.tool = None # cylinder of the machine's tool, made when it is first shown
         self.drawings = None # lines of the DXF drawings
-        self.part = self.part_edges = None # PartItem and lines of the selected STEP parts
+        self.part = self.part_edges = None # PartItem and lines of the finished parts of STEP imports
+        self.part_keys = None # which parts they hold, where, and with which edges
+        self.part_covered = False # the milled surfaces cover it: while its import isn't selected
+        self.cover = None # MilledCover of the finished shapes
+        self.part_always = False # also while another cycle is selected, and in the simulation
         self.contours = None # lines of the chosen contours
         self.handler = None # of the program shown
         self.editable = True # a click can choose contours
@@ -409,11 +435,15 @@ class View3D(gl.GLViewWidget):
         # last: the last cycle that is carved, None: as chosen on the page (the selected one or all)
         self.handler = handler
         program = handler.get_active_program()
-        self.show_drawings(program, handler.shown_rows(), handler.last_shown_index() if last is None else last)
+        self.show_drawings(program, handler.shown_rows() | set(handler.pick_rows or ()), handler.last_shown_index() if last is None else last)
         cuts = program.cuts(library)
         stock = program.stock_block(cuts)
         still = self.removal is None and last is None
-        self.show_parts(program, handler.shown_rows() | set(handler.pick_rows or ()) if still else (), stock)
+        chosen = handler.shown_rows() | set(handler.pick_rows or ())
+        parts = set(chosen) if still else set()
+        if self.part_always and len(program.program_array) > 1:
+            parts |= set(Parts(program).rows_for(handler.active_cycle_index if last is None else last))
+        self.show_parts(program, parts, chosen if still else set(), stock)
         self.show_contours(handler if still else None)
         if stock is None or self.removal is not None or last is not None: # not in the simulation
             self.hide_air()
@@ -435,14 +465,17 @@ class View3D(gl.GLViewWidget):
         solid = carve(stock, cuts, handler.last_shown_index() if last is None else last)
         vertices, faces, self.colors, self.source, self.light = mesh_arrays(solid, cuts, handler.shown_rows(), stock)
         self.show_mesh(vertices, faces, self.highlight_colors())
+        self.update_cover(vertices[self.source >= 0])
         if not stock.same_block(self.fitted_stock):
             self.fit_camera(stock)
 
     def show_drawings(self, program, selected, last):
-        # the imported drawings up to a cycle where they lie on the part
+        # the imported drawings up to a cycle where they lie on the part, the edges of a STEP part only while it is selected
         lines = []
         for row, (cycle, frame) in enumerate(zip(program.program_array[:last + 1], program.frames())):
             if not cycle.reference or not (cycle.enabled or row in selected) or cycle.shown() is None:
+                continue
+            if cycle.drawing.part is not None and row not in selected:
                 continue
             starts, ends, _ = cycle.shown().pieces()
             matrix, offset = cycle.placement()
@@ -460,28 +493,62 @@ class View3D(gl.GLViewWidget):
         if len(lines):
             self.drawings.setData(pos=lines.astype(np.float32))
 
-    def show_parts(self, program, selected, stock):
-        # the finished parts of the selected STEP imports, over the stock because they lie in it
+    def update_cover(self, points):
+        # points: the corners of the triangles the cuts have made
+        if not len(points):
+            if self.cover is not None:
+                self.cover.hide()
+            return
+        data = dict(vertexes=points.astype(np.float32), faces=np.arange(len(points), dtype=np.uint32).reshape(-1, 3))
+        if self.cover is None:
+            # only the sides towards the camera: the back of a wall doesn't cover what is behind it
+            self.cover = MilledCover(smooth=False, computeNormals=False, shader=None, glOptions={
+                GL.GL_DEPTH_TEST: True, GL.GL_BLEND: False, GL.GL_CULL_FACE: True, "glDepthRange": (0, 1)}, **data)
+            self.addItem(self.cover)
+        else:
+            self.cover.setMeshData(**data)
+            self.cover.show()
+
+    def part_covers(self):
+        # what the finished part doesn't show through, asked while it is painted
+        if not self.part_covered:
+            return []
+        item = self.cover if self.removal is None else self.height_map
+        return [item] if item is not None and item.visible() else []
+
+    def show_parts(self, program, selected, chosen, stock):
+        # the finished parts of these STEP imports, over the stock because they lie in it. chosen: the selected rows, a part
+        # has its edges while it is one of them. If none is, the milled surfaces cover the parts, so that a floor looks as
+        # deep as it is milled
+        self.part_covered = not any(program.program_array[row].reference for row in chosen)
         solids, edges, keys = [], [], []
         frames = program.frames()
+        places = [(key(program.program_array[row], frames[row]), row in chosen) for row in sorted(selected)
+                  if program.program_array[row].reference and program.program_array[row].drawing is not None
+                  and program.program_array[row].drawing.part is not None]
+        if places and places == self.part_keys: # the same as before, e.g. while another cycle is dragged
+            self.part.show()
+            self.part_edges.setVisible(any(has_edges for _, has_edges in places))
+            return
         for row in sorted(selected):
             cycle = program.program_array[row]
             solid = cycle.solid() if cycle.reference else None
             if solid is not None:
                 solid = [mesh @ frames[row].rotation.T + frames[row].point for mesh in solid]
                 solids.append(solid[0])
-                edges.append(solid[1])
+                if row in chosen:
+                    edges.append(solid[1])
                 keys.append(cycle.drawing.part.key)
         if not solids:
             if self.part is not None:
                 self.part.hide()
                 self.part_edges.hide()
             return
-        corners, edges = np.vstack(solids), np.vstack(edges)
+        corners = np.vstack(solids)
         if self.part is None:
-            self.part = PartItem(smooth=False, computeNormals=False, shader=None, glOptions={
+            self.part = PartItem(self.part_covers, smooth=False, computeNormals=False, shader=None, glOptions={
                 GL.GL_DEPTH_TEST: True, GL.GL_BLEND: True, GL.GL_CULL_FACE: False, "glDepthRange": (0, 1),
-                "glBlendFunc": (GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)})
+                "glBlendFuncSeparate": (GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA, GL.GL_ZERO, GL.GL_ONE)}) # the picture stays opaque
             self.part.setDepthValue(100) # after everything else, it clears the depth
             self.addItem(self.part)
             self.part_edges = gl.GLLinePlotItem(color=DRAWING_COLOR, width=1.2, mode="lines",
@@ -493,9 +560,11 @@ class View3D(gl.GLViewWidget):
         points = corners.reshape(-1, 3)
         self.part.setMeshData(vertexes=points.astype(np.float32), faces=np.arange(len(points)).reshape(-1, 3),
                               vertexColors=colors.astype(np.float32))
-        self.part_edges.setData(pos=edges.reshape(-1, 3).astype(np.float32))
+        if edges:
+            self.part_edges.setData(pos=np.vstack(edges).reshape(-1, 3).astype(np.float32))
         self.part.show()
-        self.part_edges.show()
+        self.part_edges.setVisible(bool(edges))
+        self.part_keys = places if len(places) == len(keys) else None
         if stock is None and self.fitted_part != keys:
             self.fit_points(points)
             self.fitted_part = keys

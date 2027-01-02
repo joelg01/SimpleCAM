@@ -2,6 +2,7 @@ import base64
 import hashlib
 import io
 import os
+import threading
 import zlib
 
 import numpy as np
@@ -24,6 +25,7 @@ MAX_TURNED = 16 # orientations of a part that are kept
 # of the triangles that show the part: how far they can be from it, as a part of its size and at least in mm, and the
 # largest angle between two of them in rad
 MESH_DEVIATION, MIN_DEVIATION, MESH_ANGLE = 1 / 4000, 0.01, 0.3
+MESH_LOCK = threading.RLock() # the check of the cycles against the part runs in a thread
 EDGE_PIECES = 24 # straight pieces that show a curved edge
 
 
@@ -68,9 +70,10 @@ class StepPart:
 
     def shape(self):
         # the OpenCASCADE shape as it is in the file
-        if self._shape is None:
-            self._shape = self._read()
-        return self._shape
+        with MESH_LOCK:
+            if self._shape is None:
+                self._shape = self._read()
+            return self._shape
 
     def drawing(self, angle_x = 0.0, angle_y = 0.0):
         # the contours seen from above after turning the part around X, then around Y (degrees, the axes stand still)
@@ -85,9 +88,10 @@ class StepPart:
     def mesh(self):
         # the solid as it is in the file, to show it: corners of its triangles (n, 3, 3), ends of its edges (m, 2, 3),
         # and per triangle whether it is flat, and the axis (n, 3) of a round one (nan: another surface)
-        if self._mesh is None:
-            self._mesh = self._make_mesh(self.shape())
-        return self._mesh
+        with MESH_LOCK:
+            if self._mesh is None:
+                self._mesh = self._make_mesh(self.shape())
+            return self._mesh
 
     @staticmethod
     def _make_mesh(shape):

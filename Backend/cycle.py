@@ -207,6 +207,8 @@ class Cycle:
     title = ""
     # run time in s of all its copies as calculated last (Frontend/cycleTimes.py), None: unknown. Not saved
     run_time = None
+    # why it mills into an imported part, calculated with the run time (Backend/partCheck.py). "": it doesn't. Not saved
+    part_warning = ""
 
     SAFE_DISTANCE_Z = 5 # the approach height above the material
 

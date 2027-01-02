@@ -11,6 +11,7 @@ from Backend import collisions, i18n, materialRemoval
 from Backend.i18n import tr
 from Backend.machineKinematics import MachineKinematics
 from Backend.materialRemoval import MaterialRemoval, supported
+from Backend.partCheck import is_part
 from Backend.rotaryFrame import IDENTITY
 from Backend.simulation import Timeline
 from Frontend import appSettings
@@ -96,7 +97,14 @@ class VisualizationPanel(UserNoInteractWidget):
         self.plane_box.hide()
         self.plane_auto = True
         self.view_frame = IDENTITY # the Frame the 2D views show the part in
-        for box in (self.show_all_box, self.grid_box, self.machine_box, self.plane_box):
+        # the finished part of a STEP import, which the 3D view else only shows while the import is selected
+        self.part_box = QCheckBox(tr("Part"))
+        self.part_box.setToolTip(tr("Ticked: the 3D view shows the finished part of a STEP import for all cycles and in the "
+                                    "simulation. Not ticked: only while the import is selected"))
+        self.part_box.setChecked(appSettings.saved_part())
+        self.view_3d.part_always = self.part_box.isChecked()
+        self.part_box.hide() # until the program has a part
+        for box in (self.show_all_box, self.grid_box, self.machine_box, self.plane_box, self.part_box):
             box.setStyleSheet(f"QCheckBox {{ background-color: {Colors.background_button}; color: {Colors.text}; "
                               f"font-weight: bold; padding: 0px 8px; }}")
         header = QHBoxLayout()
@@ -131,6 +139,7 @@ class VisualizationPanel(UserNoInteractWidget):
         header.addWidget(self.simulate_button)
         header.addWidget(self.machine_box)
         header.addWidget(self.plane_box)
+        header.addWidget(self.part_box)
         header.addWidget(self.grid_box)
         header.addWidget(self.show_all_box)
         header.addWidget(self.tab_2d)
@@ -158,6 +167,7 @@ class VisualizationPanel(UserNoInteractWidget):
         self.view_3d.set_grid_visible(self.grid_box.isChecked())
         self.tab_3d.toggled.connect(self.set_3d_view)
         self.grid_box.toggled.connect(self.view_3d.set_grid_visible)
+        self.part_box.toggled.connect(self.set_part_shown)
         self.show_all_box.toggled.connect(self.set_show_all)
         self.simulate_button.toggled.connect(self.set_simulating)
         self.plane_box.toggled.connect(self.set_plane_view)
@@ -172,11 +182,15 @@ class VisualizationPanel(UserNoInteractWidget):
         return self.xy, self.xz
 
     def showEvent(self, event):
-        # "Show all cycles" is shared by both pages, the other one may have changed it
+        # "Show all cycles" and "Part" are shared by both pages, the other one may have changed them
         super().showEvent(event)
         self.show_all_box.blockSignals(True)
         self.show_all_box.setChecked(self.handler.show_all_cycles)
         self.show_all_box.blockSignals(False)
+        self.part_box.blockSignals(True)
+        self.part_box.setChecked(appSettings.saved_part())
+        self.part_box.blockSignals(False)
+        self.view_3d.part_always = self.part_box.isChecked()
 
     def refresh(self):
         # draws the program again, the 3D view only while it is shown (carving takes time)
@@ -237,7 +251,9 @@ class VisualizationPanel(UserNoInteractWidget):
     def refresh_3d(self):
         # while simulating the 3D view cuts the stock itself (MaterialRemoval). Where that isn't possible, with
         # too many directions, it shows the part as it is after the running cycle, so that its moves aren't hidden in the stock
-        if self.stack.currentWidget() is self.view_3d:
+        show_3d = self.stack.currentWidget() is self.view_3d
+        self.part_box.setVisible(show_3d and any(map(is_part, self.handler.active_program.program_array)))
+        if show_3d:
             last = None
             if self.simulating() and 0 <= self.simulated_row < len(self.handler.active_program.program_array):
                 last = self.simulated_row
@@ -481,6 +497,11 @@ class VisualizationPanel(UserNoInteractWidget):
         self.refresh()
         if self.editable and show_3d and self.kinematics is not None:
             self.show_machine()
+
+    def set_part_shown(self, shown):
+        appSettings.save_part(shown)
+        self.view_3d.part_always = shown
+        self.refresh_3d()
 
     def set_show_all(self, show_all):
         self.handler.show_all_cycles = show_all

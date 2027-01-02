@@ -3,7 +3,7 @@ import ctypes
 import numpy as np
 from OpenGL import GL
 from OpenGL.GL import shaders
-from PySide6.QtGui import QOpenGLContext
+from PySide6.QtGui import QMatrix4x4, QOpenGLContext
 from pyqtgraph.opengl.GLGraphicsItem import GLGraphicsItem
 
 # The graphics card moves flat grids to the heights of the maps, which are textures: while the simulation plays only the
@@ -132,6 +132,17 @@ void main() {
 """
 
 
+COVER_BACK = 0.3 # mm the milled surfaces lie further back when they cover the finished part, so that it shows where both are
+# at the same place
+
+
+def pushed_back(item, distance):
+    # the matrix of an item of a 3D view moved away from the camera
+    back = QMatrix4x4()
+    back.translate(0, 0, -distance)
+    return item.projectionMatrix() * back * item.modelViewMatrix()
+
+
 class HeightMapItem(GLGraphicsItem):
     """The stock cut by a MaterialRemoval (Backend/materialRemoval.py) in the 3D view."""
 
@@ -219,7 +230,13 @@ class HeightMapItem(GLGraphicsItem):
             if len(vertices): # only the finished shapes, no map
                 GL.glBufferData(GL.GL_ARRAY_BUFFER, vertices.nbytes, vertices, GL.GL_STATIC_DRAW)
 
-    def paint(self):
+    def paint_cover(self):
+        # the milled surfaces alone, their sides towards the camera, a little further back
+        cells = [max(np.ptp(m.xs) / (len(m.xs) - 1), np.ptp(m.ys) / (len(m.ys) - 1)) for m in self.removal.maps]
+        self.paint(max(COVER_BACK, 1.5 * float(max(cells, default=0)))) # their walls are stairs of this size
+
+    def paint(self, cover = None):
+        # cover: only what paint_cover() needs, this far back
         if self.removal is None:
             return
         removal, maps = self.removal, self.removal.maps
@@ -233,7 +250,7 @@ class HeightMapItem(GLGraphicsItem):
                 places[name] = GL.glGetUniformLocation(program, name)
             return places[name]
 
-        GL.glUniformMatrix4fv(place("u_mvp"), 1, False, np.array(self.mvpMatrix().data(), dtype=np.float32))
+        GL.glUniformMatrix4fv(place("u_mvp"), 1, False, np.array((self.mvpMatrix() if cover is None else pushed_back(self, cover)).data(), dtype=np.float32))
         GL.glUniform3f(place("u_low"), *removal.low.tolist())
         GL.glUniform3f(place("u_high"), *removal.high.tolist())
         stock = removal.stock
@@ -262,7 +279,9 @@ class HeightMapItem(GLGraphicsItem):
         GL.glEnableVertexAttribArray(0)
         GL.glEnableVertexAttribArray(1)
         # the edges between the maps come from the pixels left out: checked per sample, else they would be jagged
-        smooth = QOpenGLContext.currentContext().format().version() >= (4, 0)
+        smooth = cover is None and QOpenGLContext.currentContext().format().version() >= (4, 0)
+        if cover is not None:
+            GL.glEnable(GL.GL_CULL_FACE)
         if smooth:
             GL.glEnable(GL.GL_SAMPLE_SHADING)
             GL.glMinSampleShading(1.0)
@@ -271,7 +290,8 @@ class HeightMapItem(GLGraphicsItem):
         GL.glUniform1i(place("u_map"), -1)
         GL.glUniform1i(place("u_heights"), 0)
         attributes(self.stock_buffer)
-        GL.glDrawArrays(GL.GL_TRIANGLES, 0, self.surface_count)
+        if cover is None:
+            GL.glDrawArrays(GL.GL_TRIANGLES, 0, self.surface_count)
         attributes(self.buffer)
         # the surface of each map
         GL.glUniform1i(place("u_block"), 0)
@@ -288,6 +308,8 @@ class HeightMapItem(GLGraphicsItem):
             GL.glDrawArraysInstanced(GL.GL_TRIANGLE_STRIP, *self.strips[k], len(height_map.ys) - 1)
         if smooth:
             GL.glDisable(GL.GL_SAMPLE_SHADING)
+        if cover is not None:
+            GL.glDisable(GL.GL_CULL_FACE)
         GL.glDisableVertexAttribArray(0)
         GL.glDisableVertexAttribArray(1)
         GL.glBindBuffer(GL.GL_ARRAY_BUFFER, 0)

@@ -4,6 +4,7 @@ import os
 from collections import namedtuple
 
 from Backend.cycle import Cycle, CycleError, ToolpathError
+from Backend import partCheck
 from Backend.cyclehelper import TOOL_RADIUS
 from Backend.Cycles.cycleStock import CycleStock
 from Backend.Cycles.cycleResetRotation import CycleResetRotation
@@ -486,15 +487,25 @@ class Program:
             lines.append(CycleResetRotation.code)
         return lines
 
+    def part_warnings(self, library):
+        # {row: text} of the cycles that mill into an imported part, calculated now (Cycle.part_warning comes from a thread)
+        if not partCheck.Parts(self).rows:
+            return {}
+        from Backend.simulation import Timeline
+        return partCheck.warnings(self, Timeline(self, library))
+
     def save_warnings(self, library):
-        # per cycle whose lines in the job can't run on the machine: "<label>: <reason>"
+        # per cycle whose lines in the job can't run on the machine, or that mills into the part: "<label>: <reason>"
         warnings = []
+        into_part = self.part_warnings(library)
         for index, cycle in enumerate(self.program_array):
             if not cycle.enabled:
                 continue
             warning = cycle.save_warning(self.library_tool(index, library), self.parents(index))
             if warning:
                 warnings.append(f"{self.label(index)}: {warning}")
+            if index in into_part:
+                warnings.append(f"{self.label(index)}: {into_part[index]}")
         return warnings
 
     def load(self):

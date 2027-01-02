@@ -73,6 +73,7 @@ The left column lists the cycles in the order the machine runs them. The **Stock
 - **Copy and paste** works between programs: the cycles go to the clipboard and are pasted below the selected cycle. In a text editor the copied cycles paste as their G-code lines.
 - **Modify Program** shifts or rotates all cycles at once and has Undo and Redo.
 - A cycle with a **red background** would stop the program on the machine, its tooltip and the top bar say why.
+- A cycle with an **orange background** cuts into the finished part of a STEP import, see Geometry Import.
 - **Load** offers the programs opened last, "Browse..." opens any file. Programs to try are in the folder **Examples/Programs** of the app.
 - The program name shows a * while there are unsaved changes. Loading another program or closing the window asks to save them.
 
@@ -166,7 +167,8 @@ The tool database is stored apart from the programs, so every program uses the s
 ## A finished part (STEP)
 Import Geometry also reads the **finished part** from a STEP file. Its contours are those seen **from above**. **Rotation around X, Y and Z** turn it (in this order, in degrees), then its contours are found again for the side that is up: 180 around X turns it upside down.
 
-- **The 3D view shows the finished part** translucent while the import is selected, also inside the stock. Tick Show all cycles to compare it with what the cycles mill. It is hidden in the simulation.
+- **The 3D view shows the finished part** translucent while the import is selected, also inside the stock. Tick **Part** above the view to keep it visible for all cycles and in the simulation. Its edges only show while the import is selected, otherwise milled surfaces cover the part behind them, so you see how deep they really are.
+- **A cycle that cuts into the finished part** gets an orange background in the list, its tooltip and the top bar say where. The app checks the moves of the tool, also beside and beyond the milled area, a moment after each change. Less than about 0.1 mm isn't reported (a little more for large parts). A cycle is checked against the next import above it, and against others that don't lie in the same place. It is only a warning, the program can still run. Turning the import off turns the check off.
 - **To turn the part over by hand**, import it twice, each one turned its own way, or duplicate it. Cycles you already made don't turn with the part.
 - **Z is the top of the part.** Its contours lie at their heights below it, each height is a layer that can be turned off.
 - Shown are the edges around flat floors and along the foot of vertical walls. What the tool can't reach from above is left out.
