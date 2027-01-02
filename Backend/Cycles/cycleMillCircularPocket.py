@@ -30,7 +30,7 @@ class CycleMillCircularPocket(Cycle):
         'X_START': tr('Center of the pocket.'),
         'Y_START': tr('Center of the pocket.'),
         'DIAMETER': tr('Diameter: diameter of the finished pocket. **Must be larger than 2 × (helix radius + tool radius).**'),
-        'HELIX_RATIO': tr('Helix Ratio: radius of the helix entry as a fraction of the tool radius (helix radius = tool radius × ratio). Larger values plunge more gently but need a larger pocket.'),
+        'HELIX_RATIO': tr('Helix Ratio: radius of the helix entry as a fraction of the tool radius (helix radius = tool radius × ratio). Larger values plunge more gently but need a larger pocket. **Above 0 and at most 1**, a larger helix leaves a post in the middle.'),
     }
 
     def sketch_xy(self):
@@ -45,7 +45,9 @@ class CycleMillCircularPocket(Cycle):
     def errors(self, tool):
         errors = self.stock_z_errors(tool)
         errors += self.finish_errors(tool)
-        if tool is not None:
+        helix_errors = self.helix_errors(tool)
+        errors += helix_errors
+        if tool is not None and not helix_errors:
             r_tool = tool.values["diameter"] / 2
             r_helix = round(r_tool * self.value("HELIX_RATIO"), 2)
             r_pocket = self.value("DIAMETER") / 2

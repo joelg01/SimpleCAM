@@ -37,7 +37,7 @@ class CycleMillPolygonPocket(Cycle):
         'ROTATION': tr('Rotation: angle of the first corner in degrees from X+, **counterclockwise**. E.g. 45 turns a square with 4 corners so that its sides are parallel to X and Y.'),
         'WIDTH': tr('Incircle Diameter: diameter of the circle touching all flats. For an even number of corners this is the **width across flats**, e.g. 13 for an M8 nut.'),
         'CORNER_RADIUS': tr('Corner Radius: radius of the finished corners. **0 leaves the radius of the tool**, else it must be at least the tool radius and at most half the Incircle Diameter. **A radius clearly larger than the tool is easier on it**, in a corner as small as the tool more of the cutter is engaged.'),
-        'HELIX_RATIO': tr('Helix Ratio: radius of the helix entry of the circular pocket that clears the center, as a fraction of the tool radius (helix radius = tool radius × ratio).'),
+        'HELIX_RATIO': tr('Helix Ratio: radius of the helix entry of the circular pocket that clears the center, as a fraction of the tool radius (helix radius = tool radius × ratio). **The Incircle Diameter must be at least 2 × (helix radius + tool radius) + 0.2.** **Above 0 and at most 1**, a larger helix leaves a post in the middle.'),
     }
 
     def sketch_xy(self):
@@ -91,13 +91,18 @@ class CycleMillPolygonPocket(Cycle):
             errors.append(CycleError(tr("Corner Radius ({radius}) must be 0 (the radius of the tool) or at least the "
                                         "tool radius ({tool}).").format(
                 radius=f"{r_corner:g}", tool=f"{tool.values['diameter'] / 2:g}"), "CORNER_RADIUS"))
-        if tool is not None:
+        helix_errors = self.helix_errors(tool)
+        errors += helix_errors
+        if tool is not None and not helix_errors:
+            # the center is cleared like a circular pocket, its helix has to fit into the incircle
             r_tool = tool.values["diameter"] / 2
-            inside = r_tool + self.finish_allowance(tool)
-            if self.value("WIDTH") / 2 - inside < 0.1:
-                errors.append(CycleError(tr("Incircle Diameter / 2 ({radius}) must be at least 0.1 larger than the "
-                                            "tool radius + Finishing Allowance ({inside}).").format(
-                    radius=f"{self.value('WIDTH') / 2:g}", inside=f"{inside:g}"), "WIDTH"))
+            r_helix = cycleMoves.helix_radius(r_tool, self.value("HELIX_RATIO"))
+            inside = r_helix + r_tool + self.finish_allowance(tool)
+            if self.value("WIDTH") / 2 - inside < 0.1 - 1e-9:
+                errors.append(CycleError(tr("Incircle Diameter / 2 ({radius}) must be at least 0.1 larger than helix radius + "
+                                            "tool radius + Finishing Allowance ({inside}), the Incircle Diameter at least "
+                                            "{minimum}. A smaller Helix Ratio needs less room.").format(
+                    radius=f"{self.value('WIDTH') / 2:g}", inside=f"{inside:g}", minimum=f"{2 * inside + 0.2:g}"), "WIDTH"))
         return errors
 
     def turn(self, angle_deg):

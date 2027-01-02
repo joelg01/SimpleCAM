@@ -85,8 +85,8 @@ TEXTS = {
         'Mittelpunkt der Tasche.',
     'Diameter: diameter of the finished pocket. **Must be larger than 2 × (helix radius + tool radius).**':
         'Durchmesser: Durchmesser der fertigen Tasche. **Muss größer sein als 2 × (Helixradius + Werkzeugradius).**',
-    'Helix Ratio: radius of the helix entry as a fraction of the tool radius (helix radius = tool radius × ratio). Larger values plunge more gently but need a larger pocket.':
-        'Helix-Verhältnis: Radius der Helix beim Eintauchen als Anteil des Werkzeugradius (Helixradius = Werkzeugradius × Verhältnis). Größere Werte tauchen sanfter ein, brauchen aber eine größere Tasche.',
+    'Helix Ratio: radius of the helix entry as a fraction of the tool radius (helix radius = tool radius × ratio). Larger values plunge more gently but need a larger pocket. **Above 0 and at most 1**, a larger helix leaves a post in the middle.':
+        'Helix-Verhältnis: Radius der Helix beim Eintauchen als Anteil des Werkzeugradius (Helixradius = Werkzeugradius × Verhältnis). Größere Werte tauchen sanfter ein, brauchen aber eine größere Tasche. **Größer als 0 und höchstens 1**, eine größere Helix lässt in der Mitte einen Zapfen stehen.',
     'Diameter / 2 ({radius}) must be at least 0.1 larger than helix radius + tool radius + Finishing Allowance ({inside}), the diameter at least {minimum}.':
         'Durchmesser / 2 ({radius}) muss mindestens 0.1 größer sein als Helixradius + Werkzeugradius + Schlichtaufmaß ({inside}), der Durchmesser also mindestens {minimum}.',
     'Circular Stem':
@@ -173,12 +173,12 @@ TEXTS = {
         'Drehung: Winkel der ersten Ecke in Grad von X+, **gegen den Uhrzeigersinn**. Z. B. dreht 45 ein Quadrat mit 4 Ecken so, dass seine Seiten parallel zu X und Y sind.',
     'Incircle Diameter: diameter of the circle touching all flats. For an even number of corners this is the **width across flats**, e.g. 13 for an M8 nut.':
         'Inkreisdurchmesser: Durchmesser des Kreises, der alle Seiten berührt. Bei einer geraden Anzahl Ecken ist das die **Schlüsselweite**, z. B. 13 für eine M8-Mutter.',
-    'Helix Ratio: radius of the helix entry of the circular pocket that clears the center, as a fraction of the tool radius (helix radius = tool radius × ratio).':
-        'Helix-Verhältnis: Radius der Helix beim Eintauchen der Kreistasche, die die Mitte ausräumt, als Anteil des Werkzeugradius (Helixradius = Werkzeugradius × Verhältnis).',
+    'Helix Ratio: radius of the helix entry of the circular pocket that clears the center, as a fraction of the tool radius (helix radius = tool radius × ratio). **The Incircle Diameter must be at least 2 × (helix radius + tool radius) + 0.2.** **Above 0 and at most 1**, a larger helix leaves a post in the middle.':
+        'Helix-Verhältnis: Radius der Helix beim Eintauchen der Kreistasche, die die Mitte ausräumt, als Anteil des Werkzeugradius (Helixradius = Werkzeugradius × Verhältnis). **Der Inkreisdurchmesser muss mindestens 2 × (Helixradius + Werkzeugradius) + 0.2 sein.** **Größer als 0 und höchstens 1**, eine größere Helix lässt in der Mitte einen Zapfen stehen.',
     'Corners ({count}) must be at least 3.':
         'Ecken ({count}) müssen mindestens 3 sein.',
-    'Incircle Diameter / 2 ({radius}) must be at least 0.1 larger than the tool radius + Finishing Allowance ({inside}).':
-        'Inkreisdurchmesser / 2 ({radius}) muss mindestens 0.1 größer sein als Werkzeugradius + Schlichtaufmaß ({inside}).',
+    'Incircle Diameter / 2 ({radius}) must be at least 0.1 larger than helix radius + tool radius + Finishing Allowance ({inside}), the Incircle Diameter at least {minimum}. A smaller Helix Ratio needs less room.':
+        'Inkreisdurchmesser / 2 ({radius}) muss mindestens 0.1 größer sein als Helixradius + Werkzeugradius + Schlichtaufmaß ({inside}), der Inkreisdurchmesser also mindestens {minimum}. Ein kleineres Helix-Verhältnis braucht weniger Platz.',
     'Mill Profile':
         'Kontur fräsen',
     'Path':
@@ -243,8 +243,8 @@ TEXTS = {
         'Breite: Größe der Tasche quer zu Start → Ende, sie liegt **links der Richtung Start → Ende**.',
     'Corner Radius: radius of all four corners. **Must be at least 1 mm larger than the tool radius, and Start → End and Width must be at least 2 × Corner Radius.**':
         'Eckenradius: Radius aller vier Ecken. **Muss mindestens 1 mm größer sein als der Werkzeugradius, und Start → Ende und Breite müssen mindestens 2 × Eckenradius sein.**',
-    'Helix Ratio: radius of the helix entry at the center as a fraction of the tool radius (helix radius = tool radius × ratio). **The shorter side must be at least 2 × (helix radius + tool radius) + 0.2.**':
-        'Helix-Verhältnis: Radius der Helix beim Eintauchen in der Mitte als Anteil des Werkzeugradius (Helixradius = Werkzeugradius × Verhältnis). **Die kürzere Seite muss mindestens 2 × (Helixradius + Werkzeugradius) + 0.2 sein.**',
+    'Helix Ratio: radius of the helix entry at the center as a fraction of the tool radius (helix radius = tool radius × ratio). **The shorter side must be at least 2 × (helix radius + tool radius) + 0.2.** **Above 0 and at most 1**, a larger helix leaves a post in the middle.':
+        'Helix-Verhältnis: Radius der Helix beim Eintauchen in der Mitte als Anteil des Werkzeugradius (Helixradius = Werkzeugradius × Verhältnis). **Die kürzere Seite muss mindestens 2 × (Helixradius + Werkzeugradius) + 0.2 sein.** **Größer als 0 und höchstens 1**, eine größere Helix lässt in der Mitte einen Zapfen stehen.',
     'Start → End ({length}) and Width ({width}) must be at least 2 × Corner Radius ({minimum}).':
         'Start → Ende ({length}) und Breite ({width}) müssen mindestens 2 × Eckenradius ({minimum}) sein.',
     "The helix (radius {radius}) doesn't fit, the shorter side must be at least {minimum} long (with the Finishing Allowance).":
@@ -435,6 +435,10 @@ TEXTS = {
         'Schlichtaufmaß ({value}) darf nicht negativ sein.',
     'Finishing Allowance ({value}) must be smaller than Stock in XY ({stock}).':
         'Schlichtaufmaß ({value}) muss kleiner sein als Material in XY ({stock}).',
+    'Helix Ratio ({ratio}) must be above 0 and at most 1.':
+        'Helix-Verhältnis ({ratio}) muss größer als 0 und höchstens 1 sein.',
+    'Helix Ratio ({ratio}) is too small for this tool, the radius of the helix would be 0.':
+        'Helix-Verhältnis ({ratio}) ist zu klein für dieses Werkzeug, der Radius der Helix wäre 0.',
     'Finishing Passes ({value}) must be a whole number, at least 1.':
         'Schlichtdurchgänge ({value}) muss eine ganze Zahl sein, mindestens 1.',
     'T{number} needs a diameter, Step Z and cutting cross-section above 0.':

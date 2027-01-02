@@ -41,7 +41,7 @@ class CycleMillRectPocket(Cycle):
         'CORNER_RADIUS': tr('Corner Radius: radius of all four corners. **Must be at least 1 mm larger than the tool radius, '
                          'and Start → End and Width must be at least 2 × Corner Radius.**'),
         'HELIX_RATIO': tr('Helix Ratio: radius of the helix entry at the center as a fraction of the tool radius '
-                       '(helix radius = tool radius × ratio). **The shorter side must be at least 2 × (helix radius + tool radius) + 0.2.**'),
+                       '(helix radius = tool radius × ratio). **The shorter side must be at least 2 × (helix radius + tool radius) + 0.2.** **Above 0 and at most 1**, a larger helix leaves a post in the middle.'),
     }
 
     def sketch_xy(self):
@@ -78,7 +78,9 @@ class CycleMillRectPocket(Cycle):
             errors.append(CycleError(tr("Start → End ({length}) and Width ({width}) must be at least 2 × Corner Radius "
                                         "({minimum}).").format(length=f"{length:g}", width=f"{width:g}",
                                                                minimum=f"{2 * r_corner:g}"), key))
-        if tool is not None:
+        helix_errors = self.helix_errors(tool)
+        errors += helix_errors
+        if tool is not None and not helix_errors:
             # the helix at the center has to fit into the shorter side
             r_tool = tool.values["diameter"] / 2
             r_helix = round(r_tool * self.value("HELIX_RATIO"), 2)

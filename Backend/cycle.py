@@ -505,6 +505,19 @@ class Cycle:
                 value=f"{passes:g}"), "FINISH_PASSES"))
         return errors
 
+    def helix_errors(self, tool):
+        # checks of HELIX_RATIO of the pockets: a helix wider than the tool leaves a post in the middle, where the tool
+        # later travels, and one with radius 0 gives arcs without a radius
+        from Backend.cycleMoves import helix_radius
+        ratio = self.value("HELIX_RATIO")
+        if not 0 < ratio <= 1:
+            return [CycleError(tr("Helix Ratio ({ratio}) must be above 0 and at most 1.").format(ratio=f"{ratio:g}"),
+                               "HELIX_RATIO")]
+        if tool is not None and helix_radius(tool.values["diameter"] / 2, ratio) <= 0:
+            return [CycleError(tr("Helix Ratio ({ratio}) is too small for this tool, the radius of the helix would be "
+                                  "0.").format(ratio=f"{ratio:g}"), "HELIX_RATIO")]
+        return []
+
     def tool_after(self, tool_number):
         # active tool for this and the following cycles, only a tool change changes it
         return tool_number
