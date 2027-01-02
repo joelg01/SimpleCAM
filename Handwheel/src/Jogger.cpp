@@ -16,7 +16,7 @@ const unsigned long WHEEL_SETTLE_MS = 300;   // without a detent the wheel sessi
 // so [rotary_frame] stays in step with the axes and the program zero stays where it is.
 String jogScript(int axis, float distance, const MachinePosition &position) {
   if (isRotary(axis)) {
-    return String("Rotate_Axes ") + AXES[axis] + "=" + String(position.values[axis] + distance, 3) +
+    return String("Rotate_Axes ") + AXES[axis] + "=" + String(turnTarget(axis, position.values[axis], distance), 3) +
            " X=" + String(position.rotationPoint[0], 3) + " Y=" + String(position.rotationPoint[1], 3) +
            " Z=" + String(position.rotationPoint[2], 3) + "\\nM400";
   }
@@ -244,7 +244,7 @@ void Jogger::runWheel() {
       reference = wheelReference_;
     }
     if (isRotary(axis)) {
-      if (sendWheelMove(axis, reference + distance, position)) {
+      if (sendWheelMove(axis, turnTarget(axis, reference, distance), position)) {
         Lock lock(mutex_);
         wheelSent_ = distance;
       }

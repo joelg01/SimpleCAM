@@ -4,6 +4,7 @@ from PySide6.QtWidgets import QAbstractSpinBox, QButtonGroup, QGridLayout, QHBox
     QVBoxLayout, QWidget
 
 from Backend.i18n import tr
+from Backend.machineModel import next_stop
 from Frontend.colors import AXIS_COLORS, Colors, tab_style
 
 STEPS_MM = (0.01, 0.1, 1, 10) # X Y Z
@@ -81,6 +82,7 @@ class JogPanel(QWidget):
     def __init__(self, client):
         super().__init__()
         self.client = client
+        self.increments = {} # axis: degrees between the angles a rotary axis can stop at
         self.step_mm = STEPS_MM[len(STEPS_MM) // 2]
         self.step_deg = STEPS_DEG[len(STEPS_DEG) // 2]
         self.buttons = [] # all buttons that send something, off while the machine can't take commands
@@ -112,9 +114,7 @@ class JogPanel(QWidget):
         self.rotary_buttons = {}
         for axis in ROTARY:
             for sign in (-1, 1):
-                button = self.button(f"{axis}{'+' if sign > 0 else '−'}", partial(self.rotate, axis, sign),
-                                     tr("Turn {axis} by the step with Rotate_Axes, around the rotation point it has now").format(axis=axis),
-                                     axis)
+                button = self.button(f"{axis}{'+' if sign > 0 else '−'}", partial(self.rotate, axis, sign), self.turn_tip(axis), axis)
                 rotary_row.addWidget(button)
                 self.rotary_buttons.setdefault(axis, []).append(button)
         rotary_box.addLayout(rotary_row)
@@ -196,8 +196,23 @@ class JogPanel(QWidget):
 
     def rotate(self, axis, sign):
         frame = self.client.status.get("rotary_frame") or {}
-        angle = float(frame.get(axis.lower(), 0)) + sign * self.step_deg
+        angle = next_stop(float(frame.get(axis.lower(), 0)), sign * self.step_deg, self.increments.get(axis, 0))
         self.send(rotate_command(axis, angle, frame.get("point") or (0, 0, 0)))
+
+    def turn_tip(self, axis):
+        tip = tr("Turn {axis} by the step with Rotate_Axes, around the rotation point it has now").format(axis=axis)
+        increment = self.increments.get(axis, 0)
+        if increment > 0:
+            tip += "\n" + tr("{axis} only stops every {increment}° (machine model): it turns by whole increments, at least "
+                             "one").format(axis=axis, increment=f"{increment:g}")
+        return tip
+
+    def set_increments(self, increments):
+        # of the machine model, they can change while the app runs
+        self.increments = increments
+        for axis, buttons in self.rotary_buttons.items():
+            for button in buttons:
+                button.setToolTip(self.turn_tip(axis))
 
     def set_spindle(self, limits, default):
         # the range of the machine data and the default speed of the settings, both can change while the app runs. A

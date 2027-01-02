@@ -49,6 +49,17 @@ def on_increment(angle, increment):
     return increment <= 0 or abs(angle - round(angle / increment) * increment) < ANGLE_TOLERANCE
 
 
+def next_stop(angle, change, increment):
+    # where an axis turns to from angle by change, only to angles it can stop at: by whole increments, at least one. From
+    # between two stops the first one only goes to the next stop. The handwheel does the same (Handwheel/src/Axes.h)
+    if increment <= 0:
+        return angle + change
+    steps, tolerance = max(round(abs(change) / increment), 1), ANGLE_TOLERANCE / increment
+    if change > 0:
+        return (float(np.floor(angle / increment + tolerance)) + steps) * increment
+    return (float(np.ceil(angle / increment - tolerance)) - steps) * increment
+
+
 class MachinePart:
     """
     A part of the machine that moves as one piece: its STL file, the part it is attached to and the axis that moves
@@ -323,6 +334,10 @@ class MachineModel:
 
     def used_axes(self):
         return [axis for axis in AXES if any(part.axis == axis for part in self.parts)]
+
+    def used_increments(self):
+        # axis: increment of the rotary axes that only stop at fixed angles
+        return {axis: value for axis, value in self.increments.items() if value > 0 and axis in self.used_axes()}
 
     def angle_problem(self, axis, angle):
         # why a rotary axis can't stop at this angle, "" if it can or if the model has no rotary axes that say so

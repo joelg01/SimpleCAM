@@ -5,7 +5,8 @@
 // middle next to the middle button. The top button scrolls up, the bottom one down, the middle one
 // opens the step screen.
 // Step screen: the three step sizes (JOG_STEPS_MM / JOG_STEPS_DEG in config.h) next to the buttons,
-// a click on one opens the jog screen with it. Holding the middle button goes back to the axes.
+// a click on one opens the jog screen with it. An axis that only stops at fixed angles
+// (JOG_INCREMENTS_DEG) has 9, 3 and 1 increments there. Holding the middle button goes back to the axes.
 // Jog screen: the top button moves the axis positive, the bottom one negative (held down it repeats),
 // the middle button goes back to the axis selection, holding it goes to the step screen.
 // Wheel (Encoder, optional): on the axis list it scrolls like the top and bottom buttons, on the jog

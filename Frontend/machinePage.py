@@ -295,6 +295,8 @@ class MachinePage(QWidget):
         super().showEvent(event)
         self.single.refresh_tools(active_tool(self.client.status))
         self.jog_panel.set_spindle(self.library.limits().spindle, saved_spindle_rpm())
+        if self.library.machine_model is not None:
+            self.jog_panel.set_increments(self.library.machine_model.used_increments())
         self.load_program()
 
     ############################### Single cycle

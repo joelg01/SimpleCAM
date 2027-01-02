@@ -18,6 +18,9 @@
 // The three step sizes to choose from after selecting an axis, top to bottom
 #define JOG_STEPS_MM {1.0f, 0.1f, 0.01f}  // X Y Z
 #define JOG_STEPS_DEG {10.0f, 1.0f, 0.1f} // A B C
+// Degrees between the angles A, B and C can stop at, 0 for any angle. An axis with one is jogged by 9, 3
+// or 1 increments instead of the steps above. The same as the Increment in the machine model of the app.
+#define JOG_INCREMENTS_DEG {0.0f, 0.0f, 0.0f} // A B C, e.g. {0.0f, 5.0f, 0.0f} for B every 5 degrees
 
 // Hand wheel encoder (optional, leave out ENCODER_PIN_A/B without one). A and B each through a
 // divider (10k to the pin, 20k from the pin to GND): the outputs are 5 V, the ESP32 takes 3.3 V.
