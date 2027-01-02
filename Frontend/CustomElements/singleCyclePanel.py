@@ -13,12 +13,15 @@ from Backend.expression import evaluate
 import Backend.Cycles # registers all cycle classes
 from Backend.i18n import tr
 from Backend.profilePath import PathError
+from Backend.program import Program
 from Frontend import cycleHistory
 from Frontend.colors import Colors, selected_item_style
 from Frontend.CustomElements.cycleIcon import ICON_SIZE, cycle_icon
+from Frontend.CustomElements.simulationBar import time_text
 from Frontend.CustomElements.userLabels import UserBigLabel
 from Frontend.CustomElements.userWidgets import ParameterCheckboxWidget, ParameterItemWidget, ParameterTextWidget, \
     ParameterToolWidget, UserComboBox
+from Frontend.cycleTimes import CycleTimes
 
 JOB_FILE = "_single_cycle.gcode"
 
@@ -166,6 +169,14 @@ class SingleCyclePanel(QWidget):
         self.error_label.setWordWrap(True)
         self.error_label.setStyleSheet(f"color: {Colors.error}; font-weight: bold;")
         box.addWidget(self.error_label)
+        # the time like in the cycle list of a program: of a program with only this cycle, calculated in a thread
+        self.time_program = Program(JOB_FILE, load=False)
+        self.times = CycleTimes(library)
+        self.times.changed.connect(self.show_time)
+        self.time_label = QLabel()
+        self.time_label.setToolTip(tr("Calculated from the feeds at 100 % and the accelerations of the machine data, like in "
+                                      "the simulation. Without the tool change and the way to the cycle and back"))
+        box.addWidget(self.time_label)
         buttons = QHBoxLayout()
         buttons.setSpacing(2)
         self.run_button = QPushButton(tr("Run Cycle"))
@@ -286,6 +297,7 @@ class SingleCyclePanel(QWidget):
 
     def inputs_changed(self):
         self.show_errors()
+        self.update_time()
         self.changed.emit()
 
     ############################### History
@@ -342,6 +354,20 @@ class SingleCyclePanel(QWidget):
         errors = self.errors()
         self.error_label.setText("<br>".join(html.escape(error) for error in errors))
         self.error_label.setVisible(bool(errors))
+
+    def update_time(self):
+        # calculates the time again after a change, until it is there the old one stays
+        stock = self.time_program.program_array[0]
+        stock.params["MATERIAL"][1] = self.material()
+        number = self.tool_number()
+        if self.cycle is not None and number is not None:
+            self.time_program.program_array = [stock, CycleToolChange(f"M6 T{number}"), self.cycle]
+            self.times.update(self.time_program)
+        self.show_time()
+
+    def show_time(self):
+        seconds = None if self.cycle is None or self.errors() else self.cycle.run_time
+        self.time_label.setText(tr("Estimated time: {time}").format(time="–" if seconds is None else time_text(seconds)))
 
     def job_text(self):
         # the job: the tool change if the machine has another tool, the cycle, the end like a program
