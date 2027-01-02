@@ -3,7 +3,7 @@ import math
 import numpy as np
 from OpenGL import GL
 from PySide6.QtCore import QPointF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QMatrix4x4, QSurfaceFormat, QVector3D
+from PySide6.QtGui import QMatrix4x4, QSurfaceFormat, QVector3D
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QPushButton, QWidget
 import pyqtgraph as pg
 import pyqtgraph.opengl as gl
@@ -17,13 +17,9 @@ from Frontend.CustomElements.gridScene import GridScene
 from Frontend.CustomElements.heightMapItem import COVER_BACK, HeightMapItem, pushed_back
 from Frontend.CustomElements.toolpathItem import path_colors
 from Backend.i18n import tr
-from Frontend.colors import Colors
+from Frontend.colors import Colors, rgb
 
 
-COLOR_TOP = np.array([0.80, 0.82, 0.85]) # surface of the stock
-COLOR_DEEP = np.array([0.42, 0.48, 0.60]) # lowest floors, so that depths can be told apart
-COLOR_ACTIVE = np.array([1.00, 0.55, 0.15]) # area of the selected cycles
-COLOR_HOVER = np.array([1.00, 0.85, 0.35]) # area of the cycle under the mouse in the 2D views or the cycle list
 AIR_ALPHA = 0.55 # of the selected cycles where they would mill in the air, the part stays visible through them
 LIGHT = np.array([0.35, -0.45, 0.82]) # direction to the light, baked into the vertex colors
 AMBIENT = 0.40
@@ -32,16 +28,11 @@ GRID_STEP = 10 # up close, 10 times coarser from every GRID_COARSER_DISTANCE tim
 GRID_COARSER_DISTANCE = 500
 GRID_SIZE_STEP = 500 # the half size of the grid is a multiple of this, so it isn't rebuilt on every zoom step
 GRID_SIZE_MAX = GridScene.SIZE // 2
-GRID_COLOR = QColor(Colors.grid).getRgbF() # like the 2D grid
+TOOL_ALPHA = 0.75 # the cut stays visible through the tool
 GRID_WIDTH = 0.75
-AXIS_COLOR = QColor(Colors.axis).getRgbF()
-TOOL_COLOR = (0.08, 0.59, 0.24, 0.75) # the tool of the machine at its live position (machine page) or of the simulation
-COLOR_CRASH = np.array([0.88, 0.12, 0.12]) # the tool and the parts of the machine while they collide in the simulation
 REMOVAL_TIME = 0.015 # s per picture for removing material, after a jump in time the rest follows in the next pictures
 PATH_WIDTH = 1.5 # px of the moves of the simulation
-DRAWING_COLOR = (0.12, 0.12, 0.12, 1) # the elements of the DXF drawings
-PART_COLOR, PART_ALPHA = np.array([0.30, 0.62, 0.85]), 0.35 # the finished part of a STEP import, what the cycles mill shows through
-CONTOUR_COLOR = (1, 0, 0, 1) # the chosen contours of the selected import, like in the 2D views
+PART_ALPHA = 0.35 # the finished part of a STEP import, what the cycles mill shows through
 BESIDE_CLICK = [(x * d, y * d) for d in (3, 7) for x, y in ((-1, 0), (1, 0), (0, -1), (0, 1), (-.7, -.7), (.7, .7), (-.7, .7), (.7, -.7))]
 # px around a click whose faces are tried for a line near the click, see mouseReleaseEvent
 EDGE_PICK = 8 # px between the mouse and an edge that still choose it
@@ -51,6 +42,10 @@ TOOL_LENGTH = 30 # mm of the tool drawn above its tip
 # elevation and azimuth of the camera that looks straight at a plane, its first axis to the right, the second one up
 PLANE_VIEWS = {"XY": (90, -90), "XZ": (0, -90), "YZ": (0, 0)}
 ZOOM_PER_DEGREE = 0.999 # of the wheel (120 a notch), like pyqtgraph
+
+
+def opaque(color):
+    return (*rgb(color), 1.0)
 
 
 def line_options(depth_range = (0, 1)):
@@ -148,8 +143,9 @@ def mesh_arrays(solid, cuts, selected, stock):
         for number, frame in enumerate(cuts[index].frames()):
             where = (source == index) & (copies == number)
             depth[where] = depth_along(points[where], frame.tool_axis(), stock)
-    colors = COLOR_TOP + (COLOR_DEEP - COLOR_TOP) * depth[..., np.newaxis]
-    colors[np.isin(source, list(selected))] = COLOR_ACTIVE
+    top = rgb(Colors.stock)
+    colors = top + (rgb(Colors.floor) - top) * depth[..., np.newaxis]
+    colors[np.isin(source, list(selected))] = rgb(Colors.active)
     light = np.repeat(shading(corners), 3)[..., np.newaxis]
     return points, np.arange(len(points)).reshape(-1, 3), colors * light, source, light
 
@@ -244,7 +240,7 @@ class View3D(gl.GLViewWidget):
                            "the selected import"))
         self.mesh = None
         self.triangles = None # corners of the shown mesh, for the point under the cursor when zooming
-        self.highlighted = frozenset() # rows of the cycles shown in COLOR_HOVER
+        self.highlighted = frozenset() # rows of the cycles shown in the color hover
         self.colors = self.source = self.light = None # of the shown mesh, to color the highlighted cut
         self.air = None # mesh of the selected cycles where they mill in the air
         self.air_source = self.air_light = None # per vertex its cycle and lighting
@@ -254,11 +250,11 @@ class View3D(gl.GLViewWidget):
         self.perspective = appSettings.saved_perspective()
         self.placement = np.identity(4) # from the part, the coordinates of all items, to where it is seen (Pose.placement)
         self.grid_size, self.grid_step, self.grid_plane = self.needed_grid()
-        self.grid = gl.GLLinePlotItem(pos=grid_lines(self.grid_size, self.grid_step, self.grid_plane), color=GRID_COLOR, width=GRID_WIDTH,
+        self.grid = gl.GLLinePlotItem(pos=grid_lines(self.grid_size, self.grid_step, self.grid_plane), color=opaque(Colors.grid), width=GRID_WIDTH,
                                       mode="lines", glOptions=line_options())
         self.addItem(self.grid)
         # a tiny depth bias, so the axes stay black where grid lines cross them, as in the 2D views
-        self.axis_lines = gl.GLLinePlotItem(pos=axis_lines(self.grid_size), color=AXIS_COLOR, width=1, mode="lines",
+        self.axis_lines = gl.GLLinePlotItem(pos=axis_lines(self.grid_size), color=opaque(Colors.axis), width=1, mode="lines",
                                             glOptions=line_options(depth_range=(0, 0.999999)))
         self.addItem(self.axis_lines)
         self.tool = None # cylinder of the machine's tool, made when it is first shown
@@ -489,7 +485,7 @@ class View3D(gl.GLViewWidget):
         if self.drawings is None:
             if not len(lines):
                 return
-            self.drawings = gl.GLLinePlotItem(color=DRAWING_COLOR, width=1.5, mode="lines", glOptions=line_options())
+            self.drawings = gl.GLLinePlotItem(color=opaque(Colors.drawing), width=1.5, mode="lines", glOptions=line_options())
             self.drawings.setDepthValue(1) # after the part
             self.addItem(self.drawings)
         self.drawings.setVisible(len(lines) > 0)
@@ -554,11 +550,11 @@ class View3D(gl.GLViewWidget):
                 "glBlendFuncSeparate": (GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA, GL.GL_ZERO, GL.GL_ONE)}) # the picture stays opaque
             self.part.setDepthValue(100) # after everything else, it clears the depth
             self.addItem(self.part)
-            self.part_edges = gl.GLLinePlotItem(color=DRAWING_COLOR, width=1.2, mode="lines",
+            self.part_edges = gl.GLLinePlotItem(color=opaque(Colors.drawing), width=1.2, mode="lines",
                                                 glOptions=line_options(depth_range=(0, 0.99999)))
             self.part_edges.setDepthValue(101)
             self.addItem(self.part_edges)
-        colors = np.repeat(np.outer(shading(corners), PART_COLOR), 3, axis=0)
+        colors = np.repeat(np.outer(shading(corners), rgb(Colors.part)), 3, axis=0)
         colors = np.column_stack((np.clip(colors, 0, 1), np.full(len(colors), PART_ALPHA)))
         points = corners.reshape(-1, 3)
         self.part.setMeshData(vertexes=points.astype(np.float32), faces=np.arange(len(points)).reshape(-1, 3),
@@ -599,7 +595,7 @@ class View3D(gl.GLViewWidget):
                 self.contours.hide()
             return
         if self.contours is None:
-            self.contours = gl.GLLinePlotItem(color=CONTOUR_COLOR, width=3, mode="lines", glOptions={
+            self.contours = gl.GLLinePlotItem(color=opaque(Colors.contour), width=3, mode="lines", glOptions={
                 **line_options(), GL.GL_DEPTH_TEST: False})
             self.contours.setDepthValue(102) # after the part
             self.addItem(self.contours)
@@ -801,7 +797,27 @@ class View3D(gl.GLViewWidget):
         self.tool.show()
 
     def tool_color(self):
-        return (*COLOR_CRASH, TOOL_COLOR[3]) if self.tool_crashed else TOOL_COLOR
+        return (*rgb(Colors.crash if self.tool_crashed else Colors.tool), TOOL_ALPHA)
+
+    def recolor(self):
+        # the chosen colors (Colors) on everything that isn't drawn again by update_visu()
+        self.setBackgroundColor(Colors.canvas)
+        self.grid.setData(color=opaque(Colors.grid))
+        self.axis_lines.setData(color=opaque(Colors.axis))
+        for item, color in ((self.drawings, Colors.drawing), (self.part_edges, Colors.drawing), (self.contours, Colors.contour)):
+            if item is not None:
+                item.setData(color=opaque(color))
+        self.part_keys = None # makes the part again
+        if self.tool is not None:
+            self.tool.setColor(self.tool_color())
+        if self.height_map is not None:
+            self.height_map.set_colors(rgb(Colors.stock), rgb(Colors.floor))
+        if self.timeline is not None:
+            self.path_colors = self.rgba(np.repeat(path_colors()[self.timeline.kinds], 2, axis=0))
+            self.show_path()
+            if self.path_done < len(self.timeline.kinds):
+                self.path_tip.setData(color=(*path_colors()[self.timeline.kinds[self.path_done]], 1.0))
+        self.update()
 
     def set_tool_crashed(self, crashed):
         # the tool red while it collides
@@ -847,7 +863,7 @@ class View3D(gl.GLViewWidget):
                 self.height_map.hide()
             return
         if self.height_map is None:
-            self.height_map = HeightMapItem(LIGHT, AMBIENT, COLOR_TOP, COLOR_DEEP, self.solid_options())
+            self.height_map = HeightMapItem(LIGHT, AMBIENT, rgb(Colors.stock), rgb(Colors.floor), self.solid_options())
             self.addItem(self.height_map)
         self.height_map.set_removal(removal)
         self.height_map.show()
@@ -914,11 +930,11 @@ class View3D(gl.GLViewWidget):
             self.air.show()
 
     def air_colors(self):
-        colors = np.where(np.isin(self.air_source, list(self.highlighted))[:, np.newaxis], COLOR_HOVER, COLOR_ACTIVE)
+        colors = np.where(np.isin(self.air_source, list(self.highlighted))[:, np.newaxis], rgb(Colors.hover), rgb(Colors.active))
         return self.rgba(colors * self.air_light, AIR_ALPHA)
 
     def set_highlighted(self, rows):
-        # cycles in COLOR_HOVER (empty for none), only the colors change
+        # cycles in the color hover (empty for none), only the colors change
         if rows == self.highlighted:
             return
         self.highlighted = rows
@@ -936,7 +952,7 @@ class View3D(gl.GLViewWidget):
             return self.colors
         colors = self.colors.copy()
         where = np.isin(self.source, list(self.highlighted))
-        colors[where] = COLOR_HOVER * self.light[where]
+        colors[where] = rgb(Colors.hover) * self.light[where]
         return colors
 
     @staticmethod

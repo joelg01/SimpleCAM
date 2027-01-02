@@ -6,7 +6,8 @@ import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 
 from Backend.stlFile import StlError, read_stl
-from Frontend.CustomElements.view3D import AMBIENT, COLOR_ACTIVE, COLOR_CRASH, LIGHT, View3D, ray_hit
+from Frontend.colors import Colors, rgb
+from Frontend.CustomElements.view3D import AMBIENT, LIGHT, View3D, ray_hit
 
 
 class PartMesh:
@@ -94,7 +95,7 @@ class MachineParts:
             mesh = self.meshes.get(part.id)
             if mesh is not None and part.id in transforms:
                 matrix = transforms[part.id] @ self.model.placement(part)
-                color = (COLOR_CRASH if part.id in crashed else COLOR_ACTIVE if part is selected
+                color = (rgb(Colors.crash) if part.id in crashed else rgb(Colors.active) if part is selected
                          else np.array(QColor(part.color).getRgbF()[:3]))
                 mesh.show(to_items @ matrix, color, part.visible, matrix[:3, :3])
 

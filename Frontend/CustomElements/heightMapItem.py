@@ -161,6 +161,10 @@ class HeightMapItem(GLGraphicsItem):
         self.surface_count = 0 # its vertices
         self.surface_key = None # the number of finished shapes it was made with
 
+    def set_colors(self, color_top, color_deep):
+        self.look.update(u_color_top=color_top, u_color_deep=color_deep)
+        self.update()
+
     def set_removal(self, removal):
         self.removal = removal
         self.new_grids = True

@@ -247,6 +247,7 @@ The **Settings** page chooses the language of the app, its color theme, how the 
 
 - **Language**: English or German. Texts without a translation are shown in English.
 - **Color Theme**: Blue, Light or Dark. The cycles keep their colors in every theme.
+- **Colors of the Views**: the colors of the stock, the imported part, the selected cycle, the tool, the moves of the simulation and more. Click a color to choose another one, **Default** brings back the one of the app. They apply right away and stay the same in every theme. In 2D every cycle keeps its own color, the selected one is drawn stronger.
 - Language and color theme are saved right away and **apply after a restart**. **Restart Now** in the bottom bar restarts the app, it asks to save the program first if it has unsaved changes.
 - **Visualization at the start**: whether the views of the Program and Machine pages start in **2D** or **3D**, and whether the 3D view starts with its grid. They apply the next time the app starts, the tabs and the Grid checkbox of a view still switch while working.
 - **Spindle Speed**: the speed the spindle input of the **Machine** page starts with, e.g. a low one for touching the part. It applies right away. The range comes from the machine data, without a choice it is the slowest speed.

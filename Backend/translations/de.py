@@ -1131,6 +1131,72 @@ TEXTS = {
         'Dunkel',
     'Language':
         'Sprache',
+    'The raw part, in 2D and 3D':
+        'Das Rohteil, in 2D und 3D',
+    'Deep Floors':
+        'Tiefe Böden',
+    'The lowest milled floors in 3D, the heights between have colors between this and the stock':
+        'Die tiefsten gefrästen Böden in 3D, die Höhen dazwischen haben Farben zwischen dieser und dem Rohteil',
+    'Imported Part':
+        'Importiertes Teil',
+    'The finished part of a STEP import in 3D, drawn translucent':
+        'Das fertige Teil eines STEP-Imports in 3D, durchscheinend gezeichnet',
+    'Selected Cycle':
+        'Gewählter Zyklus',
+    'What the selected cycles mill in 3D. In 2D every cycle has its own color, the selected one is stronger':
+        'Was die gewählten Zyklen in 3D fräsen. In 2D hat jeder Zyklus seine eigene Farbe, der gewählte ist kräftiger',
+    'Cycle under the Mouse':
+        'Zyklus unter der Maus',
+    'The cycle under the mouse in the cycle list or a 2D view':
+        'Der Zyklus unter der Maus in der Zyklenliste oder einer 2D-Ansicht',
+    'Turned Cycles':
+        'Gedrehte Zyklen',
+    'Cycles milled with the rotary axes turned, in 2D':
+        'Zyklen, die mit gedrehten Drehachsen gefräst werden, in 2D',
+    'Import Lines':
+        'Linien des Imports',
+    'The lines of a DXF drawing and the edges of a STEP part':
+        'Die Linien einer DXF-Zeichnung und die Kanten eines STEP-Teils',
+    'Chosen Contours':
+        'Gewählte Konturen',
+    'The contours chosen in an import':
+        'Die in einem Import gewählten Konturen',
+    'The tool in the simulation and on the Machine page':
+        'Das Werkzeug in der Simulation und auf der Seite Maschine',
+    'Collision':
+        'Kollision',
+    'The tool and the parts of the machine while they collide in the simulation':
+        'Das Werkzeug und die Teile der Maschine, während sie in der Simulation kollidieren',
+    'Cutting Moves':
+        'Fräsbewegungen',
+    'The moves of the simulation that cut':
+        'Die Bewegungen der Simulation, die fräsen',
+    'Plunging Moves':
+        'Eintauchbewegungen',
+    'The moves of the simulation that go down into the material':
+        'Die Bewegungen der Simulation, die ins Material hinuntergehen',
+    'Travel Moves':
+        'Eilgangbewegungen',
+    'The moves of the simulation above the material':
+        'Die Bewegungen der Simulation über dem Material',
+    'Background':
+        'Hintergrund',
+    'The background of the views':
+        'Der Hintergrund der Ansichten',
+    'The grid of the views':
+        'Das Raster der Ansichten',
+    'All to Default':
+        'Alle auf Standard',
+    'Colors of the Views':
+        'Farben der Ansichten',
+    'Default':
+        'Standard',
+    'Back to the color the app has for this':
+        'Zurück zu der Farbe, die die App dafür vorgibt',
+    'Zero Lines':
+        'Nulllinien',
+    'The lines through the zero of the program':
+        'Die Linien durch den Nullpunkt des Programms',
     'Color Theme':
         'Farbschema',
     'Restart Now':
@@ -1213,8 +1279,8 @@ TEXTS = {
         'Alle anderen Werkzeuge des CAM bleiben unverändert.',
     'Imported {count} tools from {file} with cutting data for {material}.':
         '{count} Werkzeuge aus {file} mit Schnittdaten für {material} importiert.',
-    '\nThe **Settings** page chooses the language of the app, its color theme, how the views start and the default spindle speed.\n\n- **Language**: English or German. Texts without a translation are shown in English.\n- **Color Theme**: Blue, Light or Dark. The cycles keep their colors in every theme.\n- Language and color theme are saved right away and **apply after a restart**. **Restart Now** in the bottom bar restarts the app, it asks to save the program first if it has unsaved changes.\n- **Visualization at the start**: whether the views of the Program and Machine pages start in **2D** or **3D**, and whether the 3D view starts with its grid. They apply the next time the app starts, the tabs and the Grid checkbox of a view still switch while working.\n- **Spindle Speed**: the speed the spindle input of the **Machine** page starts with, e.g. a low one for touching the part. It applies right away. The range comes from the machine data, without a choice it is the slowest speed.\n- Programs and the tool database are saved the same way in every language, a program can be opened in either.\n':
-        '\nDie Seite **Einstellungen** wählt die Sprache der App, ihr Farbschema, wie die Ansichten starten und die Standarddrehzahl der Spindel.\n\n- **Sprache**: Englisch oder Deutsch. Texte ohne Übersetzung werden auf Englisch gezeigt.\n- **Farbschema**: Blau, Hell oder Dunkel. Die Zyklen behalten in jedem Farbschema ihre Farben.\n- Sprache und Farbschema werden sofort gespeichert und **gelten nach einem Neustart**. **Jetzt neu starten** in der unteren Leiste startet die App neu, bei ungespeicherten Änderungen fragt sie zuerst, ob das Programm gespeichert werden soll.\n- **Ansicht beim Start**: ob die Ansichten der Seiten Programm und Maschine in **2D** oder **3D** starten und ob die 3D-Ansicht mit ihrem Raster startet. Das gilt beim nächsten Start der App, die Reiter und das Häkchen Raster einer Ansicht schalten während der Arbeit weiterhin um.\n- **Spindeldrehzahl**: die Drehzahl, mit der die Spindeleingabe der Seite **Maschine** beginnt, z. B. eine kleine zum Antasten des Teils. Sie gilt sofort. Der Bereich kommt aus den Maschinendaten, ohne Auswahl ist es die kleinste Drehzahl.\n- Programme und die Werkzeugdatenbank werden in jeder Sprache gleich gespeichert, ein Programm lässt sich in beiden öffnen.\n',
+    '\nThe **Settings** page chooses the language of the app, its color theme, how the views start and the default spindle speed.\n\n- **Language**: English or German. Texts without a translation are shown in English.\n- **Color Theme**: Blue, Light or Dark. The cycles keep their colors in every theme.\n- **Colors of the Views**: the colors of the stock, the imported part, the selected cycle, the tool, the moves of the simulation and more. Click a color to choose another one, **Default** brings back the one of the app. They apply right away and stay the same in every theme. In 2D every cycle keeps its own color, the selected one is drawn stronger.\n- Language and color theme are saved right away and **apply after a restart**. **Restart Now** in the bottom bar restarts the app, it asks to save the program first if it has unsaved changes.\n- **Visualization at the start**: whether the views of the Program and Machine pages start in **2D** or **3D**, and whether the 3D view starts with its grid. They apply the next time the app starts, the tabs and the Grid checkbox of a view still switch while working.\n- **Spindle Speed**: the speed the spindle input of the **Machine** page starts with, e.g. a low one for touching the part. It applies right away. The range comes from the machine data, without a choice it is the slowest speed.\n- Programs and the tool database are saved the same way in every language, a program can be opened in either.\n':
+        '\nDie Seite **Einstellungen** wählt die Sprache der App, ihr Farbschema, wie die Ansichten starten und die Standarddrehzahl der Spindel.\n\n- **Sprache**: Englisch oder Deutsch. Texte ohne Übersetzung werden auf Englisch gezeigt.\n- **Farbschema**: Blau, Hell oder Dunkel. Die Zyklen behalten in jedem Farbschema ihre Farben.\n- **Farben der Ansichten**: die Farben von Rohteil, importiertem Teil, gewähltem Zyklus, Werkzeug, den Bewegungen der Simulation und mehr. Ein Klick auf eine Farbe wählt eine andere, **Standard** bringt die der App zurück. Sie gelten sofort und bleiben in jedem Farbschema gleich. In 2D behält jeder Zyklus seine eigene Farbe, der gewählte wird kräftiger gezeichnet.\n- Sprache und Farbschema werden sofort gespeichert und **gelten nach einem Neustart**. **Jetzt neu starten** in der unteren Leiste startet die App neu, bei ungespeicherten Änderungen fragt sie zuerst, ob das Programm gespeichert werden soll.\n- **Ansicht beim Start**: ob die Ansichten der Seiten Programm und Maschine in **2D** oder **3D** starten und ob die 3D-Ansicht mit ihrem Raster startet. Das gilt beim nächsten Start der App, die Reiter und das Häkchen Raster einer Ansicht schalten während der Arbeit weiterhin um.\n- **Spindeldrehzahl**: die Drehzahl, mit der die Spindeleingabe der Seite **Maschine** beginnt, z. B. eine kleine zum Antasten des Teils. Sie gilt sofort. Der Bereich kommt aus den Maschinendaten, ohne Auswahl ist es die kleinste Drehzahl.\n- Programme und die Werkzeugdatenbank werden in jeder Sprache gleich gespeichert, ein Programm lässt sich in beiden öffnen.\n',
     'Changes are saved right away. Language and color theme apply after a restart of the app, the visualization settings the next time the app starts.':
         'Änderungen werden sofort gespeichert. Sprache und Farbschema gelten nach einem Neustart der App, die Einstellungen der Ansicht beim nächsten Start.',
     'Machine page':

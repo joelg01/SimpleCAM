@@ -237,18 +237,16 @@ class SimulationBar(QWidget):
         self.collision_label.setTextFormat(Qt.RichText)
         self.collision_label.linkActivated.connect(lambda _: self.next_collision())
         self.collision_label.hide()
-        legend = QLabel("&nbsp; ".join(
-            f'<span style="color: {color};">&#9644;</span> {html.escape(text)}'
-            for color, text in ((Colors.path_cut, tr("Cutting")), (Colors.path_plunge, tr("Plunging")),
-                                (Colors.path_travel, tr("Travel")))))
-        legend.setToolTip(tr("The views show the moves that have run, not the ones ahead"))
+        self.legend = QLabel()
+        self.recolor()
+        self.legend.setToolTip(tr("The views show the moves that have run, not the ones ahead"))
         info = QHBoxLayout()
         info.setContentsMargins(4, 0, 4, 2)
         info.setSpacing(4)
         info.addWidget(self.cycle_label, 1)
         info.addWidget(self.skipped_label)
         info.addWidget(self.collision_label)
-        info.addWidget(legend)
+        info.addWidget(self.legend)
         # where the axes of the machine model are, and the cycles that don't fit on the machine
         self.machine_row = QWidget()
         self.machine_label = QLabel()
@@ -269,6 +267,13 @@ class SimulationBar(QWidget):
         box.addLayout(controls)
         box.addLayout(info)
         box.addWidget(self.machine_row)
+
+    def recolor(self):
+        # what the colors of the moves mean
+        self.legend.setText("&nbsp; ".join(
+            f'<span style="color: {color};">&#9644;</span> {html.escape(text)}'
+            for color, text in ((Colors.path_cut, tr("Cutting")), (Colors.path_plunge, tr("Plunging")),
+                                (Colors.path_travel, tr("Travel")))))
 
     def button(self, shape, tooltip, action):
         button = QPushButton()

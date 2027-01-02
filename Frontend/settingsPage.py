@@ -1,10 +1,12 @@
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
-from PySide6.QtWidgets import QButtonGroup, QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QButtonGroup, QColorDialog, QFrame, QGridLayout, QLabel, QPushButton, QScrollArea, \
+    QVBoxLayout, QWidget
 
 from Backend import i18n
 from Backend.i18n import N_, tr
 from Frontend import appSettings
-from Frontend.colors import Colors, tab_style
+from Frontend.colors import VIEW_COLORS, Colors, set_view_colors, tab_style
 from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.jogPanel import spindle_input
 from Frontend.CustomElements.panelRow import panel_row
@@ -14,16 +16,36 @@ from Frontend.CustomElements.userWidgets import UserInteractWidget
 
 THEME_NAMES = {"blue": N_("Blue"), "light": N_("Light"), "dark": N_("Dark")} # translated when shown
 VIEW_NAMES = {"2d": "2D", "3d": "3D"}
+# the colors of the views (VIEW_COLORS): name and what it is
+VIEW_COLOR_NAMES = {
+    "stock": (N_("Stock"), N_("The raw part, in 2D and 3D")),
+    "floor": (N_("Deep Floors"), N_("The lowest milled floors in 3D, the heights between have colors between this and the stock")),
+    "part": (N_("Imported Part"), N_("The finished part of a STEP import in 3D, drawn translucent")),
+    "active": (N_("Selected Cycle"), N_("What the selected cycles mill in 3D. In 2D every cycle has its own color, the selected one is stronger")),
+    "hover": (N_("Cycle under the Mouse"), N_("The cycle under the mouse in the cycle list or a 2D view")),
+    "turned": (N_("Turned Cycles"), N_("Cycles milled with the rotary axes turned, in 2D")),
+    "drawing": (N_("Import Lines"), N_("The lines of a DXF drawing and the edges of a STEP part")),
+    "contour": (N_("Chosen Contours"), N_("The contours chosen in an import")),
+    "tool": (N_("Tool"), N_("The tool in the simulation and on the Machine page")),
+    "crash": (N_("Collision"), N_("The tool and the parts of the machine while they collide in the simulation")),
+    "path_cut": (N_("Cutting Moves"), N_("The moves of the simulation that cut")),
+    "path_plunge": (N_("Plunging Moves"), N_("The moves of the simulation that go down into the material")),
+    "path_travel": (N_("Travel Moves"), N_("The moves of the simulation above the material")),
+    "canvas": (N_("Background"), N_("The background of the views")),
+    "grid": (N_("Grid"), N_("The grid of the views")),
+    "axis": (N_("Zero Lines"), N_("The lines through the zero of the program")),
+}
 
 
 class SettingsPage(QWidget):
     """
-    Language and color theme of the app, how the views start and the default spindle speed of the machine page. A choice is saved right away; the pages translate
+    Language and color theme of the app, the colors of the views, how the views start and the default spindle speed of the machine page. A choice is saved right away; the pages translate
     and color their widgets while they are built, so language and theme apply after a restart (Restart Now). The
     view defaults apply when the views are built at the next start, they need no restart of their own.
-    The spindle speed applies when the machine page is shown again.
+    The colors of the views apply at once (MainWindow.recolor). The spindle speed applies when the machine page is shown again.
     """
     restartRequested = Signal()
+    viewColorsChanged = Signal() # Colors has the new ones
     machineModelRequested = Signal() # opens the editor of the machine model
 
     def __init__(self, library):
@@ -71,7 +93,7 @@ class SettingsPage(QWidget):
         layout.addWidget(self.note)
         layout.addStretch()
 
-        row, _ = panel_row([(box, None, 300)])
+        row, _ = panel_row([(box, None, 300), (self.colors_box(), 420, 320)])
         page_layout = QVBoxLayout(self)
         page_layout.addWidget(row)
 
@@ -84,6 +106,74 @@ class SettingsPage(QWidget):
         self.actions = ActionBar([self.restart_button, self.model_button])
         self.actions.row.addStretch(3) # two buttons, not across the whole bar
         self.update_note()
+
+    def colors_box(self):
+        # a button in its color per entry of VIEW_COLORS and one that brings back the default
+        box = UserInteractWidget()
+        layout = QVBoxLayout(box)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(UserBigLabel(tr("Colors of the Views")))
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        inner = QWidget()
+        grid = QGridLayout(inner)
+        grid.setContentsMargins(8, 8, 8, 8)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(4)
+        self.color_buttons, self.default_buttons = {}, {}
+        for row, role in enumerate(VIEW_COLORS):
+            name, hint = (tr(text) for text in VIEW_COLOR_NAMES[role])
+            label = UserSmallLabel(name)
+            label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            button = QPushButton()
+            button.setFixedSize(80, 26)
+            button.setAccessibleName(name)
+            button.clicked.connect(lambda checked, r=role: self.choose_color(r))
+            default = QPushButton(tr("Default"))
+            default.setStyleSheet(f"background-color: {Colors.background_button};")
+            default.setToolTip(tr("Back to the color the app has for this"))
+            default.clicked.connect(lambda checked, r=role: self.set_color(r, None))
+            for column, widget in enumerate((label, button, default)):
+                grid.addWidget(widget, row, column)
+                if widget is not default:
+                    widget.setToolTip(hint)
+            self.color_buttons[role], self.default_buttons[role] = button, default
+        self.all_default = QPushButton(tr("All to Default"))
+        self.all_default.setStyleSheet(f"background-color: {Colors.background_button};")
+        self.all_default.clicked.connect(lambda: self.apply_colors({}))
+        grid.addWidget(self.all_default, len(VIEW_COLORS), 1, 1, 2)
+        grid.setRowStretch(len(VIEW_COLORS) + 1, 1)
+        scroll.setWidget(inner)
+        layout.addWidget(scroll)
+        self.show_colors()
+        return box
+
+    def show_colors(self):
+        for role, button in self.color_buttons.items():
+            button.setStyleSheet(f"background-color: {getattr(Colors, role)};")
+            self.default_buttons[role].setEnabled(role in Colors.chosen)
+        self.all_default.setEnabled(bool(Colors.chosen))
+
+    def choose_color(self, role):
+        name = tr(VIEW_COLOR_NAMES[role][0])
+        color = QColorDialog.getColor(QColor(getattr(Colors, role)), self, name)
+        if color.isValid(): # not cancelled
+            self.set_color(role, color.name())
+
+    def set_color(self, role, color):
+        # None: its default
+        chosen = {key: value for key, value in Colors.chosen.items() if key != role}
+        if color is not None:
+            chosen[role] = color
+        self.apply_colors(chosen)
+
+    def apply_colors(self, chosen):
+        set_view_colors(chosen)
+        appSettings.save_view_colors(Colors.chosen)
+        self.show_colors()
+        self.viewColorsChanged.emit()
 
     def showEvent(self, event):
         # the machine data may have changed

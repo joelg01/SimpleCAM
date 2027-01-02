@@ -218,7 +218,8 @@ class Timeline:
                 and np.array_equal(self.kinds, other.kinds) and np.array_equal(self.times, other.times))
 
     def runs_key(self):
-        return [(*run[:-2], *run.rotation.ravel().tolist()) for run in self.runs]
+        # the arrays as plain numbers, tuples with arrays in them can't be compared
+        return [run._replace(axis=tuple(run.axis), rotation=tuple(run.rotation.ravel().tolist())) for run in self.runs]
 
     def run_index(self, time):
         # index in runs of the cycle that runs at a time, at the border of two the later one

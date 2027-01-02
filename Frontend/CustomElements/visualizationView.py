@@ -8,31 +8,26 @@ from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPath
 
 from Backend.contours import surface_at
 from Backend.i18n import tr
-from Frontend.colors import Colors
+from Frontend.colors import Colors, with_alpha
 from Frontend.CustomElements.toolpathItem import ToolpathItem
 from Backend.profilePath import PathError
 from Backend.rotaryFrame import IDENTITY
 from Backend.solid import silhouette, stock_silhouette
 
 
-TURNED_COLOR = (190, 120, 255) # cycles milled with the rotary axes turned, seen in the coordinates of the part
 HANDLE_SIZE = 8 # px, a handle on each point of the selected cycle, the same size at every zoom
 HANDLE_PICK = 10 # px from the center of a handle that still grab it, more than the handle itself to hit it easily
 DRAG_START = 3 # px the mouse has to move before a handle moves, a click must not move the point
 SNAP_DISTANCE = 8 # px to another point that snaps to it
 GRID_SNAPS = (0.1, 0.5, 1, 5, 10, 50, 100) # mm, the finest one that is at least GRID_SNAP_PIXELS on screen
 GRID_SNAP_PIXELS = 6
-HOVER_COLOR = (255, 110, 0) # outline of the cycle under the mouse here or in the cycle list, orange like the sketches
 # the axes of the part a view shows (right, up) and the one it looks along
 VIEW_AXES = {"xy": (np.array([1.0, 0, 0]), np.array([0, 1.0, 0])), "xz": (np.array([1.0, 0, 0]), np.array([0, 0, 1.0]))}
 VIEW_NORMAL = {"xy": np.array([0, 0, 1.0]), "xz": np.array([0, 1.0, 0])}
 PROGRAM_AXES = np.eye(3)
 IN_PLANE = 1e-6 # largest part of a direction along the line of sight that still counts as lying in the view
 AXIS_NAMES = "XYZ"
-TOOL_COLOR = (20, 150, 60) # the tool of the machine at its live position (machine page) or of the simulation
 TOOL_LENGTH = 30 # mm of the tool drawn above its tip
-DRAWING_COLOR = (40, 40, 40) # the elements of a DXF drawing
-CONTOUR_COLOR = QColor(255, 0, 0) # its chosen contours, with their direction
 CONTOUR_PICK = 8 # px between the mouse and an element of a drawing that still pick it
 EDGE_ON = 0.05 # a drawing seen flatter than this part of its size can't be picked, its elements lie over each other
 
@@ -399,7 +394,7 @@ class VisualizationView(QGraphicsView):
             if item.data(0) in self._highlighted and isinstance(item, DrawingItem):
                 lines.addPath(item.path())
         if not lines.isEmpty():
-            self._highlight_lines = self.add_lines(lines, QColor(*HOVER_COLOR), 2.5, 900, DrawingItem)
+            self._highlight_lines = self.add_lines(lines, QColor(Colors.hover_2d), 2.5, 900, DrawingItem)
         outline = QPainterPath()
         for item in self.scene.items():
             if item.data(0) in self._highlighted and self.has_area(item):
@@ -408,12 +403,12 @@ class VisualizationView(QGraphicsView):
         if outline.isEmpty():
             return # not shown, e.g. after the selected cycle
         outline = outline.simplified() # drops seams without area, e.g. along the middle of a slot
-        pen = QPen(QColor(*HOVER_COLOR))
+        pen = QPen(QColor(Colors.hover_2d))
         pen.setCosmetic(True)
         pen.setWidthF(2.5)
         self._highlight_item = QGraphicsPathItem(outline)
         self._highlight_item.setPen(pen)
-        self._highlight_item.setBrush(QColor(*HOVER_COLOR, 50))
+        self._highlight_item.setBrush(with_alpha(Colors.hover_2d, 50))
         self._highlight_item.setZValue(900) # above the cycles, below the handles
         self._highlight_item.setAcceptedMouseButtons(Qt.NoButton)
         self.scene.addItem(self._highlight_item)
@@ -523,9 +518,9 @@ class VisualizationView(QGraphicsView):
         view = self.scene.Axes
         x, y = to_view(tip, view)
         dx, dy = to_view(axis, view)
-        pen = QPen(QColor(*TOOL_COLOR), 2)
+        pen = QPen(QColor(Colors.tool), 2)
         pen.setCosmetic(True) # the same width at every zoom
-        brush = QBrush(QColor(*TOOL_COLOR, 70))
+        brush = QBrush(with_alpha(Colors.tool, 70))
         if math.hypot(dx, dy) < 1e-6:
             # looking along the tool: its circle
             item = QGraphicsEllipseItem(x - radius, -y - radius, 2 * radius, 2 * radius)
@@ -554,6 +549,16 @@ class VisualizationView(QGraphicsView):
         cross.setZValue(1001)
         self.scene.addItem(cross)
         self._tool_items = [item, cross]
+
+    def recolor(self):
+        # the chosen colors (Colors) on everything that isn't drawn again by update_visu()
+        self.setStyleSheet(f"background-color: {Colors.canvas};")
+        self.paint_tool()
+        state = self._state
+        self.paint_path()
+        if state is not None:
+            self.set_simulation_state(state)
+        self.viewport().update()
 
     def set_timeline(self, timeline):
         # the moves of the simulation, None hides them
@@ -742,7 +747,7 @@ class VisualizationView(QGraphicsView):
 
     def paint_turned(self, cut, frame, transparency):
         # the cut as it lies on the part, the cycles only know how to paint themselves in their own program coordinates
-        self.paint_polygons(silhouette(cut, self.scene.Axes, frame), QColor(*TURNED_COLOR, transparency))
+        self.paint_polygons(silhouette(cut, self.scene.Axes, frame), with_alpha(Colors.turned, transparency))
 
     def paint_turned_stock(self, cycle, view_frame, highlight):
         # the block seen from a turned plane
@@ -763,7 +768,7 @@ class VisualizationView(QGraphicsView):
             lines.addPath(QTransform(a, -c, b, -d, x, -y).map(path)) # the scene is flipped
         active = row == handler.active_cycle_index
         strong = active or row in (self._pick_rows or ())
-        self.add_lines(lines, QColor(*DRAWING_COLOR, 255 if strong else 150), 1.2, 800, DrawingItem)
+        self.add_lines(lines, with_alpha(Colors.drawing, 255 if strong else 150), 1.2, 800, DrawingItem)
         if not active or not self.editable:
             return
         self._active_drawing = True
@@ -779,14 +784,14 @@ class VisualizationView(QGraphicsView):
             for index in handler.contour_selection().elements:
                 self.add_points(path, drawing.segments[index].points() @ matrix[:, :2].T + matrix[:, 2]
                                 + (drawing.height(index) or 0.0) * matrix[:, 3])
-            self.add_lines(path, CONTOUR_COLOR, 3, 801, DrawingItem)
+            self.add_lines(path, QColor(Colors.contour), 3, 801, DrawingItem)
         rows = [0, 1 if self.scene.Axes == "xy" else 2]
         for contour in contours:
             points = contour.path.points()
             points = np.column_stack((points, np.full(len(points), cycle.value("Z") + (contour.height or 0.0)))) @ frame.rotation.T + frame.point
             path = QPainterPath()
             self.add_points(path, points[:, rows])
-            self.add_lines(path, CONTOUR_COLOR, 3, 801, DrawingItem)
+            self.add_lines(path, QColor(Colors.contour), 3, 801, DrawingItem)
             self.add_direction(points[:, rows], 802)
 
     @staticmethod
@@ -820,10 +825,10 @@ class VisualizationView(QGraphicsView):
             index = min(int(np.searchsorted(reached, part * reached[-1])), len(steps) - 1)
             position = ends[index] - steps[index] * (reached[index] - part * reached[-1]) / lengths[index]
             arrow = self.scene.addPolygon(QPolygonF([QPointF(9, 0), QPointF(-7, 7), QPointF(-7, -7)]),
-                                          QPen(Qt.NoPen), QBrush(CONTOUR_COLOR))
+                                          QPen(Qt.NoPen), QBrush(QColor(Colors.contour)))
             arrow.setRotation(np.rad2deg(np.arctan2(-steps[index][1], steps[index][0])))
             marks.append((arrow, position))
-        marks.append((self.scene.addEllipse(-6, -6, 12, 12, QPen(Qt.white), QBrush(CONTOUR_COLOR)), path[0]))
+        marks.append((self.scene.addEllipse(-6, -6, 12, 12, QPen(Qt.white), QBrush(QColor(Colors.contour))), path[0]))
         for item, position in marks:
             item.setFlag(QGraphicsItem.ItemIgnoresTransformations)
             item.setPos(position[0], -position[1])

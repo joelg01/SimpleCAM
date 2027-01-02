@@ -5,13 +5,13 @@ from PySide6.QtGui import QColor
 import pyqtgraph.opengl as gl
 
 from Backend.machineModel import DIRECTIONS, ROTARY, TOOL, WORKPIECE, rotation_about
-from Frontend.colors import AXIS_COLORS
+from Frontend.colors import AXIS_COLORS, Colors, rgb
 from Frontend.CustomElements.machineParts import MachineParts
-from Frontend.CustomElements.view3D import TOOL_COLOR, View3D
+from Frontend.CustomElements.view3D import View3D
 
 CLICK_DISTANCE = 4 # px the mouse may move between press and release of a click
 ARC_ANGLE = 270 # degrees of the arrow around a rotary axis
-MOUNT_COLORS = {TOOL: (*TOOL_COLOR[:3], 1.0), WORKPIECE: (0.65, 0.1, 0.75, 1.0)} # of the crosses where they are mounted
+WORKPIECE_COLOR = (0.65, 0.1, 0.75, 1.0) # of the cross where the workpiece is mounted
 MOUNT_SIZE = 0.04 # of the whole machine, half the size of such a cross
 
 
@@ -42,6 +42,10 @@ class MachineModelView(View3D):
         self.parts.load()
         self.refresh()
 
+    def recolor(self):
+        super().recolor()
+        self.refresh()
+
     def refresh(self):
         transforms = self.model.transforms(self.values)
         self.parts.show(transforms, selected=self.selected)
@@ -60,7 +64,7 @@ class MachineModelView(View3D):
         corners = self.parts.corners()
         size = MOUNT_SIZE * float(np.linalg.norm(np.ptp(corners, axis=0))) if corners is not None else 10.0
         points, colors = [], []
-        for kind, color in MOUNT_COLORS.items():
+        for kind, color in ((TOOL, (*rgb(Colors.tool), 1.0)), (WORKPIECE, WORKPIECE_COLOR)):
             part = self.model.carrier(kind)
             if part is not None:
                 cross = np.kron(np.identity(3), [[size], [-size]]) + self.model.mount(part)

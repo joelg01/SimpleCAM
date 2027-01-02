@@ -11,13 +11,14 @@ from Frontend import appSettings
 appSettings.apply_saved()
 
 from Frontend.helpPage import HelpPage
-from Frontend.colors import Colors, palette
+from Frontend.colors import Colors, palette, rgb
 from Frontend.CustomElements.bottomBar import BottomBar
 from Frontend.machineModelPage import MachineModelPage
 from Frontend.machinePage import MachinePage
 from Frontend.mainPage import MainPage
 from Frontend.preparePage import PreparePage
 from Frontend.settingsPage import SettingsPage
+from Backend.Cycles import CycleStock
 from Backend.machineModel import MachineModel
 from Backend.toolLibrary import ToolLibrary
 
@@ -47,6 +48,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
 
         # Create pages
+        self.color_stock()
         self.machine_model = MachineModel()
         self.library = ToolLibrary(machine_model=self.machine_model) # one tool library for all pages
         self.main_page = MainPage(self.library, self.machine_model) # simulates the program on the machine model
@@ -55,6 +57,7 @@ class MainWindow(QMainWindow):
         self.about_page = HelpPage()
         self.settings_page = SettingsPage(self.library) # language, color theme, defaults
         self.settings_page.restartRequested.connect(self.restart)
+        self.settings_page.viewColorsChanged.connect(self.recolor)
         self.restarting = False # the unsaved changes were already asked for
         self.pages = {"Program": self.main_page, "Machine": self.machine_page, "Prepare": self.prepare_page,
                       "Settings": self.settings_page, "Help": self.about_page}
@@ -69,6 +72,17 @@ class MainWindow(QMainWindow):
         # Start with main page
         self.show_page("Program")
         self.main_page.show_program_name() # the window title, the page had no window while it loaded
+
+    @staticmethod
+    def color_stock():
+        # the stock paints itself in the 2D views and the cycle list like the cycles, in its own color
+        CycleStock.color = tuple(round(255 * value) for value in rgb(Colors.stock_2d))
+
+    def recolor(self):
+        # other colors of the views chosen on the settings page
+        self.color_stock()
+        for view in (self.main_page.visualization, self.machine_page.visualization, self.model_page.view):
+            view.recolor()
 
     def closeEvent(self, event):
         # unsaved changes of the program: save, discard or keep the window open

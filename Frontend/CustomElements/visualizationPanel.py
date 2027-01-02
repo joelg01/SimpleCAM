@@ -194,6 +194,11 @@ class VisualizationPanel(UserNoInteractWidget):
         self.part_box.blockSignals(False)
         self.view_3d.part_always = self.part_box.isChecked()
 
+    def recolor(self):
+        # the colors of the settings page, the page draws the program itself again when it is shown
+        for view in (self.xy, self.xz, self.view_3d, self.simulation):
+            view.recolor()
+
     def refresh(self):
         # draws the program again, the 3D view only while it is shown (carving takes time)
         self.handler.active_program.sync_stock(self.library, self.handler.machine_model)

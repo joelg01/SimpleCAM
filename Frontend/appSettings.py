@@ -1,3 +1,5 @@
+import json
+
 from Backend import i18n
 from Frontend import colors
 from Frontend.recentPrograms import settings
@@ -18,6 +20,8 @@ PART_KEY = "part" # whether the 3D view shows the finished part of a STEP import
 MARGIN_KEY = "stock_margins" # of a stock around an imported part: at the sides, above and below
 DEFAULT_MARGINS = (2.0, 1.0, 0.0) # mm
 
+VIEW_COLORS_KEY = "view_colors" # the chosen colors of the views, {role: color} as JSON
+
 SPINDLE_KEY = "spindle_rpm" # what the spindle speed of the machine page starts with
 
 
@@ -27,6 +31,18 @@ def saved_language():
 
 def saved_theme():
     return settings().value(THEME_KEY, colors.DEFAULT_THEME)
+
+
+def saved_view_colors():
+    try:
+        chosen = json.loads(settings().value(VIEW_COLORS_KEY, "{}"))
+    except (TypeError, ValueError):
+        return {}
+    return chosen if isinstance(chosen, dict) else {}
+
+
+def save_view_colors(chosen):
+    settings().setValue(VIEW_COLORS_KEY, json.dumps(chosen))
 
 
 def saved_view():
@@ -94,3 +110,4 @@ def apply_saved():
     # once at the start, before the pages are imported: they translate and color while they are built
     i18n.set_language(saved_language())
     colors.set_theme(saved_theme())
+    colors.set_view_colors(saved_view_colors())

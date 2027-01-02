@@ -1,3 +1,4 @@
+import numpy as np
 from PySide6.QtGui import QColor, QPalette
 
 # The color themes of the app, chosen on the settings page. The widgets read the colors when they are built, so the
@@ -84,10 +85,35 @@ THEMES = {
 }
 DEFAULT_THEME = "blue"
 
+# What the 2D and 3D views show, the user can choose these on the settings page (view_color), the same in every theme.
+# None: the color of the theme. They apply at once: a view reads them while it draws and in its recolor()
+VIEW_COLORS = dict(
+    stock = "#ccd1d9", # the raw part and its milled surfaces near the top
+    floor = "#6b7a99", # the lowest floors in 3D, so that depths can be told apart
+    part = "#4d9ed9", # the finished part of a STEP import
+    active = "#ff8c26", # the area of the selected cycles in 3D
+    hover = "#ffd959", # the cycle under the mouse
+    turned = "#be78ff", # cycles milled with the rotary axes turned, in the 2D views
+    drawing = "#282828", # the lines of an import
+    contour = "#ff0000", # its chosen contours
+    tool = "#14963c", # the tool of the machine at its live position or of the simulation
+    crash = "#e01f1f", # the tool and the parts of the machine while they collide
+    path_cut = None,
+    path_plunge = None,
+    path_travel = None,
+    canvas = None,
+    grid = None,
+    axis = None, # the lines through the zero
+)
+# the 2D views have other defaults for these, a chosen color is used in both
+DEFAULTS_2D = {"stock": "#96a0af", "hover": "#ff6e00"}
+FLOOR_DARKER = 170 # percent, the floors of a chosen stock color while they have none of their own
+
 
 class Colors:
     """The colors of the current theme as attributes, e.g. Colors.background_page."""
     theme = DEFAULT_THEME
+    chosen = {} # role of VIEW_COLORS: the color the user chose
 
 
 def set_theme(name):
@@ -96,6 +122,37 @@ def set_theme(name):
     Colors.theme = name
     for role, color in THEMES[name].items():
         setattr(Colors, role, color)
+    set_view_colors(Colors.chosen)
+
+
+def set_view_colors(chosen):
+    # chosen: {role of VIEW_COLORS: color}, the others get their defaults. Unknown roles and colors are left out
+    Colors.chosen = {role: color for role, color in chosen.items() if role in VIEW_COLORS and QColor(color).isValid()}
+    for role in VIEW_COLORS:
+        setattr(Colors, role, view_color(role))
+    for role, default in DEFAULTS_2D.items():
+        setattr(Colors, role + "_2d", Colors.chosen.get(role, default))
+
+
+def view_color(role):
+    # the color a role has now
+    if role in Colors.chosen:
+        return Colors.chosen[role]
+    if role == "floor" and "stock" in Colors.chosen:
+        return QColor(Colors.chosen["stock"]).darker(FLOOR_DARKER).name()
+    return VIEW_COLORS[role] or THEMES[Colors.theme][role]
+
+
+def rgb(color):
+    # 0..1, for the 3D view
+    return np.array(QColor(color).getRgbF()[:3])
+
+
+def with_alpha(color, alpha):
+    # alpha 0..255
+    result = QColor(color)
+    result.setAlpha(alpha)
+    return result
 
 
 def palette():
