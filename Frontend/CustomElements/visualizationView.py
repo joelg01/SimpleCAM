@@ -640,7 +640,7 @@ class VisualizationView(QGraphicsView):
             if cycles[i].pinned and view_frame.turned():
                 self.paint_turned_stock(cycles[i], view_frame, highlight)
             elif cycles[i].reference:
-                self.paint_drawing(i, cycles[i], frame, handler)
+                self.paint_drawing(i, cycles[i], frame, handler, view_frame)
             elif frame.turned():
                 if cuts[i] is not None: # a tool change or similar has nothing to show
                     self.paint_turned(cuts[i], frame, cycles[i].helper.set_transparency(highlight))
@@ -747,7 +747,7 @@ class VisualizationView(QGraphicsView):
             self.paint_polygons(stock_silhouette(cycle.block, self.scene.Axes, view_frame),
                                 QColor(*cycle.color, cycle.helper.set_transparency(highlight)))
 
-    def paint_drawing(self, row, cycle, frame, handler):
+    def paint_drawing(self, row, cycle, frame, handler, view_frame):
         # the elements of a DXF drawing where they lie on the part, and the contours chosen in the selected one
         drawing = cycle.shown()
         if drawing is None or cycle.value("SCALE") <= 0:
@@ -765,7 +765,11 @@ class VisualizationView(QGraphicsView):
             return
         self._active_drawing = True
         try:
-            contours = handler.contour_selection().contours()
+            selection = handler.contour_selection()
+            if selection.frame is not None: # on a side of the part
+                cycle, frame = selection.cycle, selection.frame.seen_from(view_frame)
+                drawing, matrix = cycle.shown(), drawing_map(cycle, frame, self.scene.Axes)
+            contours = selection.contours()
         except PathError: # elements that branch, the bar above the views says it
             contours = []
             path = QPainterPath()

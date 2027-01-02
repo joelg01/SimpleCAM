@@ -139,6 +139,7 @@ class Drawing:
         self.part = part # the StepPart (Backend/stepDrawing.py) these contours are from, None for a drawing
         self.heights = heights or {} # of a part (StepDrawing): height of each layer, 0 is the top of the part
         self.open_sides = frozenset(open_sides) # segments where a floor of the part ends without a wall
+        self.top = None # of a part: the height of its top in the turned file, see StepPart.drawing
         self.surfaces = None # segments around a flat floor that is seen from above, None: not known
         self.segments = segments
         self.segment_layers = segment_layers # layer of each segment
@@ -187,6 +188,8 @@ class Drawing:
                 self._data["open"] = sorted(self.open_sides)
             if self.part is not None:
                 self._data["part"] = self.part.to_data()
+            if self.top is not None:
+                self._data["top"] = self.top
             if self.surfaces is not None:
                 self._data["surfaces"] = sorted(self.surfaces)
         return self._data
@@ -214,6 +217,8 @@ class Drawing:
             if "heights" in data else None
         drawing = Drawing(segments, segment_layers, {name: bool(shown) for name, shown in data["layers"].items()}, marks,
                           heights, [int(index) for index in data.get("open", ())], part)
+        if "top" in data:
+            drawing.top = float(data["top"])
         if "surfaces" in data:
             drawing.surfaces = frozenset(int(index) for index in data["surfaces"])
         return drawing

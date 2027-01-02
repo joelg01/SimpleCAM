@@ -8,7 +8,7 @@ from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
 from Backend.dxfDrawing import Drawing, DxfError
 from Backend.i18n import tr
-from Backend.rotaryFrame import rotation_x, rotation_y
+from Backend.rotaryFrame import rotation_x, rotation_y, rotation_z
 from Backend.stepDrawing import read_drawing
 
 
@@ -41,7 +41,7 @@ class CycleDxfDrawing(Cycle):
     }
     _points = [("X", "Y")]
     choice_params = {"ORIGIN": [(tr("Its Zero"), "ZERO"), (tr("Lower Left"), "LOW"), (tr("Center"), "CENTER")]}
-    description = tr('Shows a DXF drawing or the contours of a STEP part and mills nothing. **Drag one of its lines to move it.** **Click a contour in the 2D view** (Ctrl + click '
+    description = tr('Shows a DXF drawing or the contours of a STEP part and mills nothing. **Drag one of its lines to move it.** **Click a contour in the view** (Ctrl + click '
                      'adds more) and choose above the view what to mill there: the new cycle gets **a copy of the contour** '
                      'that you can change, moving the drawing later doesn\'t move it. **After Rotate Axes the drawing lies '
                      'in the tilted plane.**')
@@ -190,11 +190,23 @@ class CycleDxfDrawing(Cycle):
             return None
         angle_x, angle_y = self.turns()
         turn = rotation_y(angle_y) @ rotation_x(angle_x)
-        top = (meshes[0] @ turn[2]).max()
+        top = self.drawing.top if self.drawing.top is not None else (meshes[0] @ turn[2]).max()
         matrix, offset = self.placement()
         place = np.zeros((3, 3))
         place[:2, :2], place[2, 2] = matrix, self.value("SCALE")
-        return tuple(mesh @ (place @ turn).T + (*offset, self.value("Z") - top * place[2, 2]) for mesh in meshes)
+        return tuple(mesh @ (place @ turn).T + (*offset, self.value("Z") - top * place[2, 2]) for mesh in meshes[:2])
+
+    def solid_direction(self, index):
+        # of a triangle of solid(), in program coordinates: (True, direction out of the material) of a flat face,
+        # (False, direction of the axis) of a cylinder or cone, (False, None) of another surface
+        triangles, _, flat, axes = self.drawing.part.mesh()
+        angle_x, angle_y = self.turns()
+        turn = rotation_z(self.value("ROTATION")) @ rotation_y(angle_y) @ rotation_x(angle_x)
+        if flat[index]:
+            a, b, c = triangles[index]
+            normal = np.cross(b - a, c - a)
+            return True, turn @ normal / np.linalg.norm(normal)
+        return False, None if np.isnan(axes[index]).any() else turn @ axes[index]
 
     def snap_points(self):
         if self.drawing is None:

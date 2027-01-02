@@ -73,9 +73,12 @@ class ContourBar(QWidget):
         if error:
             text = error
         elif not contours:
-            text = tr("Click a contour or a surface of a part in the 2D view. Ctrl + click adds more, Ctrl + Shift + click a single element.")
+            text = tr("Click a contour or a surface of a part in the view. Ctrl + click adds more, Ctrl + Shift + click a single element.")
         else:
             text = tr("Mill the chosen contours ({closed} closed, {open} open):").format(closed=closed, open=opened)
+        if selection.frame is not None and contours and not error:
+            angles = " ".join(f"{axis}{angle:g}" for axis, angle in zip("ABC", selection.angles) if angle)
+            text = tr("From the side, Rotate Axes to {angles}:").format(angles=angles) + " " + text
         self.label.setText(text)
         self.label.setToolTip(text)
         self.label.setStyleSheet(f"color: {Colors.text_selected}; background-color: {Colors.error};" if error else

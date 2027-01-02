@@ -90,8 +90,8 @@ class Contour:
                 path = path.reversed()
         return path
 
-    def cycle(self, kind, top, tool_radius, islands = ()):
-        # the new cycle, its material begins at the height top. islands: the Contours that stay standing in a pocket
+    def cycle(self, kind, top, tool_radius, islands = (), above = 0.0):
+        # the new cycle, its material begins at the height top, or so much above the top of a part. islands: the Contours that stay standing in a pocket
         if kind == POCKET and (islands or self.circle is None):
             cycle = CycleMillContourPocket()
             cycle.params["PATH"][1] = self.path.text()
@@ -120,13 +120,16 @@ class Contour:
             cycle.params["PATH"][1] = path.text()
         if self.height is not None and self.height < 0:
             # from the top of the part, also where another cycle has removed some of it: that is never too little
-            cycle.params["STOCK_Z"][1] = round(-self.height, 4)
-        cycle.params["Z"][1] = round(top - cycle.value("STOCK_Z"), 4)
+            cycle.params["STOCK_Z"][1] = round(above - self.height, 4)
+            top += above
+        cycle.params["Z"][1] = round(top - cycle.value("STOCK_Z"), 4) + 0.0
         return cycle
 
 
 class ContourSelection:
     """The elements chosen in a drawing, a click takes the whole contour."""
+    frame = None # of a side of the part (Backend/sideSelection.py), None: that of the drawing in the program
+
     def __init__(self, cycle):
         self.cycle = cycle # the CycleDxfDrawing
         self.key = cycle.drawing.key() if cycle.drawing is not None else None
@@ -215,16 +218,16 @@ class ContourSelection:
             result.append((contour, self.others_inside(contour, ())[0]))
         return result
 
-    def face_cycles(self, tool_radius, stock):
+    def face_cycles(self, tool_radius, stock, stock_top = None):
         # the cycles that mill the surfaces flat, raises PathError. stock: the defined Stock in the coordinates of the
-        # drawing, else None
+        # drawing, else None, stock_top: its top where only that is known
         faces = self.faces()
         if not faces:
             return []
         solid = self.cycle.solid()
         if solid is None and faces[0][0].height is not None:
             raise PathError(tr("STEP files need the Python package cadquery-ocp-novtk (see requirements.txt)."))
-        block = stock_top = None
+        block = None
         if solid is not None:
             solid = solid[0]
             points = solid.reshape(-1, 3)
@@ -282,6 +285,20 @@ class ContourSelection:
             else:
                 lost += contour.contains(matrix @ drawing.segments[min(group)].start + offset)
         return [island for island in found if not any(island.inside(other) for other in found if other is not island)], lost
+
+
+def lowest_element_at(drawing, point, tolerance):
+    # the element at a point of the drawing, the lowest of those on each other: the floor of the wall there. -1: none
+    starts, ends, owners = drawing.pieces()
+    if not len(owners):
+        return -1
+    steps = ends - starts
+    along = np.sum((point - starts) * steps, axis=1) / np.maximum(np.sum(steps ** 2, axis=1), 1e-12)
+    distances = np.linalg.norm(starts + np.clip(along, 0, 1)[:, None] * steps - point, axis=1)
+    near = np.flatnonzero(distances <= distances.min() + tolerance / 10)
+    if distances.min() > tolerance:
+        return -1
+    return int(owners[near[np.argmin(drawing.piece_heights()[near])]])
 
 
 def surface_at(drawing, point):

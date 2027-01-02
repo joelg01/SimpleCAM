@@ -83,7 +83,8 @@ class StepPart:
         return self._drawings[angles]
 
     def mesh(self):
-        # the solid as it is in the file, to show it: corners of its triangles (n, 3, 3), ends of its edges (m, 2, 3)
+        # the solid as it is in the file, to show it: corners of its triangles (n, 3, 3), ends of its edges (m, 2, 3),
+        # and per triangle whether it is flat, and the axis (n, 3) of a round one (nan: another surface)
         if self._mesh is None:
             self._mesh = self._make_mesh(self.shape())
         return self._mesh
@@ -91,11 +92,11 @@ class StepPart:
     @staticmethod
     def _make_mesh(shape):
         from OCP.BRep import BRep_Tool
-        from OCP.BRepAdaptor import BRepAdaptor_Curve
+        from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
         from OCP.BRepBndLib import BRepBndLib
         from OCP.BRepMesh import BRepMesh_IncrementalMesh
         from OCP.Bnd import Bnd_Box
-        from OCP.GeomAbs import GeomAbs_CurveType
+        from OCP.GeomAbs import GeomAbs_CurveType, GeomAbs_SurfaceType
         from OCP.TopAbs import TopAbs_Orientation, TopAbs_ShapeEnum
         from OCP.TopExp import TopExp_Explorer
         from OCP.TopLoc import TopLoc_Location
@@ -105,6 +106,7 @@ class StepPart:
         size = box.CornerMin().Distance(box.CornerMax())
         BRepMesh_IncrementalMesh(shape, max(size * MESH_DEVIATION, MIN_DEVIATION), False, MESH_ANGLE, True)
         triangles, edges, known = [np.zeros((0, 3, 3))], [np.zeros((0, 2, 3))], {}
+        flat, axes = [np.zeros(0, dtype=bool)], [np.zeros((0, 3))]
         explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_FACE)
         while explorer.More():
             face = TopoDS.Face(explorer.Current())
@@ -120,6 +122,14 @@ class StepPart:
             if face.Orientation() == TopAbs_Orientation.TopAbs_REVERSED:
                 corners = corners[:, ::-1]
             triangles.append(nodes[corners])
+            surface = BRepAdaptor_Surface(face)
+            kind, axis = surface.GetType(), (np.nan,) * 3
+            if kind in (GeomAbs_SurfaceType.GeomAbs_Cylinder, GeomAbs_SurfaceType.GeomAbs_Cone):
+                shape_of = surface.Cylinder() if kind == GeomAbs_SurfaceType.GeomAbs_Cylinder else surface.Cone()
+                direction = shape_of.Axis().Direction()
+                axis = direction.X(), direction.Y(), direction.Z()
+            flat.append(np.full(len(corners), kind == GeomAbs_SurfaceType.GeomAbs_Plane))
+            axes.append(np.tile(np.array(axis, dtype=float), (len(corners), 1)))
         explorer = TopExp_Explorer(shape, TopAbs_ShapeEnum.TopAbs_EDGE)
         while explorer.More():
             edge = TopoDS.Edge(explorer.Current())
@@ -133,7 +143,7 @@ class StepPart:
             points = [curve.Value(u) for u in np.linspace(curve.FirstParameter(), curve.LastParameter(), pieces + 1)]
             points = np.array([(point.X(), point.Y(), point.Z()) for point in points])
             edges.append(np.stack((points[:-1], points[1:]), axis=1))
-        return np.vstack(triangles), np.vstack(edges)
+        return np.vstack(triangles), np.vstack(edges), np.concatenate(flat), np.vstack(axes)
 
     def _turned(self, angle_x, angle_y):
         shape = self.shape()
@@ -172,7 +182,7 @@ class StepDrawing(Drawing):
     def __init__(self, part, shape):
         self.unit = "mm" # OpenCASCADE converts the unit of the file
         self.ignored = {}
-        found, surface_height = self._find_edges(shape) # [(height, segments, open, center)]
+        found, surface_height, top = self._find_edges(shape) # [(height, segments, open, center)]
         names, segments, segment_layers, marks, open_sides = {}, [], [], [], []
         for height in sorted({entry[0] for entry in found}, reverse=True):
             names[height] = f"Z {height:g}"
@@ -188,6 +198,7 @@ class StepDrawing(Drawing):
                 marks += [(layer, pieces[0].start, False), (layer, pieces[-1].end, False)]
         super().__init__(segments, segment_layers, {name: True for name in names.values()}, marks,
                          {name: height for height, name in names.items()}, open_sides, part)
+        self.top = top
         # around a surface the part is as high as the contour on its inside, not in a hole or under the top of a stud
         surfaces = set()
         for group, path in self.loops():
@@ -305,7 +316,7 @@ class StepDrawing(Drawing):
                 rises = any(ranges[number][0] > z - LEVEL and ranges[number][1] > z + LEVEL for number in beside)
                 is_open = floor and all(free) and not rises
                 found.append((round(z - top, 3) + 0.0, pieces, is_open, center))
-        return found, surface_height
+        return found, surface_height, top
 
 
 def points_inside(path, count = 7):

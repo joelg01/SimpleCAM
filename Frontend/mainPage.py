@@ -162,6 +162,9 @@ class MainPage(QWidget):
             source.cycleHovered.connect(self.set_hovered_cycle)
         for view in (self.xy_visualization, self.xz_visualization):
             view.elementClicked.connect(self.element_clicked)
+        self.visualization.view_3d.elementClicked.connect(self.element_clicked)
+        self.visualization.view_3d.sideClicked.connect(self.side_clicked)
+        self.visualization.view_3d.sideProblem.connect(self.side_failed)
         self.visualization.contour_bar.createRequested.connect(self.create_from_contours)
         self.visualization.contour_bar.replaceRequested.connect(self.replace_drawing)
         self.visualization.cycleSimulated.connect(self.cycles_list.set_running)
@@ -544,8 +547,25 @@ class MainPage(QWidget):
             return
         if row != self.handler.active_cycle_index:
             self.load_all(row)
+        if self.handler.contour_selection().frame is not None:
+            self.handler.contours = None # of a side, this one is seen from above again
         self.handler.contour_selection().click(element, add, single)
         self.visualization.refresh_2d()
+
+    def side_clicked(self, side, element, add, single):
+        # an element on a side of the selected import in the 3D view: only contours of one side can be chosen together
+        chosen = self.handler.contour_selection()
+        if not (add and side.same_side(chosen)):
+            self.handler.contours = chosen = side
+        chosen.click(element, add, single)
+        self.visualization.refresh_2d()
+
+    def side_failed(self, text, add):
+        # a click on a side the machine can't turn to the tool
+        if not add:
+            self.handler.contours = None
+            self.visualization.refresh_2d()
+        self.show_problem(text)
 
     def pick_clicked(self, key, checked):
         # the button of a path: the next click on a contour in the views copies it into the path, again: cancels
@@ -573,11 +593,11 @@ class MainPage(QWidget):
 
     def show_pick_hint(self, error = ""):
         if self.pick_key == "ISLANDS":
-            self.show_hint(tr("**Click the closed contours of the drawing in the 2D view that stay standing**, a click on an "
+            self.show_hint(tr("**Click the closed contours of the drawing in the view that stay standing**, a click on an "
                               "island removes it. Ctrl + Shift + click puts one together from single elements. Escape or "
                               "\"From Geometry\" ends it."), error)
             return
-        self.show_hint(tr("**Click a contour of the drawing in the 2D view**, its copy replaces the path. Ctrl + click adds "
+        self.show_hint(tr("**Click a contour of the drawing in the view**, its copy replaces the path. Ctrl + click adds "
                           "connected contours, Ctrl + Shift + click a single element. Escape or \"From Geometry\" ends it."), error)
 
     def stop_picking(self):
@@ -587,6 +607,7 @@ class MainPage(QWidget):
         if widget is not None and widget.button is not None:
             widget.button.setChecked(False)
         self.visualization.refresh_2d()
+        self.visualization.refresh_3d()
         self.show_cycle_hint()
 
     def pick_contour(self, row, element, add, single):
@@ -839,7 +860,7 @@ class MainPage(QWidget):
             button = tr("From Geometry") if key in cycle.drawing_params else None
             widget = ParameterTextWidget(para[key][0], para[key][1], button=button)
             if button is not None:
-                widget.button.setToolTip(tr("Copies contours of an imported drawing or part: press it, then click them in the 2D view. "
+                widget.button.setToolTip(tr("Copies contours of an imported drawing or part: press it, then click them in the view. "
                                             "Without a drawing in this plane it loads one"))
                 widget.button.clicked.connect(lambda checked, k=key: self.pick_clicked(k, checked))
             widget.input.textChanged.connect(

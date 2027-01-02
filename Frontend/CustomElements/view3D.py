@@ -2,12 +2,14 @@ import math
 
 import numpy as np
 from OpenGL import GL
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QMatrix4x4, QSurfaceFormat, QVector3D
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QPushButton, QWidget
 import pyqtgraph as pg
 import pyqtgraph.opengl as gl
 
+from Backend.contours import lowest_element_at, surface_at
+from Backend.profilePath import PathError
 from Backend.solid import carve, in_air
 from Frontend import appSettings
 from Frontend.CustomElements.gridScene import GridScene
@@ -38,6 +40,10 @@ REMOVAL_TIME = 0.015 # s per picture for removing material, after a jump in time
 PATH_WIDTH = 1.5 # px of the moves of the simulation
 DRAWING_COLOR = (0.12, 0.12, 0.12, 1) # the elements of the DXF drawings
 PART_COLOR, PART_ALPHA = np.array([0.30, 0.62, 0.85]), 0.6 # the finished part of a selected STEP import
+CONTOUR_COLOR = (1, 0, 0, 1) # the chosen contours of the selected import, like in the 2D views
+EDGE_PICK = 8 # px between the mouse and an edge that still choose it
+EDGE_TRIES = 12 # edges near the mouse that are checked whether the part hides them
+WALL_PICK = 0.1 # mm a click on a wall can be beside its edge, the walls are made of triangles
 TOOL_LENGTH = 30 # mm of the tool drawn above its tip
 # elevation and azimuth of the camera that looks straight at a plane, its first axis to the right, the second one up
 PLANE_VIEWS = {"XY": (90, -90), "XZ": (0, -90), "YZ": (0, 0)}
@@ -72,8 +78,25 @@ def axis_lines(size):
     return np.array([(-size, 0, 0), (size, 0, 0), (0, -size, 0), (0, size, 0), (0, 0, -size), (0, 0, size)], dtype=float)
 
 
+def arrow(points):
+    # line ends of an arrow head in the middle of a line (n, 2)
+    steps = np.diff(points, axis=0)
+    lengths = np.linalg.norm(steps, axis=1)
+    i = min(int(np.searchsorted(np.cumsum(lengths), lengths.sum() / 2)), len(steps) - 1)
+    along = steps[i] / max(lengths[i], 1e-12)
+    tip, size = points[i] + steps[i] / 2, min(0.04 * lengths.sum(), 4)
+    side = np.array([-along[1], along[0]]) / 2
+    return np.array([tip, tip - size * (along + side), tip, tip - size * (along - side)])
+
+
 def ray_hit(origin, direction, triangles):
-    # distance along the ray to the nearest triangle in front of it (Moeller-Trumbore), None if it hits none
+    # distance along the ray to the nearest triangle in front of it, None if it hits none
+    hit = ray_hit_index(origin, direction, triangles)
+    return None if hit is None else hit[0]
+
+
+def ray_hit_index(origin, direction, triangles):
+    # (distance along the ray, index) of the nearest triangle in front of it (Moeller-Trumbore), None if it hits none
     a, b, c = triangles[:, 0], triangles[:, 1], triangles[:, 2]
     edge1, edge2 = b - a, c - a
     p = np.cross(direction, edge2)
@@ -86,7 +109,10 @@ def ray_hit(origin, direction, triangles):
     v = (q @ direction) * inverse
     t = np.einsum("ij,ij->i", edge2, q) * inverse
     hit = valid & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0)
-    return float(t[hit].min()) if hit.any() else None
+    if not hit.any():
+        return None
+    nearest = int(np.argmin(np.where(hit, t, np.inf)))
+    return float(t[nearest]), nearest
 
 
 def depth_along(points, axis, stock):
@@ -176,8 +202,12 @@ class CameraBar(QWidget):
 class View3D(gl.GLViewWidget):
     """
     Solid view of the part: the stock with the cuts of all cycles up to the selected one removed. Where the selected
-    ones would mill in the air they are drawn translucent
+    ones would mill in the air they are drawn translucent. A click on an edge, a surface or a wall of the selected import
+    chooses the contour there
     """
+    elementClicked = Signal(int, int, bool, bool) # like that of VisualizationView: row, element, add, single
+    sideClicked = Signal(object, int, bool, bool) # an element on a side of the selected import: SideSelection, element, add, single
+    sideProblem = Signal(str, bool) # why a clicked side can't be milled, whether the click adds to the chosen contours
 
     def __init__(self):
         super().__init__()
@@ -186,7 +216,8 @@ class View3D(gl.GLViewWidget):
         self.setFormat(surface_format)
         self.setBackgroundColor(Colors.canvas)
         self.opts["fov"] = 35
-        self.setToolTip(tr("Left mouse: rotate    Ctrl + left or middle mouse: move    Wheel: zoom"))
+        self.setToolTip(tr("Left mouse: rotate    Ctrl + left or middle mouse: move    Wheel: zoom    Click: choose an edge or a surface of "
+                           "the selected import"))
         self.mesh = None
         self.triangles = None # corners of the shown mesh, for the point under the cursor when zooming
         self.highlighted = frozenset() # rows of the cycles shown in COLOR_HOVER
@@ -209,6 +240,11 @@ class View3D(gl.GLViewWidget):
         self.tool = None # cylinder of the machine's tool, made when it is first shown
         self.drawings = None # lines of the DXF drawings
         self.part = self.part_edges = None # PartItem and lines of the selected STEP parts
+        self.contours = None # lines of the chosen contours
+        self.handler = None # of the program shown
+        self.editable = True # a click can choose contours
+        self.press_position = None
+        self.side_problem = "" # of the last click
         self.fitted_part = None # key of the one the camera was set to without a stock
         # the moves of the simulation, and the part of the running one behind the tool
         self.path = self.path_tip = None
@@ -367,11 +403,14 @@ class View3D(gl.GLViewWidget):
 
     def update_visu(self, handler, library, last = None):
         # last: the last cycle that is carved, None: as chosen on the page (the selected one or all)
+        self.handler = handler
         program = handler.get_active_program()
         self.show_drawings(program, handler.shown_rows(), handler.last_shown_index() if last is None else last)
         cuts = program.cuts(library)
         stock = program.stock_block(cuts)
-        self.show_parts(program, handler.shown_rows() if self.removal is None and last is None else (), stock)
+        still = self.removal is None and last is None
+        self.show_parts(program, handler.shown_rows() | set(handler.pick_rows or ()) if still else (), stock)
+        self.show_contours(handler if still else None)
         if stock is None or self.removal is not None or last is not None: # not in the simulation
             self.hide_air()
         else:
@@ -456,6 +495,187 @@ class View3D(gl.GLViewWidget):
         if stock is None and self.fitted_part != keys:
             self.fit_points(points)
             self.fitted_part = keys
+
+    def show_contours(self, handler):
+        # the chosen contours of the selected import with their direction, over everything. None: hides them
+        cycle = None if handler is None or not self.editable else handler.active_cycle
+        lines = []
+        if cycle is not None and cycle.reference and cycle.shown() is not None and cycle.value("SCALE") > 0:
+            selection = handler.contour_selection()
+            frame = selection.frame or handler.active_program.frames()[handler.active_cycle_index]
+            cycle = selection.cycle # on a side the part as it lies there
+            try:
+                found = [(contour.path.points(), contour.height or 0.0) for contour in selection.contours()]
+                arrows = True
+            except PathError: # elements that branch, the bar above the views says it
+                drawing, (matrix, offset) = cycle.shown(), cycle.placement()
+                found = [(drawing.segments[index].points() @ matrix.T + offset, (drawing.height(index) or 0.0) * cycle.value("SCALE"))
+                         for index in selection.elements]
+                arrows = False
+            for points, height in found:
+                pieces = np.stack((points[:-1], points[1:]), axis=1).reshape(-1, 2)
+                if arrows:
+                    pieces = np.vstack((pieces, arrow(points)))
+                pieces = np.column_stack((pieces, np.full(len(pieces), cycle.value("Z") + height)))
+                lines.append(pieces @ frame.rotation.T + frame.point)
+        if not lines:
+            if self.contours is not None:
+                self.contours.hide()
+            return
+        if self.contours is None:
+            self.contours = gl.GLLinePlotItem(color=CONTOUR_COLOR, width=3, mode="lines", glOptions={
+                **line_options(), GL.GL_DEPTH_TEST: False})
+            self.contours.setDepthValue(102) # after the part
+            self.addItem(self.contours)
+        self.contours.setData(pos=np.vstack(lines).astype(np.float32))
+        self.contours.show()
+
+    ############################### choosing contours
+
+    def mousePressEvent(self, event):
+        super().mousePressEvent(event)
+        self.press_position = event.position() if event.button() == Qt.LeftButton else None
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+        pressed, self.press_position = self.press_position, None
+        if event.button() != Qt.LeftButton or pressed is None or (event.position() - pressed).manhattanLength() > 4:
+            return # turned or moved the view
+        handler = self.handler
+        if not self.editable or handler is None or self.removal is not None or self.timeline is not None:
+            return
+        add = bool(event.modifiers() & Qt.ControlModifier)
+        single = add and bool(event.modifiers() & Qt.ShiftModifier)
+        picking = handler.pick_rows is not None
+        active = handler.active_cycle_index if handler.active_cycle.reference else None
+        rows = handler.pick_rows if picking else [] if active is None else [active]
+        self.side_problem = ""
+        found = self.element_under(event.position(), rows, not picking and handler.can_tilt())
+        if self.side_problem and found is None:
+            self.sideProblem.emit(self.side_problem, add)
+        elif found is not None and len(found) == 3:
+            self.sideClicked.emit(found[2], found[1], add, single)
+        elif found is not None:
+            self.elementClicked.emit(*found, add, single)
+        elif not picking and active is not None and not add:
+            self.elementClicked.emit(active, -1, False, False)
+
+    def element_under(self, position, rows, sides = False):
+        # (row, element) of the imports of rows at a position of the view, with the SideSelection as third value (if sides)
+        # on another side of the part, None beside them: an edge near it that isn't hidden, else what the surface or wall
+        # of the part there belongs to
+        program = self.handler.active_program
+        frames = program.frames()
+        origin, direction = self.cursor_ray(position)
+        best = None # (distance along the line of sight, row, element) of a surface or wall
+        edges = [] # (px to the mouse, row, drawing, point of the drawing, point on the part, what hides it)
+        for row in rows:
+            cycle, frame = program.program_array[row], frames[row]
+            drawing = cycle.shown()
+            if drawing is None or cycle.value("SCALE") <= 0:
+                continue
+            matrix, offset = cycle.placement()
+            inverse = np.linalg.inv(matrix)
+            solid = cycle.solid()
+            if solid is not None:
+                triangles = solid[0] @ frame.rotation.T + frame.point
+            else:
+                triangles = self.triangles if self.mesh is not None and self.mesh.visible() else None
+            edges += [(px, row, drawing, flat, point, triangles)
+                      for px, flat, point in self.edges_near(position, cycle, frame, drawing, matrix, offset)]
+            if solid is None:
+                continue
+            hit = ray_hit_index(origin, direction, triangles)
+            if hit is None or best is not None and hit[0] >= best[0]:
+                continue
+            is_flat, normal = cycle.solid_direction(hit[1]) # program coordinates
+            up = None if normal is None else normal[2] if is_flat else 0.0 if abs(normal[2]) > 0.9999 else None
+            spot = origin + hit[0] * direction
+            point = frame.rotation.T @ (spot - frame.point)
+            flat = inverse @ (point[:2] - offset)
+            element = -1
+            side = None
+            if up is not None and up > 0.9999:
+                element = surface_at(drawing, flat)
+                if element >= 0 and abs(cycle.element_z(drawing.height(element)) - point[2]) > WALL_PICK:
+                    element = -1 # a floor under something else
+            else:
+                if sides and normal is not None and (is_flat or up is None):
+                    side = self.side_under(position, spot, frame.rotation @ normal, is_flat, direction, triangles)
+                if side is None and not self.side_problem and up is not None and abs(up) < 0.01:
+                    element = lowest_element_at(drawing, flat, WALL_PICK / cycle.value("SCALE"))
+            best = (hit[0], row, element) if side is None else (hit[0], row, *side)
+        for _, row, drawing, flat, point, triangles in sorted(edges, key=lambda edge: edge[0])[:EDGE_TRIES]:
+            if triangles is None or not self.hidden(point, triangles):
+                return row, lowest_element_at(drawing, flat, 1e-3)
+        return best[1:] if best is not None and best[2] >= 0 else None
+
+    def side_under(self, position, spot, normal, is_flat, line_of_sight, triangles):
+        # (element, SideSelection) at a point of a face seen from its own side, None if the tool doesn't get there
+        # from that side. normal: out of a flat face, or the axis of a round one (the side that faces the camera first)
+        directions = [normal] if is_flat else sorted((normal, -normal), key=lambda n: n @ line_of_sight)
+        for outwards in directions:
+            if is_flat and ray_hit(spot + 1e-3 * outwards, outwards, triangles) is not None:
+                continue # something is in the way
+            try:
+                side = self.handler.side(outwards)
+            except PathError as error:
+                self.side_problem = error.text
+                continue
+            cycle, frame = side.cycle, side.frame
+            drawing = cycle.shown()
+            matrix, offset = cycle.placement()
+            if is_flat:
+                for _, flat, point in self.edges_near(position, cycle, frame, drawing, matrix, offset):
+                    if not self.hidden(point, triangles):
+                        return lowest_element_at(drawing, flat, 1e-3), side
+            point = frame.to_program(spot)
+            flat = np.linalg.solve(matrix, point[:2] - offset)
+            if is_flat:
+                element = surface_at(drawing, flat)
+                if element >= 0 and abs(cycle.element_z(drawing.height(element)) - point[2]) > WALL_PICK:
+                    element = -1
+            else:
+                element = lowest_element_at(drawing, flat, WALL_PICK / cycle.value("SCALE"))
+            if element >= 0:
+                return element, side
+        return None
+
+    def edges_near(self, position, cycle, frame, drawing, matrix, offset):
+        # [(px to the mouse, point of the drawing, point on the part)] of the pieces of the contours near a position
+        starts, ends, _ = drawing.pieces()
+        if not len(starts):
+            return []
+        z = cycle.element_z(drawing.piece_heights())
+        placed = [np.column_stack((points @ matrix.T + offset, z)) @ frame.rotation.T + frame.point for points in (starts, ends)]
+        (a, depth_a), (b, depth_b) = (self.to_screen(points) for points in placed)
+        mouse = np.array([position.x(), position.y()])
+        steps = b - a
+        along = np.clip(np.sum((mouse - a) * steps, axis=1) / np.maximum(np.sum(steps ** 2, axis=1), 1e-12), 0, 1)
+        distances = np.linalg.norm(a + along[:, None] * steps - mouse, axis=1)
+        near = np.flatnonzero((distances < EDGE_PICK) & (depth_a > 0) & (depth_b > 0))
+        near = near[np.argsort(distances[near])][:EDGE_TRIES]
+        # the same place on the piece itself, with the perspective
+        real = along * depth_a / np.maximum(along * depth_a + (1 - along) * depth_b, 1e-12)
+        return [(float(distances[i]), starts[i] + real[i] * (ends[i] - starts[i]),
+                 placed[0][i] + real[i] * (placed[1][i] - placed[0][i])) for i in near]
+
+    def to_screen(self, points):
+        # (positions in the widget (n, 2), w of the projection: above 0 in front of the camera) of points on the part
+        viewport = self.getViewport()
+        matrix = np.array((self.projectionMatrix(viewport, viewport) * self.viewMatrix()).data()).reshape(4, 4).T
+        projected = np.column_stack((points, np.ones(len(points)))) @ matrix.T
+        w = projected[:, 3]
+        flat = projected[:, :2] / np.where(np.abs(w) > 1e-12, w, 1e-12)[:, None]
+        return np.column_stack(((flat[:, 0] + 1) / 2 * self.width(), (1 - flat[:, 1]) / 2 * self.height())), w
+
+    def hidden(self, point, triangles):
+        # whether something lies in front of a point on the part
+        (x, y), = self.to_screen(point[None])[0]
+        origin, direction = self.cursor_ray(QPointF(x, y))
+        distance = (point - origin) @ direction
+        hit = ray_hit(origin, direction, triangles)
+        return hit is not None and hit < distance - max(0.05, 1e-3 * self.opts["distance"])
 
     def set_tool(self, tool):
         # the tool of the machine: (tip in part coordinates, unit vector up the tool, radius), None hides it

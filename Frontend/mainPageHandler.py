@@ -3,9 +3,12 @@ from PySide6.QtWidgets import QMessageBox
 
 from Backend.cycle import Cycle
 from Backend.contours import FACE, POCKET, ContourSelection
+from Backend.Cycles.cycleResetRotation import CycleResetRotation
+from Backend.sideSelection import SideSelection, find_rotation, rotate_cycle, turned_to
 from Backend.history import History
 import Backend.Cycles # registers all cycle classes
 from Backend.Cycles.cycleRotateAxes import CycleRotateAxes
+from Backend.profilePath import PathError
 from Backend.program import Program
 from Frontend.CustomElements.userWidgets import ParameterItemWidget, ParameterCheckboxWidget
 from Frontend.CustomElements.valueDialog import ValueDialog
@@ -38,9 +41,79 @@ class MainPageHandler:
 
     def contour_selection(self):
         # the contours chosen in the selected drawing, none after another one was selected
-        if self.contours is None or not self.contours.fits(self.active_cycle):
+        if (self.contours is None or not self.contours.fits(self.active_cycle)
+                or isinstance(self.contours, SideSelection) and self.contours.context != self.side_context()):
             self.contours = ContourSelection(self.active_cycle)
         return self.contours
+
+    def side_context(self):
+        # what the contours of a side depend on: the place of the part and the rotary positions of the program
+        cycle = self.active_cycle
+        return (cycle.drawing.part.key, {key: value[1] for key, value in cycle.params.items()},
+                [(frame.a, frame.b, frame.c, *frame.point) for frame in self.active_program.frames()])
+
+    def rotary_axes(self):
+        # the rotary axes of the machine model, all of them without one
+        model = self.machine_model
+        return model.used_axes() if model is not None and model.parts else "ABC"
+
+    def can_tilt(self):
+        # whether the machine can turn any side of a part to the tool, C alone can't
+        return any(axis in self.rotary_axes() for axis in "AB")
+
+    def side(self, normal):
+        """
+        A SideSelection without elements, for the side of the selected import with this direction out of the part (part
+        coordinates). Raises PathError if the axes of the machine model can't turn it to the tool.
+        """
+        program, row = self.active_program, self.active_cycle_index
+        if self.active_cycle.level > 0:
+            raise PathError(tr("The rotary axes can't be turned in a pattern, move this cycle out of it."))
+        model = self.machine_model
+        limits = model.limits if model is not None and model.parts else None
+        angles = turned_to(normal, self.rotary_axes(), limits)
+        frames = program.frames()
+        index = find_rotation(program, frames, row, angles)
+        side = SideSelection(self.active_cycle, frames[row], angles,
+                             None if index is None else program.program_array[index], None if index is None else frames[index])
+        side.context = self.side_context()
+        return side
+
+    def add_from_side(self, kind, library):
+        # like add_from_contours for contours on a side: below the Rotate Axes to that side, or with a new one and
+        # the turn back after them
+        program, side = self.active_program, self.contours
+        cycles, frames = program.program_array, program.frames()
+        around = [[], []] # new cycles before and after them
+        if side.rotation is not None:
+            end = self.section_end(next(i for i, cycle in enumerate(cycles) if cycle is side.rotation))
+        else:
+            end = self.active_cycle_index + 1
+            while end < len(cycles) and not cycles[end].reference:
+                end += 1
+            around[0] = [side.rotate_cycle()]
+            if cycles[end - 1].enabled and isinstance(cycles[end - 1], CycleResetRotation):
+                end -= 1 # before the turn back of the sides made before
+            elif end < len(cycles):
+                around[1] = [rotate_cycle(frames[end - 1])]
+            else:
+                around[1] = [CycleResetRotation()] # the next start of the program needs the axes at 0
+        radius = program.tool_radius(end - 1, library)
+        stock = program.stock_cycle.stock()
+        block, stock_top = side.stock(stock if stock is not None and stock.valid() else None)
+        top, lost, chosen = side.cycle.value("Z"), 0, []
+        if kind == FACE:
+            made = side.face_cycles(radius, block, stock_top)
+        else:
+            if kind == POCKET:
+                chosen, lost = side.pockets()
+            else:
+                chosen = [(contour, ()) for contour in side.contours() if contour.possible(kind)]
+            above = 0.0 if stock_top is None else max(stock_top - top, 0.0)
+            made = [contour.cycle(kind, top, radius, islands, above) for contour, islands in chosen]
+        if made:
+            self.insert_made(around[0] + made + around[1], self.active_cycle, end)
+        return made, lost, kind == POCKET and any(contour.open_side for contour, _ in chosen)
 
     def section_end(self, row):
         # the row below the cycles that follow a drawing in the same rotary position, up to the next drawing: there the
@@ -56,6 +129,8 @@ class MainPageHandler:
     def add_from_contours(self, kind, library):
         # makes a cycle of each chosen contour that can become this kind. Returns them, for pockets the number of lines in
         # them that aren't islands because they are open, and whether one has a side without a wall (STEP part)
+        if isinstance(self.contour_selection(), SideSelection):
+            return self.add_from_side(kind, library)
         program = self.active_program
         drawing = self.active_cycle
         end = self.section_end(self.active_cycle_index)

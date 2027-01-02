@@ -59,6 +59,7 @@ class VisualizationPanel(UserNoInteractWidget):
 
         # the 2D views or the 3D view, the tabs in the header switch
         self.view_3d = View3D()
+        self.view_3d.editable = editable
         self.machine_model = machine_model
         self.machine_parts = None if machine_model is None else MachineParts(self.view_3d, machine_model)
         self.kinematics = None # of the model with the simulated stock, None while the machine isn't simulated
@@ -199,6 +200,8 @@ class VisualizationPanel(UserNoInteractWidget):
         self.contour_bar.setVisible(drawing and not self.simulating())
         if drawing:
             self.contour_bar.show_selection(self.handler.contour_selection())
+        if self.stack.currentWidget() is self.view_3d:
+            self.view_3d.show_contours(None if self.simulating() else self.handler)
         frame = IDENTITY
         if self.editable and cycle is not None:
             frame = self.handler.active_program.frames()[row]
@@ -222,10 +225,10 @@ class VisualizationPanel(UserNoInteractWidget):
             self.xz.centerOn(center[0], -center[2])
 
     def show_for_picking(self):
-        # the 2D views without the simulation, to choose a contour in them
+        # the views without the simulation, to choose a contour in them
         self.simulate_button.setChecked(False)
-        self.tab_2d.setChecked(True)
         self.refresh_2d()
+        self.refresh_3d()
 
     def set_plane_view(self, checked):
         self.plane_auto = checked

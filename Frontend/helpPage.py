@@ -152,7 +152,7 @@ The tool database is stored apart from the programs, so every program uses the s
 **Add Other > Import Geometry** puts a DXF drawing or the contours of a STEP part into the program, below the selected cycle like a tool change. It mills nothing: it shows where the contours lie, and makes cycles from them.
 
 - **Place it** with X, Y, Z, Rotation Angle and Scale or drag one of its lines while it is selected. Its Reference Point (the white square) snaps to the stock and to other cycles, hold Alt to move it freely. The points of other cycles snap to the corners and centers of the drawing. **Z is the surface to mill**: new cycles begin there.
-- **Click a contour** in the 2D view, **Ctrl + click** adds more, **Ctrl + Shift + click** a single element. The red arrows show its direction, a closed contour starts where you clicked it.
+- **Click a contour** in the view, **Ctrl + click** adds more, **Ctrl + Shift + click** a single element. The red arrows show its direction, a closed contour starts where you clicked it.
 - **Choose above the view what to mill**: Pocket, Face, Profile Inside or Outside, Drill for circles, Profile Left or Right for open contours. The new cycles use the last tool below the drawing, set their depth next.
 - **Pocket** leaves the closed contours inside the chosen one standing as **islands**. To mill over some of them, choose the outer contour and with Ctrl + click only the ones that stay. To mill over all of them, empty Islands of the new cycle.
 - **An existing Mill Profile or Contour Pocket** takes a contour too: press **From Geometry** beside its Path or Islands, then click the contour. For Islands every click adds one or removes it.
@@ -162,15 +162,17 @@ The tool database is stored apart from the programs, so every program uses the s
 - Drawings to try are in the folder **Examples/DXF** of the app.
 
 ## A finished part (STEP)
-Import Geometry also reads the **finished part** from a STEP file. The part is milled **from above**. **Rotation around X, Y and Z** turn it (in this order, in degrees), then its contours are found again for the side that is up: 180 around X turns it upside down.
+Import Geometry also reads the **finished part** from a STEP file. Its contours are those seen **from above**. **Rotation around X, Y and Z** turn it (in this order, in degrees), then its contours are found again for the side that is up: 180 around X turns it upside down.
 
 - **The 3D view shows the finished part** translucent while the import is selected, also inside the stock. Tick Show all cycles to compare it with what the cycles mill. It is hidden in the simulation.
-- **To mill two sides**, import the part twice, each one turned its own way, or duplicate it. Cycles you already made don't turn with the part.
+- **To turn the part over by hand**, import it twice, each one turned its own way, or duplicate it. Cycles you already made don't turn with the part.
 - **Z is the top of the part.** Its contours lie at their heights below it, each height is a layer that can be turned off.
 - Shown are the edges around flat floors and along the foot of vertical walls. What the tool can't reach from above is left out.
 - **New cycles get Z and Stock in Z from the part**: from the top of the part down to the floor of the contour. Where another cycle has already removed the material above, make Stock in Z smaller to save time.
 - Where several edges lie on each other a click takes the **lowest** one. Turn off its layer to take the one above.
 - **Pocket** keeps what stands on its floor as islands and mills over holes in it.
+- **In the 3D view** click an edge, a surface or a wall: the wall of a pocket or a hole stands for its contour.
+- **The sides of the part**: with the import selected, turn the 3D view and click a hole, a pocket or a face on a side, then choose what to mill. The program gets a **Rotate Axes** to that side, the cycle and a **Reset Rotation** after it. More cycles for the same side go below the same Rotate Axes. The app uses the rotary axes of the **machine model** and their travel (Settings > Edit Machine Model), e.g. A and C or B and C, and says when they can't turn a side to the tool. Without a model it assumes A, B and C. With no A and no B axis an outer wall stands for the contour at its foot. **Run the simulation before milling**, it also checks collisions if the machine has a model.
 - **Click inside a surface** to choose it, and **Face** above the view to mill it flat down to its height. If nothing is in the way it is a Face Surface, else a Contour Pocket that goes over the open sides and stops at the walls. It is made for the last tool below the import: make it again for a bigger tool.
 - **To face the top**, set Z lower than the top of the stock, by what should come off. With the size of the stock defined, Face starts at its top.
 - **A floor with an open side**: Pocket stops at that edge and leaves material in its corners, **Face** goes past it.
