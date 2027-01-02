@@ -624,7 +624,8 @@ class VisualizationView(QGraphicsView):
             return
 
         frames = program.frames()
-        cuts = program.cuts(library)
+        operation = handler.operation()
+        cuts = program.cuts(library, operation)
         if view_frame.turned():
             cuts = [cut and cut._replace(frame=cut.frame.seen_from(view_frame),
                                          copies=tuple(frame.seen_from(view_frame) for frame in cut.copies)) for cut in cuts]
@@ -632,14 +633,14 @@ class VisualizationView(QGraphicsView):
         self._pick_rows = handler.pick_rows if self.editable else None
         self._handler = handler
         # a contour can also be taken from a drawing below the selected cycle
-        for i in sorted({*range(handler.last_shown_index() + 1), *(self._pick_rows or ())}):
+        for i in sorted({*range(operation.start, handler.last_shown_index() + 1), *(self._pick_rows or ())}):
             if not cycles[i].enabled and i not in selected:
                 continue # turned off, shown only while it is selected to edit it
             tool_radius = program.tool_radius(i, library)
             highlight = i in selected
             painted = set(self.scene.items())
             frame = frames[i].seen_from(view_frame)
-            if cycles[i].pinned and view_frame.turned():
+            if cycles[i].starts_operation and view_frame.turned():
                 self.paint_turned_stock(cycles[i], view_frame, highlight)
             elif cycles[i].reference:
                 self.paint_drawing(i, cycles[i], frame, handler, view_frame)
@@ -655,19 +656,19 @@ class VisualizationView(QGraphicsView):
                             copy.paint_xz(self.scene, tool_radius, highlight)
             for copied in cuts[i].copies if cuts[i] is not None else (): # the copies of a rotary pattern
                 self.paint_turned(cuts[i], copied, cycles[i].helper.set_transparency(highlight))
-            if cycles[i].pinned:
+            if cycles[i].starts_operation:
                 continue # selecting the stock by a click would hide all cycles, it is drawn below them
             for item in set(self.scene.items()) - painted:
                 if not cycles[i].reference or isinstance(item, DrawingItem): # not the arrows on its contours
                     item.setData(0, i) # the cycle index, for selecting it with a click
-        self.add_handles(program, frames, handler.active_cycle_index, handler.last_shown_index(), view_frame)
+        self.add_handles(program, frames, handler.active_cycle_index, operation.start, handler.last_shown_index(), view_frame)
         self.paint_highlight()
         self.paint_preview()
         self.paint_path()
         self.paint_tool()
         self.viewport().update()
 
-    def add_handles(self, program, frames, active_index, last_index, view_frame):
+    def add_handles(self, program, frames, active_index, first_index, last_index, view_frame):
         # handles of the selected cycle: its points and sizes, the floor and the top, each in the views that show the
         # direction it moves in (an unturned cycle: points and sizes in XY, floor and top in XZ). And the points to
         # snap to, on the part: those of the shown cycles, a defined stock and the zero
@@ -675,12 +676,12 @@ class VisualizationView(QGraphicsView):
         view = self.scene.Axes
         self._active_index = active_index
         self._snap_points = [(np.zeros(3), -1, None, -1)] # point on the part, cycle, "point"/"z" (None: both), index
-        stock = cycles[0] if cycles and cycles[0].pinned else None
-        block = stock.block if stock is not None else None
+        stock = cycles[first_index]
+        block = stock.block
         # not a stock sized from the cycles: it grows with the dragged point, snapping would push it further each move
         if block is not None and not stock.value("AUTO"):
             self._snap_points += [(view_frame.to_program(point), -1, None, -1) for point in block.snap_points()]
-        for i in range(min(last_index + 1, len(cycles))):
+        for i in range(first_index, min(last_index + 1, len(cycles))):
             frame = cycles[i].handle_frame(frames[i]).seen_from(view_frame)
             if i != active_index: # its own points move with it
                 self._snap_points += [(to_part(frame, point), i, None, -1) for point in cycles[i].snap_points()]

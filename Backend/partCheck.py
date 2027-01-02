@@ -38,6 +38,7 @@ class Parts:
     solids = {} # key(): (Manifold, None if it isn't closed; allowed depth in mm), the last ones used
 
     def __init__(self, program):
+        self.program = program
         self.cycles = program.program_array
         self.frames = program.frames()
         self.rows = [row for row, cycle in enumerate(self.cycles) if is_part(cycle)]
@@ -62,15 +63,26 @@ class Parts:
             Parts.solids[name] = found
         return found
 
+    def points(self, row):
+        # (n, 3) corners of the triangles of the parts that count for a cycle, None without any
+        found = []
+        for part in self.rows_for(row):
+            triangles = self.cycles[part].solid()
+            if triangles is not None:
+                found.append(triangles[0].reshape(-1, 3) @ self.frames[part].rotation.T + self.frames[part].point)
+        return np.vstack(found) if found else None
+
     def rows_for(self, row):
         """
-        The rows of the imports that count for a cycle: the next one above it, then those further up and then those below
+        The rows of the imports that count for a cycle, those of its operation: the next one above it, then those further up and then those below
         it, each only if it doesn't lie where one of the others is. So a part that is imported again turned over replaces
         the first one for the cycles below it, and parts beside each other count all.
         """
-        if len(self.rows) < 2:
-            return list(self.rows)
-        ordered = [r for r in reversed(self.rows) if r <= row] + [r for r in self.rows if r > row]
+        operation = self.program.operation(row)
+        rows = [r for r in self.rows if r in operation]
+        if len(rows) < 2:
+            return rows
+        ordered = [r for r in reversed(rows) if r <= row] + [r for r in rows if r > row]
         chosen = []
         for candidate in ordered:
             if not any(self.same_place(candidate, other) for other in chosen):
@@ -223,7 +235,7 @@ def first_contact(run, obstacle, allowed, pieces):
 
 def warnings(program, timeline):
     """
-    {row: text} of the cycles that mill into an imported part. timeline: the Timeline of the program
+    {row: text} of the cycles that mill into an imported part. timeline: the Timeline of one operation of the program
     """
     parts = Parts(program)
     result = {}
@@ -251,7 +263,7 @@ def warnings(program, timeline):
             if move is not None:
                 result[run.row] = text(program, parts, run.row, row, starts[move], ends[move])
                 break
-    for row in parts.rows:
+    for row in {part for rows in chosen.values() for part in rows}:
         if parts.cycles[row].solid() is not None and parts.solid(row)[0] is None:
             result[row] = tr("The solid of this part isn't closed, so the cycles can't be checked against it.")
     return result

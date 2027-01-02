@@ -49,8 +49,10 @@ class PostProcessor:
     rapid_feed = False # G0 needs an F and changes the feed of G1
     travel_feed = TRAVEL_FEED # mm/min of the travel moves that aren't G0
 
-    def __init__(self, program, library, options):
+    def __init__(self, program, library, options, row = 0):
+        # row: a cycle of the operation to write (Program.operation)
         self.program = program
+        self.row = row
         self.library = library
         self.options = options
         self.files = []
@@ -64,10 +66,10 @@ class PostProcessor:
     ############################### what can't be exported
 
     @classmethod
-    def problems(cls, program, library):
-        # why the program can't be exported, empty if it can
+    def problems(cls, program, library, row = 0):
+        # why the operation of a cycle can't be exported, empty if it can
         cycles = program.program_array
-        rows = [row for row in range(len(cycles)) if cycles[row].enabled]
+        rows = [r for r in program.operation(row) if cycles[r].enabled]
         problems = [f"{program.label(row)}: " + " ".join(error.text for error in errors)
                     for row in rows if (errors := program.errors(row, library))]
         if not any(cycles[row].makes_toolpath() for row in rows):
@@ -81,13 +83,17 @@ class PostProcessor:
         return problems
 
     @classmethod
-    def warnings(cls, program, library):
+    def warnings(cls, program, library, row = 0):
         # what to check before the files run on a machine
-        warnings = program.save_warnings(library)
+        warnings = program.save_warnings(library, row)
+        datum = program.stock_at(row).saved_datum()
+        if cls.has_options and datum is not None:
+            warnings.append(tr("Datum {number} of the Stock is a zero saved on the Klipper machine, this format doesn't load it: "
+                               "set the zero yourself before the start.").format(number=datum))
         if cls.has_options:
             warnings += [tr("{cycle}: free G-code is written unchanged, check that the controller knows it.").format(
-                            cycle=program.label(row)) for row, cycle in enumerate(program.program_array)
-                         if cycle.enabled and isinstance(cycle, CycleCustomGcode)]
+                            cycle=program.label(r)) for r in program.operation_cycles(row)
+                         if isinstance(program.program_array[r], CycleCustomGcode)]
         return warnings
 
     ############################### the files
@@ -96,7 +102,7 @@ class PostProcessor:
         # the files as a list of (tool number, text), one file with None as its number unless they are separate
         program = self.program
         separate = self.options.separate or self.separate_only
-        rows = [row for row in range(1, len(program.program_array)) if program.program_array[row].enabled]
+        rows = program.operation_cycles(self.row)
         entries = program.job_entries(rows, self.library)
         tools = {row: program.active_tool(row) for row in rows}
         used = list(dict.fromkeys(tools[row] for row, _, entry in entries if isinstance(entry, Toolpath)))
@@ -129,7 +135,7 @@ class PostProcessor:
         self.tool = None
         self.rpm = 0
         self.write_start()
-        self.comment(self.program.name)
+        self.comment(self.program.operation_name(self.row))
         for number in tools:
             tool = self.library.geometry(number)
             self.comment(f"T{number} D={self.number(tool.values['diameter'])} {tool.name}")
@@ -290,7 +296,7 @@ class KlipperJob(PostProcessor):
     has_options = False
 
     def write(self):
-        return [(None, self.program.gcode_text(self.library)[0] + "\n")]
+        return [(None, self.program.gcode_text(self.library, self.row)[0] + "\n")]
 
 
 class Grbl(PostProcessor):

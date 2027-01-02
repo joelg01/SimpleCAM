@@ -6,13 +6,14 @@ from functools import partial
 from PySide6.QtCore import QMimeData, QSize, QTimer
 from PySide6.QtGui import QCursor, QKeySequence, QShortcut, Qt
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QListWidget, QListWidgetItem, QFileDialog, QMenu, \
-    QMessageBox, QSizePolicy, QListView, QApplication
+    QMessageBox, QSizePolicy, QListView, QApplication, QPushButton
 
 from Backend.cycle import Cycle
 from Backend.contours import UNDERCUT, ContourSelection
 from Backend.Cycles.cycleDxfDrawing import CycleDxfDrawing
 from Backend.dxfDrawing import DxfError
 from Backend.i18n import tr
+from Backend.partCheck import Parts
 from Backend.profilePath import PathError
 from Backend.program import EXTENSION, Program
 from Backend.expression import evaluate
@@ -22,12 +23,14 @@ from Frontend.CustomElements.cyclesListWidget import CyclesListWidget
 from Frontend.CustomElements.bottomBar import ActionBar
 from Frontend.CustomElements.hintBar import HintBar
 from Frontend.CustomElements.panelRow import panel_row
+from Frontend.CustomElements.valueDialog import ValueDialog
 from Frontend.CustomElements.visualizationPanel import VisualizationPanel
 
 from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoInteractWidget, ParameterItemWidget, \
     ParameterToolWidget, ParameterCheckboxWidget, ParameterTextWidget, ParameterMaterialWidget, \
     ParameterChoiceWidget
 from Frontend.CustomElements.pushButton import PushButton
+from Frontend import appSettings
 from Frontend.colors import Colors
 from Frontend.cycleTimes import CycleTimes
 from Frontend.exportDialog import ExportDialog
@@ -227,14 +230,14 @@ class MainPage(QWidget):
             shortcut.activated.connect(action)
 
     def selected_rows(self):
-        # sorted rows of the selected cycles a cycle action works on: those selected in the list (without the stock),
-        # else the active cycle, empty if that is the stock or there is none
+        # sorted rows of the selected cycles a cycle action works on: those selected in the list (without the first
+        # stock), else the active cycle, empty if that is the first stock or there is none
         rows = self.cycles_list.selected_rows()
         if rows:
             return rows
         row = self.handler.active_cycle_index
         cycles = self.handler.active_program.program_array
-        return [row] if 0 <= row < len(cycles) and not cycles[row].pinned else []
+        return [row] if 0 < row < len(cycles) else []
 
     def selected_cycles(self):
         cycles = self.handler.active_program.program_array
@@ -310,8 +313,9 @@ class MainPage(QWidget):
     def toggle_selected(self):
         # turns the selected cycles off, or on if all of them are off
         chosen = self.selected_cycles()
-        if chosen:
-            enabled = not any(cycle.enabled for cycle in chosen)
+        cycles = [cycle for cycle in chosen if not cycle.starts_operation] # a stock can't be turned off
+        if cycles:
+            enabled = not any(cycle.enabled for cycle in cycles)
             self.handler.active_program.set_enabled(self.selected_rows(), enabled)
             self.select_cycles(chosen)
 
@@ -472,7 +476,7 @@ class MainPage(QWidget):
     def set_hovered_cycle(self, index):
         # -1 for none. The stock isn't highlighted, it is the whole block
         cycles = self.handler.active_program.program_array
-        if 0 <= index < len(cycles) and cycles[index].pinned:
+        if 0 <= index < len(cycles) and cycles[index].starts_operation:
             index = -1
         self.cycles_list.set_highlighted(index)
         self.visualization.set_highlighted(index)
@@ -491,7 +495,7 @@ class MainPage(QWidget):
         repeat_map = {}
         ratio = self.devicePixelRatioF()
         for subclass in Cycle.__subclasses__():
-            if subclass.pinned or subclass.other != other:
+            if subclass.other != other:
                 continue
             if subclass.pattern:
                 # a pattern repeats other cycles: the selected ones, or a new one chosen in the submenu
@@ -503,7 +507,10 @@ class MainPage(QWidget):
                     action = submenu.addAction(cycle_icon(inner(), pixel_ratio=ratio), inner.name)
                     action_map[action] = subclass, partial(self.new_pattern, subclass, inner)
                 continue
-            action_map[menu.addAction(cycle_icon(subclass(), pixel_ratio=ratio), subclass.name)] = subclass, subclass
+            name, create_cycle = subclass.name, subclass
+            if subclass.starts_operation:
+                name, create_cycle = tr("Stock (new Operation)"), self.handler.new_stock
+            action_map[menu.addAction(cycle_icon(subclass(), pixel_ratio=ratio), name)] = subclass, create_cycle
         selected_action = menu.exec(QCursor.pos())
         if selected_action in repeat_map:
             self.repeat_selected(repeat_map[selected_action])
@@ -701,8 +708,11 @@ class MainPage(QWidget):
         action_redo = menu.addAction(f"{tr('Redo')}\t{REDO_KEY}")
         action_redo.setEnabled(self.handler.history.can_redo())
         menu.addSeparator()
-        action_shift = menu.addAction(f"{tr('Shift all Cycles')}\t{SHIFT_ALL_KEY}")
-        action_rotate = menu.addAction(f"{tr('Rotate all Cycles')}\t{ROTATE_ALL_KEY}")
+        one = len(self.handler.active_program.operations()) == 1
+        shift = tr("Shift all Cycles") if one else tr("Shift all Cycles of this Operation")
+        rotate = tr("Rotate all Cycles") if one else tr("Rotate all Cycles of this Operation")
+        action_shift = menu.addAction(f"{shift}\t{SHIFT_ALL_KEY}")
+        action_rotate = menu.addAction(f"{rotate}\t{ROTATE_ALL_KEY}")
         action = menu.exec(QCursor.pos())
         if action == action_undo:
             self.undo()
@@ -718,7 +728,7 @@ class MainPage(QWidget):
         self.load_all()
 
     def rotate_all_cycles(self):
-        if not all(cycle.rotatable() for cycle in self.handler.active_program.program_array):
+        if not all(self.handler.active_program.program_array[row].rotatable() for row in self.handler.operation()):
             QMessageBox.information(self, tr("Rotate all Cycles"), tr(
                 "The program contains a grid pattern or a Rotate Axes. A grid always runs along X and Y and the angles "
                 "of the axes don't turn with the program, so it can't be rotated."))
@@ -752,7 +762,7 @@ class MainPage(QWidget):
 
     def export_clicked(self):
         # the program as it is, saved or not, as G-code for a controller
-        dialog = ExportDialog(self.handler.active_program, self.library, self)
+        dialog = ExportDialog(self.handler.active_program, self.library, self.handler.active_cycle_index, self)
         if dialog.exec():
             files = ", ".join(os.path.basename(path) for path in dialog.paths)
             self.hint_label.show_success(tr("✓  Exported {files}").format(files=files))
@@ -849,7 +859,7 @@ class MainPage(QWidget):
         self.param_label.setText(self.active_label())
         self.parameter_widgets = {} # key: widget, to mark the parameters of errors
         self.name_input = None
-        if not cycle.pinned:
+        if self.handler.active_cycle_index > 0:
             widget = ParameterItemWidget(tr("Name"), cycle.title)
             widget.input.setPlaceholderText(type(cycle).name)
             widget.input.textChanged.connect(self.name_changed)
@@ -860,7 +870,30 @@ class MainPage(QWidget):
             self.name_input = widget.input
         for key in cycle.params:
             self.add_parameter(key)
+            if key == "AUTO" and cycle.starts_operation and self.part_points() is not None:
+                button = QPushButton(tr("Size from Part..."))
+                button.setToolTip(tr("Sets the size of the stock to the imported part with the margins you choose"))
+                button.clicked.connect(self.fit_stock)
+                item = QListWidgetItem(self.param_list)
+                item.setSizeHint(QSize(1, button.sizeHint().height()))
+                self.param_list.setItemWidget(item, button)
         self.show_cycle_hint()
+
+    def part_points(self):
+        # corners of the imported parts of the selected operation, None without one
+        return Parts(self.handler.active_program).points(self.handler.active_cycle_index)
+
+    def fit_stock(self):
+        # the size of the selected stock from the imported part and margins
+        rows = [ParameterItemWidget(label, margin) for label, margin in zip(
+            (tr("Margin at the Sides"), tr("Margin above"), tr("Margin below")), appSettings.saved_margins())]
+        dialog = ValueDialog(rows) # keep a reference, the inputs are deleted with the dialog
+        if not dialog.exec_at_cursor():
+            return
+        margins = [max(row.input.value(), 0.0) for row in rows]
+        appSettings.save_margins(margins)
+        self.handler.active_cycle.fit(self.part_points(), *margins)
+        self.load_all(self.handler.active_cycle_index)
 
     def add_parameter(self, key):
         # the row of a parameter of the active cycle at the end of the list

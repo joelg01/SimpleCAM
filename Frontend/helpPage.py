@@ -63,7 +63,15 @@ The program doesn't set the workpiece zero, the machine keeps its current one. S
     (N_("Program and Cycle List"), tr("""
 The buttons on the right of the bottom bar switch between the pages **Program**, **Machine**, **Prepare**, **Settings** and **Help**, the one shown is marked; left of them are the actions of the page. The boxes of a page can be made wider or narrower by dragging the gap between them.
 
-The left column lists the cycles in the order the machine runs them. The **Stock** at the top is the raw material, it doesn't move the machine. Its **Shape** is a block or a round bar along X, Y or Z.
+The left column lists the cycles in the order the machine runs them. The **Stock** at the top is the raw material, it doesn't move the machine. Its **Shape** is a block or a round bar along X, Y or Z. With an imported STEP part, **Size from Part** sets its size to the part plus the margins you choose. Press it again after a change of the part.
+
+**Add Other > Stock (new Operation)** begins another operation, e.g. for the back of the part. The cycles below it, up to the next Stock, mill this stock:
+
+- Each operation has its own stock, material, zero and datum, and **begins with a Tool Change of its own**. The rotary axes are at 0 there.
+- The views, the simulation and the collision check show **the operation of the selected cycle**. Its stock is the full raw material, **what the operation before has milled isn't taken off**: give it the size the part has then.
+- **Each operation is a job of its own.** On the Machine page Send Program sends the one of the selected cycle, Export asks which one. Clamp the part and set its zero in between.
+- **Work Zero** of each Stock chooses its zero: **Datum 1, 2, ...** is one saved on the machine, which the job loads at its start. To define it, move the tool to the zero of the part on the Machine page, set X, Y and Z to 0 there and press **Save** beside that Datum number. With two datums two parts can be clamped beside each other. **Current one** keeps the zero the machine has.
+- Shifting or rotating all cycles works on the selected operation.
 
 - **Add Cycle** and **Add Other** insert a new cycle below the selected one.
 - Drag a cycle in the list to move it, or right-click it to move, duplicate, shift, rotate, copy, cut, turn off or delete it.
@@ -169,7 +177,7 @@ Import Geometry also reads the **finished part** from a STEP file. Its contours 
 
 - **The 3D view shows the finished part** translucent while the import is selected, also inside the stock. Tick **Part** above the view to keep it visible for all cycles and in the simulation. Its edges only show while the import is selected, otherwise milled surfaces cover the part behind them, so you see how deep they really are.
 - **A cycle that cuts into the finished part** gets an orange background in the list, its tooltip and the top bar say where. The app checks the moves of the tool, also beside and beyond the milled area, a moment after each change. Less than about 0.1 mm isn't reported (a little more for large parts). A cycle is checked against the next import above it, and against others that don't lie in the same place. It is only a warning, the program can still run. Turning the import off turns the check off.
-- **To turn the part over by hand**, import it twice, each one turned its own way, or duplicate it. Cycles you already made don't turn with the part.
+- **To turn the part over by hand**, add a **Stock (new Operation)** with Add Other, copy the import below it and turn it with Rotation around X or Y. **Size from Part** on that Stock fits it. Cycles you already made don't turn with the part.
 - **Z is the top of the part.** Its contours lie at their heights below it, each height is a layer that can be turned off.
 - Shown are the edges around flat floors and along the foot of vertical walls. What the tool can't reach from above is left out.
 - **New cycles get Z and Stock in Z from the part**: from the top of the part down to the floor of the contour. Where another cycle has already removed the material above, make Stock in Z smaller to save time.
@@ -206,14 +214,14 @@ The **Machine** page runs the program of the Program page on the machine, throug
 - Enter the **IP address** of the machine on the right and press Connect. Port 7125 is used unless the address ends in :port. The app reconnects by itself and remembers the address.
 - **Open Mainsail** opens the web interface of the machine in the browser, for what the app doesn't do (console history, config files, webcam, updates).
 - The bar at the top shows the connection, the job with its progress and the feed override of the potentiometer.
-- **Send Program** writes the job of the program as it is (saved or not), uploads it into the folder SimpleCAM on the machine and starts it.
+- **Send Program** writes the job of the program as it is (saved or not), uploads it into the folder SimpleCAM on the machine and starts it. With several operations it sends the one of the selected cycle.
 - **Send Selected** runs only the selected cycles, **Start from Selected** the program from the first selected cycle to the end. Both first set **the tool and the rotary position the program has there**, so they run like inside the program.
 - Every start asks first. Cycles with errors are refused, correct them on the Program page.
 - The views show **the tool of the machine in green** where it is now, on the turned part too, and the right column its position in program and machine coordinates.
 - With a **machine model** (Settings > Edit Machine Model) the 3D view shows the machine as it stands now, **Machine** shows or hides it. The part lies at **the work zero that is active on the machine**, not at the datum of the Stock. The zero and the travel of the model have to match the real machine for that.
 - While a job of this program runs, its **current cycle is marked green** in the list and named in the top bar. The machine reads the job a little ahead, so the mark can switch a moment before the tool gets there.
 - **Pause**, **Resume** and **Cancel** control the running job. Pause turns the laser off, goes up to the highest Z, turns the spindle off and parks at the highest Y in the middle of X. Resume goes back over the paused point, turns the spindle on again, moves down and turns the laser on again if it was on (only with the laser safety closed). The feed override stays on the potentiometer.
-- The machine uses **the work zero it has now**, set it before starting.
+- The machine uses **the work zero it has now**, set it before starting, or the saved **Datum** chosen as the Work Zero of the Stock. The question before the start says which one.
 - **Jog** moves X, Y and Z by the chosen step (A, B and C by an angle, only the axes the machine has, with Rotate_Axes around the current rotation point). An axis with an **Increment** in the machine model turns by whole increments, at least one. Off while a job runs.
 - **Spindle**: Set starts the spindle with the speed beside it (or changes it while it runs), Stop stops it, e.g. to touch the part at a low speed. The range comes from the machine data, the speed it starts with from the settings. **It keeps running until it is stopped**, also when the app is closed. Off while a job runs.
 - **Work Zero**: X = 0, Y = 0, Z = 0 make the tool tip that coordinate (G92), **Datum** saves and loads work zeros by number. A zero set while the axes are turned is only valid until the next Rotate_Axes.
@@ -374,10 +382,10 @@ class HelpPage(QWidget):
         # the guides, then the cycles in the order of the menus, each group under a heading
         cycles = [cls for cls in Cycle.__subclasses__()]
         groups = [(tr("Guides"), GUIDES),
-                  (tr("Cycles"), [cls for cls in cycles if cls.pinned] # the stock first, like in a program
-                   + [cls for cls in cycles if not (cls.other or cls.pattern or cls.pinned)]),
+                  (tr("Cycles"), [cls for cls in cycles if cls.starts_operation] # the stock first, like in a program
+                   + [cls for cls in cycles if not (cls.other or cls.pattern)]),
                   (tr("Patterns"), [cls for cls in cycles if cls.pattern]),
-                  (tr("Other"), [cls for cls in cycles if cls.other])]
+                  (tr("Other"), [cls for cls in cycles if cls.other and not cls.starts_operation])]
         for heading, topics in groups:
             item = QListWidgetItem(heading)
             item.setFlags(Qt.NoItemFlags) # a heading, not a topic
@@ -453,7 +461,7 @@ class HelpPage(QWidget):
         def bold(text):
             return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(text)).replace("\n", "<br>")
         parts = [f"<p>{bold(cycle.description)}</p>"]
-        if not (cycle.pinned or cycle.pattern or cycle.reference or cycle.makes_toolpath() or cycle.code == "Custom_Gcode"):
+        if not (cycle.starts_operation or cycle.pattern or cycle.reference or cycle.makes_toolpath() or cycle.code == "Custom_Gcode"):
             parts.append(f"<p>{tr('Klipper macro:')} <b>{html.escape(cycle.code)}</b></p>")
         keys = list(type(cycle)._default_params)
         if keys:

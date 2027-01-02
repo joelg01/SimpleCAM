@@ -165,7 +165,7 @@ class MachinePage(QWidget):
         program_box.addWidget(self.cycles_list)
         main_page.cycle_times.changed.connect(lambda: self.cycles_list.update_details(self.handler.active_program))
         self.left_stack.addWidget(program_widget)
-        self.single = SingleCyclePanel(library, lambda: self.handler.active_program.material())
+        self.single = SingleCyclePanel(library, lambda: self.handler.active_program.material(self.handler.active_cycle_index))
         self.left_stack.addWidget(self.single)
         cycles_box.addWidget(self.left_stack)
 
@@ -365,12 +365,12 @@ class MachinePage(QWidget):
         self.update_buttons()
 
     def selected_cycle_rows(self):
-        # the selected rows that are cycles the machine runs: not the stock, not turned off. A pattern with the cycles
+        # the selected rows that are cycles the machine runs: not a stock, not turned off. A pattern with the cycles
         # in it, a single cycle of a pattern runs with all its copies
         program = self.handler.active_program
         cycles = program.program_array
         rows = [row for row in self.cycles_list.selected_rows() if 0 < row < len(cycles)]
-        return [row for row in program.block_rows(rows) if cycles[row].enabled]
+        return [row for row in program.block_rows(rows) if cycles[row].enabled and not cycles[row].starts_operation]
 
     ############################### Sending
 
@@ -394,20 +394,27 @@ class MachinePage(QWidget):
         return self.client.ready() and not self.client.busy()
 
     def send_program(self):
-        # the job is written from the program as it is, saved or not
-        program = self.handler.active_program
-        self.send(program.job_name, range(1, len(program.program_array)), None, tr("the program"))
+        # the job is written from the program as it is, saved or not. With several operations that of the selected cycle
+        program, row = self.handler.active_program, self.handler.active_cycle_index
+        operation = program.operation(row)
+        what = (tr("the program") if len(program.operations()) == 1 else
+                tr("operation {number} of the program").format(number=program.operation_number(row) + 1))
+        self.send(program.job_name(row), operation[1:], None, what)
 
     def send_selected(self):
         rows = self.selected_cycle_rows()
-        if rows:
+        program = self.handler.active_program
+        if len({program.operation_number(row) for row in rows}) > 1:
+            QMessageBox.information(self, tr("Send to Machine"), tr("The selected cycles belong to several operations. "
+                                    "The part is clamped again between them, select only cycles of one."))
+        elif rows:
             self.send(SELECTED_FILE, rows, rows, tr("the selected cycles"))
 
     def start_from_selected(self):
         rows = self.selected_cycle_rows()
         if rows:
             program = self.handler.active_program
-            later = list(range(rows[0], len(program.program_array)))
+            later = list(range(rows[0], program.operation(rows[0]).stop))
             self.send(FROM_FILE, later, later, tr("the program from cycle {number} on").format(number=rows[0]),
                       continues=True)
 
@@ -423,14 +430,27 @@ class MachinePage(QWidget):
             QMessageBox.warning(self, tr("Send to Machine"), tr("The machine would stop the job at these cycles, "
                                 "correct them on the program page first:") + "\n\n" + "\n\n".join(problems))
             return
-        warnings = [warning for warning in program.save_warnings(self.library)
+        datum = program.stock_at(rows[0]).saved_datum()
+        zero = None if datum is None else self.saved_zero(datum)
+        if datum is not None and zero is None:
+            QMessageBox.warning(self, tr("Send to Machine"), tr(
+                "{stock} uses Datum {number}, which isn't saved on the machine yet. Set X, Y and Z to 0 at the zero of the part, "
+                "then press Save beside Datum {number} on the right.").format(stock=program.label(program.operation(rows[0]).start), number=datum))
+            return
+        warnings = [warning for warning in program.save_warnings(self.library, rows[0])
                     if any(warning.startswith(program.label(row) + ":") for row in rows)]
-        text, starts = program.gcode_text(self.library, job_rows, continues)
-        tool = program.active_tool(rows[0] - 1 if job_rows else 0)
+        text, starts = program.gcode_text(self.library, rows[0], job_rows, continues)
+        tool = program.active_tool(rows[0] - 1) if job_rows else None
         details = [tr("Starts with tool T{number}.").format(number=tool) if tool is not None else
                    tr("The program changes the tool itself.") if job_rows is None else
                    tr("No tool change before these cycles, the machine keeps its current tool.")]
-        details.append(tr("The machine uses the work zero it has now."))
+        details.append(tr("The machine uses the work zero it has now.") if zero is None else
+                       tr("Loads the work zero Datum {number}: machine coordinates X{x} Y{y} Z{z}.").format(
+                           number=datum, **{axis: f"{round(value, 3) + 0.0:g}" for axis, value in zip("xyz", zero)}))
+        if len(program.operations()) > 1:
+            clamp = (tr("Clamp the part for operation {number} and set its zero first.") if zero is None else
+                     tr("The part for operation {number} has to be clamped at this zero."))
+            details.append(clamp.format(number=program.operation_number(rows[0]) + 1))
         if warnings:
             details.append(tr("Warnings:") + "\n" + "\n".join(warnings))
         answer = QMessageBox.question(self, tr("Send to Machine"),
@@ -441,6 +461,14 @@ class MachinePage(QWidget):
             return
         self.job = (f"{UPLOAD_FOLDER}/{file_name}", starts)
         self.client.upload(file_name, text, start=True)
+
+    def saved_zero(self, number):
+        # machine coordinates of a zero saved on the machine (Save_Current_Coord_Sys), None if there is none
+        variables = self.client.value("save_variables", "variables") or {}
+        try:
+            return [float(variables[f"coord_offset_{axis}{number}"]) for axis in "xyz"]
+        except (KeyError, TypeError, ValueError):
+            return None
 
     def cancel_clicked(self):
         answer = QMessageBox.question(self, tr("Cancel Job"), tr("Stop the job on the machine?"),
@@ -454,7 +482,7 @@ class MachinePage(QWidget):
         client = self.client
         state = client.job_state() if client.ready() else ""
         has_selection = bool(self.selected_cycle_rows())
-        self.send_program_button.setEnabled(self.can_send() and len(self.handler.active_program.program_array) > 1)
+        self.send_program_button.setEnabled(self.can_send() and len(self.handler.operation()) > 1)
         self.send_selected_button.setEnabled(self.can_send() and has_selection)
         self.start_from_button.setEnabled(self.can_send() and has_selection)
         self.pause_button.setEnabled(state == "printing")
@@ -516,10 +544,11 @@ class MachinePage(QWidget):
         program = self.handler.active_program
         if self.job is not None and file == self.job[0]:
             starts = self.job[1]
-        elif file == f"{UPLOAD_FOLDER}/{program.job_name}":
+        elif (start := next((rows.start for rows in program.operations()
+                             if file == f"{UPLOAD_FOLDER}/{program.job_name(rows.start)}"), None)) is not None:
             # sent before (or from Mainsail): the offsets of the program as it is now
             if self.program_starts is None or self.program_starts[0] != file:
-                self.program_starts = (file, program.gcode_text(self.library)[1])
+                self.program_starts = (file, program.gcode_text(self.library, start)[1])
             starts = self.program_starts[1]
         else:
             return -1

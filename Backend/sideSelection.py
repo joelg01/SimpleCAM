@@ -158,7 +158,7 @@ def find_rotation(program, frames, row, angles):
     # the row of a Rotate Axes to these angles below an import, None without one
     for index in range(row + 1, len(frames)):
         cycle = program.program_array[index]
-        if cycle.reference:
+        if cycle.reference or cycle.starts_operation:
             break # its cycles belong to another drawing
         if cycle.enabled and cycle.level == 0 and isinstance(cycle, CycleRotateAxes):
             frame = frames[index]

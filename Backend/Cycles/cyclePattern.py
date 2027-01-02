@@ -23,7 +23,7 @@ class PatternMixin:
     @staticmethod
     def inner_classes():
         # the cycles the menu offers for a new pattern: those that mill
-        return [cycle for cycle in Cycle.__subclasses__() if not (cycle.other or cycle.pinned or cycle.pattern)]
+        return [cycle for cycle in Cycle.__subclasses__() if not (cycle.other or cycle.pattern)]
 
     def job_order(self):
         return range(self.copy_count())

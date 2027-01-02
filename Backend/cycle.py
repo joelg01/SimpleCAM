@@ -166,8 +166,8 @@ class Cycle:
     material_params = []
     # True: listed in "Add Other" instead of "Add Cycle", for cycles that don't machine anything (tool change, G-code)
     other = False
-    # True: fixed first entry of every program (the stock), can't be added, moved, duplicated or deleted
-    pinned = False
+    # True: the stock. It begins an operation of the program (Program.operation), the first one always stays at the top
+    starts_operation = False
     # True: repeats the cycles in it (Backend/Cycles/cyclePattern.py), its menu entry asks for the first one
     pattern = False
     # True: only shown in the views, e.g. a drawing. Its line in the job is a comment
@@ -424,7 +424,7 @@ class Cycle:
     @staticmethod
     def from_data(data):
         # the cycle of to_data(), a CycleCustomGcode with its line if no class has its code (or it can't be read)
-        classes = {subclass.code: subclass for subclass in Cycle.__subclasses__() if not subclass.pinned}
+        classes = {subclass.code: subclass for subclass in Cycle.__subclasses__()}
         cls = classes.get(data.get("cycle"))
         params = data.get("params", {})
         try:

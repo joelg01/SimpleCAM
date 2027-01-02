@@ -18,7 +18,8 @@ from Backend.i18n import tr
 
 
 EXTENSION = ".json" # program files: the cycles and their parameters, the G-code is only written for the machine
-VERSION = 2 # of the program file. 1: a pattern had one cycle ("inner") and its parameters among its own
+VERSION = 3 # of the program file. 1: a pattern had one cycle ("inner") and its parameters among its own. 2: one stock, still
+# written for a program with only one, so that older versions can read it
 
 # what the job runs, in its order (Program.steps): a cycle (row) in the rotary position frame with its positions shifted
 # by offset. text: instead of the cycle the lines a rotary pattern (row) writes before a copy, turns: they turn the axes
@@ -38,19 +39,46 @@ class Program:
         if load:
             self.load()
 
-    @property
-    def job_name(self):
-        # the file the whole program is uploaded as to the machine
-        return self.name + ".gcode"
+    ############################### operations: each stock begins one, the part is clamped again for it
 
-    @property
-    def stock_cycle(self):
-        return self.program_array[0]
+    def operations(self):
+        # the rows of every operation as a range, each begins with its stock
+        starts = [row for row, cycle in enumerate(self.program_array) if cycle.starts_operation]
+        return [range(start, end) for start, end in zip(starts, starts[1:] + [len(self.program_array)])]
+
+    def operation_number(self, row):
+        # index in operations() of the one a cycle belongs to
+        return max(sum(cycle.starts_operation for cycle in self.program_array[:max(row, 0) + 1]) - 1, 0)
+
+    def operation(self, row):
+        # the rows of the operation a cycle belongs to, with its stock as the first one
+        return self.operations()[self.operation_number(row)]
+
+    def operation_cycles(self, row):
+        # the rows of the operation that run, without the stock and the turned off cycles
+        return [r for r in self.operation(row)[1:] if self.program_array[r].enabled]
+
+    def operation_name(self, row):
+        # name of the program for the files of an operation, with its number if there are several
+        return self.name if len(self.operations()) == 1 else f"{self.name} - Operation {self.operation_number(row) + 1}"
+
+    def job_name(self, row):
+        # the file the operation of a cycle is uploaded as to the machine
+        return self.operation_name(row) + ".gcode"
+
+    def stock_at(self, row):
+        # the CycleStock the cycle mills
+        return self.program_array[self.operation(row).start]
 
     def label(self, index):
         # text of a cycle in the list, the cycles are numbered from 1 below the stock
         cycle = self.program_array[index]
-        return cycle.name if cycle.pinned else f"{index}: {cycle.title or cycle.name}"
+        name = cycle.title or cycle.name
+        if not cycle.starts_operation:
+            return f"{index}: {name}"
+        if len(self.operations()) == 1:
+            return name
+        return tr("Operation {number}: {name}").format(number=self.operation_number(index) + 1, name=name)
 
     def summary(self, index):
         # second line of a cycle in the list. A cycle with a name of the user also has what its own one tells, e.g. the
@@ -128,6 +156,8 @@ class Program:
     def set_enabled(self, rows, enabled):
         # a pattern switches the cycles in it too, a cycle that is turned on also the patterns it is in
         for row in self.block_rows(rows):
+            if self.program_array[row].starts_operation:
+                continue
             self.program_array[row].enabled = enabled
             if enabled:
                 for pattern in self.parents(row):
@@ -138,6 +168,8 @@ class Program:
         previous = None
         off = None # level of the turned off pattern the cycle is in
         for cycle in self.program_array:
+            if cycle.starts_operation: # never in a pattern and always on
+                cycle.level, cycle.enabled = 0, True
             cycle.level = min(cycle.level, 0 if previous is None else previous.level + previous.pattern)
             if off is not None and cycle.level <= off:
                 off = None
@@ -148,21 +180,22 @@ class Program:
             previous = cycle
 
     def sync_stock(self, library, machine_model = None):
-        # updates the block the views show, while the size comes from the cycles the parameters show it too
-        block = self.stock_block(self.cuts(library))
-        self.stock_cycle.block = block
-        if self.stock_cycle.auto() and block is not None:
-            self.stock_cycle.set_block(block)
-        if self.stock_cycle.centered():
-            self.stock_cycle.center_datum()
-        self.stock_cycle.machine_zero = None
-        if machine_model is not None:
-            kinematics = MachineKinematics(machine_model, self.stock_cycle.datum())
-            if kinematics.problem is None:
-                self.stock_cycle.machine_zero = [round(float(value), 3) + 0.0 for value in kinematics.machine_zero()]
+        # updates the block of every stock the views show, while the size comes from the cycles the parameters show it too
+        for operation in self.operations():
+            stock = self.program_array[operation.start]
+            stock.block = block = self.stock_block(operation.start, self.cuts(library, operation))
+            if stock.auto() and block is not None:
+                stock.set_block(block)
+            if stock.centered():
+                stock.center_datum()
+            stock.machine_zero = None
+            if machine_model is not None:
+                kinematics = MachineKinematics(machine_model, stock.datum())
+                if kinematics.problem is None:
+                    stock.machine_zero = [round(float(value), 3) + 0.0 for value in kinematics.machine_zero()]
 
     def frames(self):
-        # per cycle the rotary position it runs in, all axes are at 0 when the program starts
+        # per cycle the rotary position it runs in, all axes are at 0 when an operation starts
         frames = []
         frame = IDENTITY
         for cycle in self.program_array:
@@ -176,11 +209,12 @@ class Program:
             frames.append(frame)
         return frames
 
-    def cuts(self, library):
-        # per cycle the material it removes, None if it removes nothing or has unreadable parameters (written by hand)
+    def cuts(self, library, operation):
+        # per cycle the material it removes, None if it removes nothing, has unreadable parameters (written by hand) or
+        # isn't in the operation (a range of operations())
         cuts = []
         for index, (cycle, frame) in enumerate(zip(self.program_array, self.frames())):
-            if not cycle.enabled:
+            if not cycle.enabled or index not in operation:
                 cuts.append(None)
                 continue
             try:
@@ -205,28 +239,29 @@ class Program:
         except PathError:
             return ()
 
-    def stock_block(self, cuts):
-        # the raw material of the 3D view: the defined stock if it is valid, else the block around the cuts (None without any)
-        stock = self.stock_cycle.stock()
-        return stock if stock is not None and stock.valid() else Stock.from_cuts(cuts, self.stock_cycle.shape())
+    def stock_block(self, row, cuts):
+        # the raw material of the operation of a cycle: the defined stock if it is valid, else the block around the cuts of
+        # the operation (None without any)
+        stock = self.stock_at(row).stock()
+        return stock if stock is not None and stock.valid() else Stock.from_cuts(cuts, self.stock_at(row).shape())
 
     def active_tool(self, index):
-        # tool number selected by the last tool change up to cycle "index", None without a tool change
+        # tool number selected by the last tool change of the operation up to cycle "index", None without a tool change
         tool_number = None
         for cycle in self.program_array[:index + 1]:
             if cycle.enabled:
                 tool_number = cycle.tool_after(tool_number)
         return tool_number
 
-    def material(self):
-        # name of the material the program cuts, "" if none is chosen
-        return self.stock_cycle.material()
+    def material(self, row):
+        # name of the material a cycle cuts, "" if none is chosen
+        return self.stock_at(row).material()
 
     def library_tool(self, index, library):
-        # the Tool active at cycle "index" with its cutting data for the program's material. None without a tool
+        # the Tool active at cycle "index" with its cutting data for the material of its stock. None without a tool
         # change, or if the library can't give it (library.problem() says why)
         tool_number = self.active_tool(index)
-        return library.resolve(tool_number, self.material()) if tool_number is not None else None
+        return library.resolve(tool_number, self.material(index)) if tool_number is not None else None
 
     def tool_radius(self, index, library):
         # radius of the active tool at cycle "index" (its cutter, the material doesn't matter), the default radius
@@ -254,12 +289,12 @@ class Program:
             if problem:
                 errors.append(CycleError(problem))
         if isinstance(cycle, CycleToolChange):
-            problem = library.problem(cycle.tool_number(), self.material())
+            problem = library.problem(cycle.tool_number(), self.material(index))
             if problem:
                 errors.append(CycleError(problem, "T" if library.get(cycle.tool_number()) is None else None))
-        if cycle.pinned and self.material() and library.material(self.material()) is None:
+        if cycle.starts_operation and cycle.material() and library.material(cycle.material()) is None:
             errors.append(CycleError(tr("The material \"{material}\" is not in the tool database, choose another one "
-                                        "or add it on the Materials page (Prepare).").format(material=self.material()),
+                                        "or add it on the Materials page (Prepare).").format(material=cycle.material()),
                                      "MATERIAL"))
         return errors
 
@@ -307,7 +342,9 @@ class Program:
             f.write(json.dumps(self.to_data(), indent=2, ensure_ascii=False) + "\n")
 
     def to_data(self):
-        return {"version": VERSION, "stock": self.stock_cycle.to_data()["params"], "cycles": self.cycles_data(self.program_array[1:])}
+        # the first stock on its own, those of further operations are entries among the cycles
+        return {"version": VERSION if len(self.operations()) > 1 else 2, "stock": self.program_array[0].to_data()["params"],
+                "cycles": self.cycles_data(self.program_array[1:])}
 
     @staticmethod
     def cycles_data(cycles):
@@ -347,20 +384,19 @@ class Program:
         return {"cycle": entry.get("cycle"), "params": {k: v for k, v in params.items() if k in own}, **switch,
                 "cycles": [inner]}
 
-    def gcode_text(self, library, rows = None, continues = False):
+    def gcode_text(self, library, row = 0, rows = None, continues = False):
         """
-        The G-code job of the whole program for the machine, or with rows (sorted indices) a job of only those cycles
-        that runs like they do in the program: the tool and the rotary position active before the first of them are
-        set first. continues: rows are the rest of the program from a cycle on; in a rotary pattern only the first copy
+        The G-code job of the operation of a cycle (row) for the machine, or with rows (sorted indices, all of this
+        operation) a job of only those cycles that runs like they do in the program: the tool and the rotary position active
+        before the first of them are set first. Both load the saved zero of the stock. continues: rows are the rest of the program from a cycle on; in a rotary pattern only the first copy
         starts at that cycle. Turned off cycles are left out. Returns the text and a list of (row, byte offset of its
         first line in the UTF-8 text) in the order they run, with every copy of a rotary pattern (the machine reports
         the position in the file it runs)
         """
-        lines = ["; " + self.job_name]
+        lines = ["; " + self.job_name(row), *self.stock_at(row).zero_lines()]
         starts = []
         partial = rows is not None
-        rows = [row for row in (rows if partial else range(1, len(self.program_array)))
-                if row > 0 and self.program_array[row].enabled]
+        rows = [r for r in self.operation_cycles(row) if not partial or r in rows]
         if partial and rows:
             lines[0] += f": cycles {self.label(rows[0]).split(':')[0]} to {self.label(rows[-1]).split(':')[0]}"
             lines += self.setup_lines(rows[0], library)
@@ -427,7 +463,7 @@ class Program:
         first = next((row for row in rows if not (self.program_array[row].pattern or self.program_array[row].reference)), None)
         if wanted is None or wanted == active or first is None or self.program_array[first].tool_params:
             return []
-        return [CycleToolChange(f"M6 T{wanted}").program_gcode(library.resolve(wanted, self.material()))]
+        return [CycleToolChange(f"M6 T{wanted}").program_gcode(library.resolve(wanted, self.material(rows[0])))]
 
     def job_entries(self, rows, library, continues = False):
         """
@@ -483,22 +519,24 @@ class Program:
         if frame.turned():
             lines.append(self.turn_line(frame))
         elif any(cycle.enabled and isinstance(cycle, (CycleRotateAxes, CycleResetRotation))
-                 for cycle in self.program_array[1:row]):
+                 for cycle in self.program_array[self.operation(row).start:row]):
             lines.append(CycleResetRotation.code)
         return lines
 
-    def part_warnings(self, library):
-        # {row: text} of the cycles that mill into an imported part, calculated now (Cycle.part_warning comes from a thread)
-        if not partCheck.Parts(self).rows:
+    def part_warnings(self, library, row):
+        # {row: text} of the cycles of an operation (that of cycle row) that mill into an imported part, calculated now (Cycle.part_warning comes from a thread)
+        parts = partCheck.Parts(self).rows
+        if not any(r in self.operation(row) for r in parts):
             return {}
         from Backend.simulation import Timeline
-        return partCheck.warnings(self, Timeline(self, library))
+        return partCheck.warnings(self, Timeline(self, library, row))
 
-    def save_warnings(self, library):
-        # per cycle whose lines in the job can't run on the machine, or that mills into the part: "<label>: <reason>"
+    def save_warnings(self, library, row):
+        # of the operation of a cycle (row), per cycle whose lines in the job can't run on the machine, or that mills into the part: "<label>: <reason>"
         warnings = []
-        into_part = self.part_warnings(library)
-        for index, cycle in enumerate(self.program_array):
+        into_part = self.part_warnings(library, row)
+        for index in self.operation(row):
+            cycle = self.program_array[index]
             if not cycle.enabled:
                 continue
             warning = cycle.save_warning(self.library_tool(index, library), self.parents(index))
@@ -517,6 +555,6 @@ class Program:
             raise ValueError(tr("{file} is not a SimpleCAM program").format(file=self.file_name))
         if data.get("version", VERSION) > VERSION:
             raise ValueError(tr("{file} was saved by a newer version of SimpleCAM").format(file=self.file_name))
-        self.stock_cycle.set_values(data.get("stock", {}))
+        self.program_array[0].set_values(data.get("stock", {}))
         self.program_array += self.cycles_from_data(data["cycles"])
         self.fix_structure()

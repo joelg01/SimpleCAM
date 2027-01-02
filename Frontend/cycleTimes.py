@@ -64,20 +64,21 @@ class CycleTimes(QObject):
 
     def calculate(self, program):
         # in the thread
-        timeline, warnings = None, {}
+        timelines, warnings = [], {}
         try:
             times = [None] * len(program.program_array)
-            timeline = Timeline(program, self.library)
-            for run in timeline.runs: # a rotary pattern runs a cycle several times
-                times[run.row] = (times[run.row] or 0.0) + run.end - run.start
+            for operation in program.operations():
+                timelines.append(Timeline(program, self.library, operation.start))
+                for run in timelines[-1].runs: # a rotary pattern runs a cycle several times
+                    times[run.row] = (times[run.row] or 0.0) + run.end - run.start
         except Exception: # the list then shows no times, the errors of the cycles are shown elsewhere
             traceback.print_exc(file=sys.stderr)
             times = None
         try:
             self.calculated.emit(times) # the check can take longer, the first one reads the part
             try:
-                if timeline is not None:
-                    warnings = partCheck.warnings(program, timeline)
+                for timeline in timelines:
+                    warnings.update(partCheck.warnings(program, timeline))
             except Exception:
                 traceback.print_exc(file=sys.stderr)
             self.checked.emit(warnings)

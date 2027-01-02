@@ -107,10 +107,9 @@ class CyclesListWidget(QListWidget):
         return self.handler.get_active_program()
 
     def selected_rows(self):
-        # sorted rows of the selected cycles, without the stock
+        # sorted rows of the selected cycles, without the first stock, which always stays at the top
         cycles = self.program().program_array
-        return sorted(row for row in (self.row(item) for item in self.selectedItems())
-                      if 0 <= row < len(cycles) and not cycles[row].pinned)
+        return sorted(row for row in (self.row(item) for item in self.selectedItems()) if 0 < row < len(cycles))
 
     def dropEvent(self, event):
         source = self.currentRow()
@@ -141,7 +140,7 @@ class CyclesListWidget(QListWidget):
         # they don't change the check state
         row = self.row(item)
         cycles = self.program().program_array
-        if not 0 <= row < len(cycles) or cycles[row].pinned:
+        if not 0 <= row < len(cycles) or cycles[row].starts_operation:
             return
         enabled = item.checkState() == Qt.Checked
         if enabled == cycles[row].enabled:
@@ -149,7 +148,7 @@ class CyclesListWidget(QListWidget):
         self.program().set_enabled([row], enabled)
         blocked = self.blockSignals(True)
         for i, cycle in enumerate(cycles): # a pattern switches the cycles in it, a cycle can turn on its pattern
-            if not cycle.pinned:
+            if not cycle.starts_operation:
                 self.item(i).setCheckState(Qt.Checked if cycle.enabled else Qt.Unchecked)
                 self.style_row(i)
         self.blockSignals(blocked)
@@ -172,8 +171,8 @@ class CyclesListWidget(QListWidget):
         keys = self.SHORTCUTS
         cycles = self.program().program_array
         menu = QMenu()
-        if item is None or cycles[row].pinned:
-            # the stock or below the cycles: only paste, below the stock or at the end
+        if item is None or row == 0:
+            # the first stock or below the cycles: only paste, below the stock or at the end
             actions = {menu.addAction(f"{tr('Paste')}\t{keys['paste']}"): "paste"}
             action = menu.exec_(self.mapToGlobal(pos))
             if action in actions:
@@ -189,9 +188,12 @@ class CyclesListWidget(QListWidget):
         entries = [("copy", tr("Copy")), ("cut", tr("Cut")), ("paste", tr("Paste below")), None,
                    ("toggle", tr("Turn off") if any(cycle.enabled for cycle in chosen) else tr("Turn on")),
                    ("up", tr("Move up")), ("down", tr("Move down")), ("duplicate", tr("Duplicate"))]
+        if all(cycle.starts_operation for cycle in chosen):
+            entries = [entry for entry in entries if entry is None or entry[0] != "toggle"]
         if len(rows) == 1:
             entries.insert(4, ("rename", tr("Rename")))
-        entries.append(("into", tr("Into Pattern above")))
+        if not all(cycle.starts_operation for cycle in chosen):
+            entries.append(("into", tr("Into Pattern above")))
         if any(cycle.level > 0 for cycle in chosen):
             entries.append(("out", tr("Out of Pattern")))
         # e.g. tool change or custom G-code have no position, hide the entries
@@ -269,9 +271,9 @@ class CyclesListWidget(QListWidget):
             item.setData(LEVEL, cycle.level)
             set_details(item, active_program, i)
             item.setIcon(cycle_icon(cycle, pixel_ratio=self.devicePixelRatioF()))
-            if cycle.pinned:
+            if i == 0:
                 item.setFlags(item.flags() & ~Qt.ItemIsDragEnabled)
-            else:
+            if not cycle.starts_operation:
                 # the checkbox turns the cycle on or off
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
                 item.setCheckState(Qt.Checked if cycle.enabled else Qt.Unchecked)

@@ -120,6 +120,8 @@ class VisualizationPanel(UserNoInteractWidget):
         self.simulation = SimulationBar()
         self.simulation.hide()
         self.simulated_program = None # the Program its moves are from
+        self.simulated_operation = 0 # and the operation of it (Program.operation_number)
+        self.simulated_stock_cycle = None
         self.simulated_row = -1 # the cycle it runs
         self.simulated_moves = None # the Timeline, and the stock block it cuts
         self.simulated_stock = None
@@ -197,8 +199,9 @@ class VisualizationPanel(UserNoInteractWidget):
         self.handler.active_program.sync_stock(self.library, self.handler.machine_model)
         self.refresh_2d()
         if self.simulating():
-            if self.simulated_program is not self.handler.active_program:
-                self.calculate_simulation() # another program, its moves right away
+            if (self.simulated_program is not self.handler.active_program
+                    or self.simulated_operation != self.handler.active_program.operation_number(self.handler.active_cycle_index)):
+                self.calculate_simulation() # another program or operation, its moves right away
             else:
                 self.simulation_timer.start()
         self.refresh_3d()
@@ -252,7 +255,8 @@ class VisualizationPanel(UserNoInteractWidget):
         # while simulating the 3D view cuts the stock itself (MaterialRemoval). Where that isn't possible, with
         # too many directions, it shows the part as it is after the running cycle, so that its moves aren't hidden in the stock
         show_3d = self.stack.currentWidget() is self.view_3d
-        self.part_box.setVisible(show_3d and any(map(is_part, self.handler.active_program.program_array)))
+        self.part_box.setVisible(show_3d and any(
+                is_part(self.handler.active_program.program_array[row]) for row in self.handler.operation()))
         if show_3d:
             last = None
             if self.simulating() and 0 <= self.simulated_row < len(self.handler.active_program.program_array):
@@ -288,13 +292,17 @@ class VisualizationPanel(UserNoInteractWidget):
     def calculate_simulation(self):
         self.simulation_timer.stop()
         program = self.handler.active_program
-        timeline = Timeline(program, self.library)
-        stock = program.stock_block(program.cuts(self.library))
-        restart = program is not self.simulated_program
+        operation = self.handler.operation()
+        number = program.operation_number(operation.start)
+        timeline = Timeline(program, self.library, operation.start)
+        stock = program.stock_block(operation.start, program.cuts(self.library, operation))
+        self.simulated_stock_cycle = program.stock_at(operation.start)
+        restart = program is not self.simulated_program or number != self.simulated_operation
         if not restart and timeline.same_moves(self.simulated_moves) and (
                 stock is self.simulated_stock or stock is not None and stock.same_block(self.simulated_stock)):
             self.update_machine() # the model may have changed
             return # e.g. only another cycle selected, the stock stays cut
+        self.simulated_operation = number
         self.simulated_program, self.simulated_moves, self.simulated_stock = program, timeline, stock
         for view in (self.xy, self.xz, self.view_3d):
             view.set_timeline(timeline)
@@ -311,7 +319,7 @@ class VisualizationPanel(UserNoInteractWidget):
         self.simulation.set_machine_available(parts)
         self.kinematics = None
         if self.simulating() and parts and self.simulation.machine_box.isChecked() and self.simulated_moves is not None:
-            self.kinematics = MachineKinematics(self.machine_model, self.simulated_program.stock_cycle.datum())
+            self.kinematics = MachineKinematics(self.machine_model, self.simulated_stock_cycle.datum())
             if self.kinematics.problem is None:
                 program = self.simulated_program
                 errors = dict.fromkeys(self.kinematics.check(self.simulated_moves)) # each once for all copies

@@ -15,6 +15,9 @@ MACHINE_KEY = "simulated_machine" # whether the simulation shows the machine mod
 
 PART_KEY = "part" # whether the 3D view shows the finished part of a STEP import for all cycles
 
+MARGIN_KEY = "stock_margins" # of a stock around an imported part: at the sides, above and below
+DEFAULT_MARGINS = (2.0, 1.0, 0.0) # mm
+
 SPINDLE_KEY = "spindle_rpm" # what the spindle speed of the machine page starts with
 
 
@@ -57,6 +60,18 @@ def saved_part():
 
 def save_part(shown):
     settings().setValue(PART_KEY, shown)
+
+
+def saved_margins():
+    try:
+        margins = [float(value) for value in str(settings().value(MARGIN_KEY, "")).split(";")]
+    except ValueError:
+        margins = []
+    return margins if len(margins) == 3 else list(DEFAULT_MARGINS)
+
+
+def save_margins(margins):
+    settings().setValue(MARGIN_KEY, ";".join(f"{value:g}" for value in margins))
 
 
 def saved_spindle_rpm():

@@ -22,7 +22,8 @@ class ExportDialog(QDialog):
     """
     WIDTH = 460 # px
 
-    def __init__(self, program, library, parent = None):
+    def __init__(self, program, library, row = 0, parent = None):
+        # row: the selected cycle, its operation is exported unless another one is chosen
         super().__init__(parent)
         self.program = program
         self.library = library
@@ -31,6 +32,12 @@ class ExportDialog(QDialog):
         self.setStyleSheet(f"background-color: {Colors.background_panel};")
         self.setFixedWidth(self.WIDTH)
 
+        # each operation is a file of its own, they need the part clamped again in between
+        operations = program.operations()
+        self.operation_row = ParameterChoiceWidget(tr("Operation"), [(program.label(rows.start), rows.start) for rows in operations],
+                                                   program.operation(row).start)
+        self.operation_row.input.setMinimumContentsLength(28)
+        self.operation_row.setVisible(len(operations) > 1)
         saved = settings().value(FORMAT_KEY, FORMATS[0].key)
         self.format = next((cls for cls in FORMATS if cls.key == saved), FORMATS[0])
         self.format_row = ParameterChoiceWidget(tr("Format"), [(tr(cls.name), cls.key) for cls in FORMATS],
@@ -55,7 +62,7 @@ class ExportDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
-        for widget in (self.format_row, self.description, self.clearance_row, self.rpm_row, self.separate_row,
+        for widget in (self.operation_row, self.format_row, self.description, self.clearance_row, self.rpm_row, self.separate_row,
                        self.messages):
             layout.addWidget(widget)
         buttons = QHBoxLayout()
@@ -63,6 +70,7 @@ class ExportDialog(QDialog):
         buttons.addWidget(cancel_button)
         layout.addLayout(buttons)
 
+        self.operation_row.input.currentIndexChanged.connect(self.show_format)
         self.format_row.input.currentIndexChanged.connect(self.format_changed)
         self.clearance_row.input.textChanged.connect(self.update_messages)
         self.rpm_row.input.textChanged.connect(self.update_messages)
@@ -81,11 +89,15 @@ class ExportDialog(QDialog):
         self.format = FORMATS[index]
         self.show_format()
 
+    def row(self):
+        # the stock of the operation to export
+        return self.operation_row.input.currentData()
+
     def show_format(self):
         # the options as they were for the last export in this format
         cls = self.format
-        self.problems = cls.problems(self.program, self.library)
-        self.warnings = [] if self.problems else cls.warnings(self.program, self.library)
+        self.problems = cls.problems(self.program, self.library, self.row())
+        self.warnings = [] if self.problems else cls.warnings(self.program, self.library, self.row())
         self.description.setText(HintBar.to_html(cls.description))
         prefix = f"export/{cls.key}/"
         defaults = ExportOptions(max_rpm=round(self.library.limits().spindle[1]), separate=cls.default_separate)
@@ -117,8 +129,10 @@ class ExportDialog(QDialog):
             shown = problems[:4] + (["..."] if len(problems) > 4 else [])
             text = f'<span style="color: {Colors.error};">{HintBar.to_html(chr(10).join(shown))}</span>'
         else:
-            text = HintBar.to_html("\n".join([tr("The program uses the work zero the machine has when it starts. "
-                                                 "**Check the file before running it on a machine for the first time.**")]
+            datum = None if self.format.has_options else self.program.stock_at(self.row()).saved_datum()
+            zero = (tr("The program uses the work zero the machine has when it starts.") if datum is None else
+                    tr("The program loads the work zero saved on the machine as Datum {number}.").format(number=datum))
+            text = HintBar.to_html("\n".join([zero + " " + tr("**Check the file before running it on a machine for the first time.**")]
                                              + self.warnings))
         self.messages.setText(text)
         self.export_button.setEnabled(not problems)
@@ -131,13 +145,13 @@ class ExportDialog(QDialog):
         if not os.path.isdir(folder):
             folder = os.path.dirname(os.path.abspath(self.program.file_path))
         path, _ = QFileDialog.getSaveFileName(self, tr("Export G-Code"),
-                                              os.path.join(folder, self.program.name + cls.extension),
+                                              os.path.join(folder, self.program.operation_name(self.row()) + cls.extension),
                                               f"{tr(cls.name)} (*{cls.extension});;" + tr("All Files (*)"))
         if not path:
             return
         if not os.path.splitext(path)[1]:
             path += cls.extension
-        files = cls(self.program, self.library, options).write()
+        files = cls(self.program, self.library, options, self.row()).write()
         paths = file_paths(path, files)
         # the file dialog only asked about the name without number and tool
         existing = [os.path.basename(p) for p in paths if p != path and os.path.exists(p)]

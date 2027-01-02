@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QMessageBox
 from Backend.cycle import Cycle
 from Backend.contours import FACE, LEFT, POCKET, RIGHT, UNDERCUT, ContourSelection
 from Backend.Cycles.cycleResetRotation import CycleResetRotation
+from Backend.Cycles.cycleStock import DATUMS, CycleStock
 from Backend.sideSelection import SideSelection, find_rotation, rotate_cycle, turned_to
 from Backend.history import History
 import Backend.Cycles # registers all cycle classes
@@ -33,13 +34,18 @@ class MainPageHandler:
         self.pick_rows = None
         self.single_lines = False # a click chooses one line of a drawing instead of its contour, see chooses_line
 
+    def operation(self):
+        # the rows of the operation of the selected cycle (Program.operation), the views show only these
+        return self.active_program.operation(self.active_cycle_index)
+
     def drawings_in_plane(self):
         # rows of the drawings in the same rotary position as the selected cycle, so that it can take their contours
         program = self.active_program
         frames = program.frames()
         view = frames[self.active_cycle_index]
-        return [row for row, cycle in enumerate(program.program_array) if cycle.reference and cycle.enabled
-                and cycle.drawing is not None and cycle.value("SCALE") > 0 and not frames[row].seen_from(view).turned()]
+        rows = [(row, program.program_array[row]) for row in self.operation()]
+        return [row for row, cycle in rows if cycle.reference and cycle.enabled and cycle.drawing is not None
+                and cycle.value("SCALE") > 0 and not frames[row].seen_from(view).turned()]
 
     def contour_selection(self):
         # the contours chosen in the selected drawing, none after another one was selected
@@ -91,17 +97,17 @@ class MainPageHandler:
             end = self.section_end(next(i for i, cycle in enumerate(cycles) if cycle is side.rotation))
         else:
             end = self.active_cycle_index + 1
-            while end < len(cycles) and not cycles[end].reference:
+            while end < len(cycles) and not cycles[end].reference and not cycles[end].starts_operation:
                 end += 1
             around[0] = [side.rotate_cycle()]
             if cycles[end - 1].enabled and isinstance(cycles[end - 1], CycleResetRotation):
                 end -= 1 # before the turn back of the sides made before
-            elif end < len(cycles):
+            elif end < self.operation().stop:
                 around[1] = [rotate_cycle(frames[end - 1])]
             else:
-                around[1] = [CycleResetRotation()] # the next start of the program needs the axes at 0
+                around[1] = [CycleResetRotation()] # the next start of the operation needs the axes at 0
         radius = program.tool_radius(end - 1, library)
-        stock = program.stock_cycle.stock()
+        stock = program.stock_at(self.active_cycle_index).stock()
         block, stock_top = side.stock(stock if stock is not None and stock.valid() else None)
         top, lost, chosen = side.cycle.value("Z"), 0, []
         if kind == FACE:
@@ -126,7 +132,7 @@ class MainPageHandler:
         cycles, frames = program.program_array, program.frames()
         end = program.block_end(row)
         while (end < len(cycles) and cycles[end].level == cycles[row].level and not cycles[end].reference
-               and frames[end] is frames[row]):
+               and not cycles[end].starts_operation and frames[end] is frames[row]):
             end = program.block_end(end)
         return end
 
@@ -142,7 +148,7 @@ class MainPageHandler:
         if kind == FACE:
             # raises PathError. The stock only counts where the program lies along it
             turned = program.frames()[self.active_cycle_index].turned()
-            stock = None if turned else program.stock_cycle.stock()
+            stock = None if turned else program.stock_at(self.active_cycle_index).stock()
             cycles = self.contour_selection().face_cycles(radius, stock if stock is not None and stock.valid() else None)
             self.insert_made(cycles, drawing, end)
             return cycles, 0, False
@@ -185,21 +191,39 @@ class MainPageHandler:
 
     def shown_rows(self):
         # the selected cycles as the views highlight them, a pattern with the cycles in it
-        cycles = self.active_program.program_array
+        operation = self.operation()
         return set(self.active_program.block_rows(
-            row for row in self.selected_indices | {self.active_cycle_index} if 0 <= row < len(cycles)))
+            row for row in self.selected_indices | {self.active_cycle_index} if row in operation))
 
     def last_shown_index(self):
         # the last cycle the views show
         if self.show_all_cycles:
-            return len(self.active_program.program_array) - 1
+            return self.operation().stop - 1
         return max(self.shown_rows(), default=-1)
 
-    def insert_position(self):
-        # (index, level) of a new cycle: below the selected one and in the same pattern, below a selected pattern with
-        # everything in it, into an empty one
+    def outside_patterns(self, row):
+        # the first insert position from row on that isn't in a pattern, where a stock can be
+        cycles = self.active_program.program_array
+        while row < len(cycles) and cycles[row].level > 0:
+            row += 1
+        return row
+
+    def new_stock(self):
+        # the stock of a further operation, of the same material. If this one uses a saved zero, with the next unused one
+        stock = CycleStock()
+        if self.active_program.stock_at(self.active_cycle_index).saved_datum() is not None:
+            used = {cycle.saved_datum() for cycle in self.active_program.program_array if cycle.starts_operation}
+            stock.update_parameter("WORK_ZERO", str(next(n for n in range(1, DATUMS + 1) if n not in used or n == DATUMS)))
+        stock.update_parameter("MATERIAL", self.active_program.material(self.active_cycle_index))
+        return stock
+
+    def insert_position(self, cycles):
+        # (index, level) of new cycles: below the selected one and in the same pattern, below a selected pattern with
+        # everything in it, into an empty one. With a stock among them below the pattern
         program = self.active_program
         row = min(max(self.active_cycle_index, 0), len(program.program_array) - 1)
+        if any(cycle.starts_operation for cycle in cycles):
+            return self.outside_patterns(row + 1), 0
         cycle, end = program.program_array[row], program.block_end(row)
         return end, cycle.level + (cycle.pattern and end == row + 1)
 
@@ -263,6 +287,8 @@ class MainPageHandler:
         cycle_array = program.program_array
         target = max(target, 1) # below the stock
         heads = program.heads(rows)
+        if any(cycle_array[head].starts_operation for head in heads):
+            target, level = self.outside_patterns(target), 0
         if not heads or any(head < target < program.block_end(head) for head in heads):
             return False
         moved = []
@@ -289,6 +315,8 @@ class MainPageHandler:
         changed = False
         for head in program.heads(rows):
             level = cycle_array[head].level
+            if cycle_array[head].starts_operation:
+                continue
             above = head - 1
             while above > 0 and cycle_array[above].level > level:
                 above -= 1
@@ -318,7 +346,7 @@ class MainPageHandler:
         # place, e.g. past a tool change
         program = self.active_program
         heads = program.heads(rows)
-        return bool(heads) and heads[0] > 0 and all(
+        return bool(heads) and not any(program.program_array[head].starts_operation for head in heads) and all(
             program.block_end(a) == b and program.program_array[a].level == program.program_array[b].level
             for a, b in zip(heads, heads[1:]))
 
@@ -336,7 +364,7 @@ class MainPageHandler:
     def insert_cycles(self, cycles):
         # new or pasted cycles below the selected one (below the stock if it is selected), returns the index of the
         # last one
-        index, level = self.insert_position()
+        index, level = self.insert_position(cycles)
         self.change_level(cycles, level)
         self.active_program.program_array[index:index] = cycles
         self.active_program.fix_structure()
@@ -347,8 +375,10 @@ class MainPageHandler:
         program = self.active_program
         last = program.heads(rows)[-1]
         copies = program.extract(rows)
-        self.change_level(copies, program.program_array[last].level)
-        end = program.block_end(last)
+        end, level = program.block_end(last), program.program_array[last].level
+        if any(cycle.starts_operation for cycle in copies):
+            end, level = self.outside_patterns(end), 0
+        self.change_level(copies, level)
         program.program_array[end:end] = copies
         return copies
 
@@ -394,9 +424,11 @@ class MainPageHandler:
         return [0, 0, 0]
 
     def shift_all_cycles(self, val):
-        # cycles on a turned part are measured from the rotation point, they follow when it shifts
+        # those of the selected operation, each has its own zero. Cycles on a turned part are measured from the rotation
+        # point, they follow when it shifts
         program = self.active_program
-        for cycle, frame in zip(program.program_array, program.frames()):
+        frames = program.frames()
+        for cycle, frame in ((program.program_array[row], frames[row]) for row in self.operation()):
             if isinstance(cycle, CycleRotateAxes) or cycle.turns or not frame.turned():
                 cycle.shift(val[0], val[1], val[2])
 
@@ -409,7 +441,7 @@ class MainPageHandler:
         return [0, False]
 
     def rotate_all_cycles(self, val):
-        self.rotate_cycles(range(len(self.active_program.program_array)), *val)
+        self.rotate_cycles(self.operation(), *val)
 
 
     def load_program(self, file_name):

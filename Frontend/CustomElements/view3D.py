@@ -436,12 +436,13 @@ class View3D(gl.GLViewWidget):
         self.handler = handler
         program = handler.get_active_program()
         self.show_drawings(program, handler.shown_rows() | set(handler.pick_rows or ()), handler.last_shown_index() if last is None else last)
-        cuts = program.cuts(library)
-        stock = program.stock_block(cuts)
+        operation = handler.operation()
+        cuts = program.cuts(library, operation)
+        stock = program.stock_block(operation.start, cuts)
         still = self.removal is None and last is None
         chosen = handler.shown_rows() | set(handler.pick_rows or ())
         parts = set(chosen) if still else set()
-        if self.part_always and len(program.program_array) > 1:
+        if self.part_always:
             parts |= set(Parts(program).rows_for(handler.active_cycle_index if last is None else last))
         self.show_parts(program, parts, chosen if still else set(), stock)
         self.show_contours(handler if still else None)
@@ -473,6 +474,8 @@ class View3D(gl.GLViewWidget):
         # the imported drawings up to a cycle where they lie on the part, the edges of a STEP part only while it is selected
         lines = []
         for row, (cycle, frame) in enumerate(zip(program.program_array[:last + 1], program.frames())):
+            if row < self.handler.operation().start:
+                continue # of another operation
             if not cycle.reference or not (cycle.enabled or row in selected) or cycle.shown() is None:
                 continue
             if cycle.drawing.part is not None and row not in selected:

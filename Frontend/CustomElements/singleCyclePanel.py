@@ -25,7 +25,7 @@ JOB_FILE = "_single_cycle.gcode"
 
 def single_cycle_classes():
     # the cycles that machine something on their own: the menu "Add Cycle" without the patterns
-    return [cls for cls in Cycle.__subclasses__() if not cls.pinned and not cls.other and not cls.pattern]
+    return [cls for cls in Cycle.__subclasses__() if not cls.other and not cls.pattern]
 
 
 def plain(text):

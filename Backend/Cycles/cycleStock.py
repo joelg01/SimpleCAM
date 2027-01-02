@@ -1,28 +1,39 @@
+import numpy as np
 from PySide6.QtGui import QBrush, QColor, QPen, Qt
 
 from Backend import cycleIcon, sketch
 from Backend.cycle import Cycle, CycleError
+from Backend.rotaryFrame import IDENTITY
 from Backend.stock import SHAPES, Stock, cross_axes
 from Backend.i18n import tr
 
 
+CURRENT_ZERO = "CURRENT" # WORK_ZERO: the job doesn't change the zero of the machine
+DATUMS = 20 # saved zeros of the machine to choose from
+
+
 class CycleStock(Cycle):
     """
-    The raw material of the program, always the first entry of the program. It isn't a macro: it is saved in the
-    program file and shown in the views, nothing of it is written into the job for the machine.
+    The raw material, always the first entry of the program. Each further one begins another operation (the part clamped
+    again, e.g. turned over): the cycles below it up to the next stock mill this one, in a job of their own. It isn't a
+    macro: it is saved in the program file and shown in the views, nothing of it is written into the job for the machine.
     """
     name = tr("Stock")
     code = "Stock"
     color = (150, 160, 175) # gray, like the 3D view
-    pinned = True
+    starts_operation = True
+    other = True
     bool_params = ["AUTO", "DATUM_AUTO"]
     DATUM = ("DATUM_X", "DATUM_Y", "DATUM_Z")
     material_params = ["MATERIAL"]
     choice_params = {"SHAPE": [(tr("Block"), "BLOCK"), (tr("Cylinder along X"), "CYLINDER_X"),
-                               (tr("Cylinder along Y"), "CYLINDER_Y"), (tr("Cylinder along Z"), "CYLINDER_Z")]}
+                               (tr("Cylinder along Y"), "CYLINDER_Y"), (tr("Cylinder along Z"), "CYLINDER_Z")],
+                     "WORK_ZERO": [(tr("Current one"), CURRENT_ZERO)] + [
+                         (tr("Datum {number}").format(number=n), str(n)) for n in range(1, DATUMS + 1)]}
     SIZE_KEYS = (("X_MIN", "X_SIZE"), ("Y_MIN", "Y_SIZE"), None) # per axis (start, size), Z has top and bottom
     _default_params = {
         "MATERIAL": [tr("Material"), ""],
+        "WORK_ZERO": [tr("Work Zero"), CURRENT_ZERO],
         "SHAPE": [tr("Shape"), "BLOCK"],
         "AUTO": [tr("Size from Cycles"), 1],
         "X_MIN": [tr("X Start"), 0.0],
@@ -36,17 +47,24 @@ class CycleStock(Cycle):
         "DATUM_Y": [tr("Datum Y"), 0.0],
         "DATUM_Z": [tr("Datum Z"), 0.0],
     }
-    description = (tr('The raw material shown in the 3D view, always the first entry of the program. **It doesn\'t move the '
-                   'machine.** Add the machining with "Add Cycle". A defined stock is kept in the file by "Save".'))
+    description = (tr('The raw material shown in the 3D view, the program begins with one. **It doesn\'t move the '
+                   'machine.** Add the machining with "Add Cycle". **Another Stock ("Add Other") begins a new operation**, '
+                   'e.g. for the part turned over: the cycles below it mill this stock, with their own zero, tool change '
+                   'and job. It starts as the full raw material, without what the operation before has milled.'))
     _hints = {
         "MATERIAL": tr("Material: what the program cuts, one of the materials of the tool database (Prepare). **Every tool "
                     "change writes the cutting data of its tool in this material** into the job, so the job "
                     "doesn't depend on the tool data stored on the machine."),
+        "WORK_ZERO": tr("Work Zero: the zero the machine uses for this operation. **Datum 1, 2, ... is a zero saved on the "
+                        "machine**, the job loads it before it moves. Save it once the part is clamped: on the Machine page "
+                        "set X, Y and Z to 0 at the zero of the part, then press Save beside that Datum number. So every "
+                        "operation can have its own part and zero. **Current one: the zero the machine has when the job starts.**"),
         "SHAPE": tr("Shape: a block, or a round bar along X, Y or Z. **A cylinder fills the box of the values below**: "
                     "its diameter is the size across its axis, the two sizes across it change together, and its length "
                     "is the size along it. With Size from Cycles the cylinder goes around the box of the cycles."),
         "AUTO": tr("Size from Cycles: the block around all cycles with a margin of 5 mm, cycles after a Rotate Axes don't count. "
-                "**Typing a value below switches it off** and defines the stock."),
+                "**Typing a value below switches it off** and defines the stock, so does **Size from Part** around an "
+                "imported STEP part."),
         "X_MIN": tr("X Start: X position of the corner of the stock, in workpiece coordinates."),
         "Y_MIN": tr("Y Start: Y position of the corner of the stock, in workpiece coordinates."),
         "X_SIZE": tr("X Size: length of the stock in X, from X Start in the positive direction."),
@@ -105,11 +123,13 @@ class CycleStock(Cycle):
                             self.block.z_top - self.block.z_bottom, highlight, self.block.shape == "CYLINDER_Y")
 
     def summary(self):
-        # its size
+        # its size and the zero it uses
+        datum = self.saved_datum()
+        datum = "" if datum is None else tr("Datum {number}").format(number=datum)
         if self.block is None:
-            return ""
+            return datum
         sizes = (self.block.x_size, self.block.y_size, self.block.z_top - self.block.z_bottom)
-        return " × ".join(f"{round(float(size), 2):g}" for size in sizes)
+        return "  ".join(filter(None, (" × ".join(f"{round(float(size), 2):g}" for size in sizes), datum)))
 
     def shape(self):
         shape = str(self.params["SHAPE"][1])
@@ -161,7 +181,7 @@ class CycleStock(Cycle):
         super().update_parameter(key, value)
         if key in self.DATUM:
             self.params["DATUM_AUTO"][1] = 0 # a typed datum places the part
-        elif key not in ("AUTO", "DATUM_AUTO", "MATERIAL", "SHAPE"):
+        elif key not in ("AUTO", "DATUM_AUTO", "MATERIAL", "SHAPE", "WORK_ZERO"):
             self.params["AUTO"][1] = 0 # a typed value means a defined stock
         if key == "SHAPE" or key in [k for _, k, _ in Stock.fields]:
             try:
@@ -177,6 +197,16 @@ class CycleStock(Cycle):
 
     def centered(self):
         return bool(self.params["DATUM_AUTO"][1])
+
+    def saved_datum(self):
+        # number of the zero saved on the machine that the job loads, None: the one the machine has
+        value = str(self.params["WORK_ZERO"][1])
+        return int(value) if value.isdecimal() and int(value) > 0 else None
+
+    def zero_lines(self):
+        # the lines of the job that make it active. The axes have to be at 0, Rotate_Axes would bring the old zero back
+        datum = self.saved_datum()
+        return [] if datum is None else ["Reset_Rotation", f"Load_Saved_Coord_Sys DAT={datum}"]
 
     def datum(self):
         # the workpiece zero, measured from the workpiece point of the machine model
@@ -198,6 +228,28 @@ class CycleStock(Cycle):
                               "the tool).").format(x=f"{x:g}", y=f"{y:g}", z=f"{z:g}")
         return text
 
+    def frame_after(self, frame):
+        return IDENTITY # the part is clamped again, with all axes at 0
+
+    def tool_after(self, tool_number):
+        return None # the job of an operation runs on its own, it has to choose its tool
+
+    def fit(self, points, side, top, bottom):
+        # a defined stock around points (n, 3) with these margins. A cylinder goes around them with the one at the sides,
+        # its axis through the middle of their box
+        low, high = points.min(axis=0), points.max(axis=0)
+        margin_low, margin_high = np.array([side, side, bottom]), np.array([side, side, top])
+        axis = Stock(shape=self.shape()).axis()
+        if axis is not None:
+            across = list(cross_axes(axis))
+            middle = (low[across] + high[across]) / 2
+            radius = np.linalg.norm(points[:, across] - middle, axis=1).max()
+            low[across], high[across] = middle - radius, middle + radius
+            margin_low[across] = margin_high[across] = side
+        low, high = low - margin_low, high + margin_high
+        self.params["AUTO"][1] = 0
+        self.set_block(Stock(low[0], low[1], high[0] - low[0], high[1] - low[1], high[2], low[2], self.shape()))
+
     def material(self):
         return str(self.params["MATERIAL"][1])
 
@@ -213,9 +265,11 @@ class CycleStock(Cycle):
             self.params[key][1] = round(float(getattr(stock, name)), 3)
 
     def errors(self, tool):
-        if self.auto():
-            return []
         errors = []
+        if self.saved_datum() is None and self.params["WORK_ZERO"][1] != CURRENT_ZERO:
+            errors.append(CycleError(tr("The work zero must be one of the list."), "WORK_ZERO"))
+        if self.auto():
+            return errors
         if str(self.params["SHAPE"][1]) not in SHAPES:
             errors.append(CycleError(tr("The shape must be one of the list."), "SHAPE"))
         for key in ("X_SIZE", "Y_SIZE"):

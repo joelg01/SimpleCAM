@@ -1,5 +1,5 @@
 """
-The moves of a program on a time axis, for the simulation on the program page. They come from Program.job_entries(), the
+The moves of an operation of a program (the cycles of one stock) on a time axis, for the simulation on the program page. They come from Program.job_entries(), the
 same Toolpaths the G-code job is written from, so the simulation shows the moves the machine gets.
 The times come from the feeds at 100 %, the largest velocities and the accelerations of the axes (MachineLimits, planned by
 Backend/motionPlan.py): without tool changes, turning the rotary axes and the moves to and from the program.
@@ -57,13 +57,14 @@ def arc_direction(point, center, ccw, flat, up):
 
 class Timeline:
     """
+    row: a cycle of the operation (Program.operation), by default the first one.
     starts, ends: (n, 3) ends of the segments on the part, kinds: (n,) TRAVEL, CUT or PLUNGE, times: (n + 1,) in s,
     segment i runs from times[i] to times[i + 1], at an even speed (where it accelerates isn't shown). A segment without length is a wait (the spindle runs up).
     runs: one Run per cycle with moves, skipped: the cycles that can't be simulated.
     shapes: index in runs: (Cut, Frame) for the runs that show their finished shape instead of cutting along their moves
     (MAX_CUT_COPIES), the Cut of the cycle in the frame of that copy, None if it removes nothing
     """
-    def __init__(self, program, library):
+    def __init__(self, program, library, row = 0):
         self.runs = []
         self.skipped = []
         self._starts, self._ends, self._kinds, self._feeds = [], [], [], []
@@ -71,8 +72,8 @@ class Timeline:
         # that takes the seconds there: (first, count, None, seconds)
         self._moves = []
         cycles = program.program_array
-        rows = [row for row in range(1, len(cycles)) if cycles[row].enabled]
-        # the tool position in program coordinates, None where it isn't known: at the start of the program, after the
+        rows = program.operation_cycles(row)
+        # the tool position in program coordinates, None where it isn't known: at the start of the operation, after the
         # axes turned (they retract first) and after free G-code. The move to the first known position isn't shown
         unknown = [None, None, None]
         position = unknown
@@ -111,9 +112,9 @@ class Timeline:
         self.runs = [run._replace(start=float(self.times[run.start]), end=float(self.times[run.end])) for run in self.runs]
         self.duration = float(self.times[-1])
         self.run_starts = [run.start for run in self.runs]
-        self.shapes = self.finished_shapes(program, library)
+        self.shapes = self.finished_shapes(program, library, program.operation(row))
 
-    def finished_shapes(self, program, library):
+    def finished_shapes(self, program, library, operation):
         # the runs of the rotary patterns with more than MAX_CUT_COPIES copies in several tool directions
         groups = {}
         for index, run in enumerate(self.runs):
@@ -130,7 +131,7 @@ class Timeline:
             if len(axes) < 2:
                 continue # all in one direction, they share one height map
             if cuts is None:
-                cuts = program.cuts(library)
+                cuts = program.cuts(library, operation)
             for index in indices:
                 run = self.runs[index]
                 cut = cuts[run.row]
