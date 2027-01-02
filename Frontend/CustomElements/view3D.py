@@ -41,6 +41,8 @@ PATH_WIDTH = 1.5 # px of the moves of the simulation
 DRAWING_COLOR = (0.12, 0.12, 0.12, 1) # the elements of the DXF drawings
 PART_COLOR, PART_ALPHA = np.array([0.30, 0.62, 0.85]), 0.6 # the finished part of a selected STEP import
 CONTOUR_COLOR = (1, 0, 0, 1) # the chosen contours of the selected import, like in the 2D views
+BESIDE_CLICK = [(x * d, y * d) for d in (3, 7) for x, y in ((-1, 0), (1, 0), (0, -1), (0, 1), (-.7, -.7), (.7, .7), (-.7, .7), (.7, -.7))]
+# px around a click whose faces are tried for a line near the click, see mouseReleaseEvent
 EDGE_PICK = 8 # px between the mouse and an edge that still choose it
 EDGE_TRIES = 12 # edges near the mouse that are checked whether the part hides them
 WALL_PICK = 0.1 # mm a click on a wall can be beside its edge, the walls are made of triangles
@@ -245,6 +247,8 @@ class View3D(gl.GLViewWidget):
         self.editable = True # a click can choose contours
         self.press_position = None
         self.side_problem = "" # of the last click
+        self.on_surface = False # the last click was inside a surface, not on a line or wall
+        self.on_edge = False # it was near a line
         self.fitted_part = None # key of the one the camera was set to without a stock
         # the moves of the simulation, and the part of the running one behind the tool
         self.path = self.path_tip = None
@@ -545,12 +549,24 @@ class View3D(gl.GLViewWidget):
         if not self.editable or handler is None or self.removal is not None or self.timeline is not None:
             return
         add = bool(event.modifiers() & Qt.ControlModifier)
-        single = add and bool(event.modifiers() & Qt.ShiftModifier)
+        single = handler.chooses_line(event)
         picking = handler.pick_rows is not None
         active = handler.active_cycle_index if handler.active_cycle.reference else None
         rows = handler.pick_rows if picking else [] if active is None else [active]
         self.side_problem = ""
-        found = self.element_under(event.position(), rows, not picking and handler.can_tilt())
+        sides = not picking and handler.can_tilt()
+        found = self.element_under(event.position(), rows, sides)
+        if sides and (found is None or not self.on_edge and not self.on_surface):
+            # a wall that stands for its foot, or nothing: a line near the click comes first. It can belong to the face
+            # on its other side, e.g. between the floor of a groove and a wall the tool doesn't reach
+            problem = self.side_problem
+            for x, y in BESIDE_CLICK:
+                beside = self.element_under(event.position() + QPointF(x, y), rows, sides, event.position())
+                if beside is not None and self.on_edge:
+                    found = beside
+                    break
+            self.side_problem, self.on_surface = problem, False
+        single = single and not self.on_surface
         if self.side_problem and found is None:
             self.sideProblem.emit(self.side_problem, add)
         elif found is not None and len(found) == 3:
@@ -560,10 +576,12 @@ class View3D(gl.GLViewWidget):
         elif not picking and active is not None and not add:
             self.elementClicked.emit(active, -1, False, False)
 
-    def element_under(self, position, rows, sides = False):
+    def element_under(self, position, rows, sides = False, mouse = None):
         # (row, element) of the imports of rows at a position of the view, with the SideSelection as third value (if sides)
         # on another side of the part, None beside them: an edge near it that isn't hidden, else what the surface or wall
-        # of the part there belongs to
+        # of the part there belongs to. mouse: where the edges have to be near, if it isn't the position
+        mouse = position if mouse is None else mouse
+        self.on_surface = self.on_edge = False
         program = self.handler.active_program
         frames = program.frames()
         origin, direction = self.cursor_ray(position)
@@ -582,7 +600,7 @@ class View3D(gl.GLViewWidget):
             else:
                 triangles = self.triangles if self.mesh is not None and self.mesh.visible() else None
             edges += [(px, row, drawing, flat, point, triangles)
-                      for px, flat, point in self.edges_near(position, cycle, frame, drawing, matrix, offset)]
+                      for px, flat, point in self.edges_near(mouse, cycle, frame, drawing, matrix, offset)]
             if solid is None:
                 continue
             hit = ray_hit_index(origin, direction, triangles)
@@ -596,50 +614,60 @@ class View3D(gl.GLViewWidget):
             element = -1
             side = None
             if up is not None and up > 0.9999:
-                element = surface_at(drawing, flat)
-                if element >= 0 and abs(cycle.element_z(drawing.height(element)) - point[2]) > WALL_PICK:
-                    element = -1 # a floor under something else
+                element = self.surface_under(cycle, drawing, flat, point[2])
             else:
                 if sides and normal is not None and (is_flat or up is None):
-                    side = self.side_under(position, spot, frame.rotation @ normal, is_flat, direction, triangles)
+                    side = self.side_under(mouse, spot, frame.rotation @ normal, is_flat, direction, triangles)
                 if side is None and not self.side_problem and up is not None and abs(up) < 0.01:
                     element = lowest_element_at(drawing, flat, WALL_PICK / cycle.value("SCALE"))
             best = (hit[0], row, element) if side is None else (hit[0], row, *side)
+            if side is None:
+                self.on_surface = up is not None and up > 0.9999
         for _, row, drawing, flat, point, triangles in sorted(edges, key=lambda edge: edge[0])[:EDGE_TRIES]:
             if triangles is None or not self.hidden(point, triangles):
+                self.on_surface, self.on_edge = False, True
                 return row, lowest_element_at(drawing, flat, 1e-3)
         return best[1:] if best is not None and best[2] >= 0 else None
 
-    def side_under(self, position, spot, normal, is_flat, line_of_sight, triangles):
+    def side_under(self, mouse, spot, normal, is_flat, line_of_sight, triangles):
         # (element, SideSelection) at a point of a face seen from its own side, None if the tool doesn't get there
         # from that side. normal: out of a flat face, or the axis of a round one (the side that faces the camera first)
         directions = [normal] if is_flat else sorted((normal, -normal), key=lambda n: n @ line_of_sight)
         for outwards in directions:
-            if is_flat and ray_hit(spot + 1e-3 * outwards, outwards, triangles) is not None:
-                continue # something is in the way
+            # with something in the way the face can still have edges and a surface there, if a part of it is free
+            blocked = is_flat and ray_hit(spot + 1e-3 * outwards, outwards, triangles) is not None
             try:
                 side = self.handler.side(outwards)
             except PathError as error:
-                self.side_problem = error.text
+                if not blocked:
+                    self.side_problem = error.text
                 continue
             cycle, frame = side.cycle, side.frame
             drawing = cycle.shown()
             matrix, offset = cycle.placement()
             if is_flat:
-                for _, flat, point in self.edges_near(position, cycle, frame, drawing, matrix, offset):
+                for _, flat, point in self.edges_near(mouse, cycle, frame, drawing, matrix, offset):
                     if not self.hidden(point, triangles):
+                        self.on_surface, self.on_edge = False, True
                         return lowest_element_at(drawing, flat, 1e-3), side
             point = frame.to_program(spot)
             flat = np.linalg.solve(matrix, point[:2] - offset)
             if is_flat:
-                element = surface_at(drawing, flat)
-                if element >= 0 and abs(cycle.element_z(drawing.height(element)) - point[2]) > WALL_PICK:
-                    element = -1
+                element = self.surface_under(cycle, drawing, flat, point[2])
             else:
                 element = lowest_element_at(drawing, flat, WALL_PICK / cycle.value("SCALE"))
             if element >= 0:
+                self.on_surface = is_flat
                 return element, side
         return None
+
+    def surface_under(self, cycle, drawing, flat, z):
+        # the surface at a point of a flat face, also where something lies over it; -1 if it isn't one
+        element = surface_at(drawing, flat)
+        if element < 0 or abs(cycle.element_z(drawing.height(element)) - z) > WALL_PICK:
+            scale = cycle.value("SCALE")
+            element = surface_at(drawing, flat, (z - cycle.element_z(0.0)) / scale, WALL_PICK / scale)
+        return element
 
     def edges_near(self, position, cycle, frame, drawing, matrix, offset):
         # [(px to the mouse, point of the drawing, point on the part)] of the pieces of the contours near a position

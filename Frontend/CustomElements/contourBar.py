@@ -1,7 +1,7 @@
 from functools import partial
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from Backend import contours as kinds
 from Backend.i18n import tr
@@ -32,6 +32,7 @@ class ContourBar(QWidget):
     """Above the views while a drawing is selected: which contours are chosen, and buttons for what to mill there."""
     createRequested = Signal(str) # what to make of the chosen contours, a kind of Backend/contours.py
     replaceRequested = Signal()
+    singleLinesChanged = Signal(bool)
 
     def __init__(self):
         super().__init__()
@@ -39,7 +40,8 @@ class ContourBar(QWidget):
         self.setStyleSheet(f"QPushButton {{ background-color: {Colors.background_button}; padding: 3px 10px; }}"
                            f"QPushButton:hover {{ background-color: {Colors.background_light}; }}"
                            f"QPushButton:disabled {{ color: {Colors.text_disabled}; }}"
-                           f"QLabel {{ color: {Colors.text}; padding: 0px 4px; }}")
+                           f"QLabel {{ color: {Colors.text}; padding: 0px 4px; }}"
+                           f"QCheckBox {{ color: {Colors.text}; padding: 0px 6px; }}")
         self.label = QLabel()
         self.label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred) # cut off instead of widening the page
         self.replace_button = QPushButton(tr("Replace File"))
@@ -48,6 +50,12 @@ class ContourBar(QWidget):
         self.replace_button.clicked.connect(self.replaceRequested)
         top = QHBoxLayout()
         top.addWidget(self.label, 1)
+        self.single_box = QCheckBox(tr("Single Lines"))
+        self.single_box.setToolTip(tr("A click on a line or arc chooses only this one instead of its whole contour, Ctrl + click "
+                                      "adds more or removes one. Connected ones become one path. Shift + click does the same "
+                                      "without this box"))
+        self.single_box.toggled.connect(self.singleLinesChanged)
+        top.addWidget(self.single_box)
         top.addWidget(self.replace_button)
         self.buttons = {}
         row = QHBoxLayout()
@@ -76,7 +84,7 @@ class ContourBar(QWidget):
         if error:
             text = error
         elif not contours:
-            text = tr("Click a contour or a surface of a part in the view. Ctrl + click adds more, Ctrl + Shift + click a single element.")
+            text = tr("Click a contour or a surface of a part in the view. Ctrl + click adds more, Shift + click takes a single line.")
         else:
             text = tr("Mill the chosen contours ({closed} closed, {open} open):").format(closed=closed, open=opened)
         if selection.frame is not None and contours and not error:

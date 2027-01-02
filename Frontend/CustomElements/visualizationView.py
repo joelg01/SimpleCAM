@@ -92,7 +92,7 @@ class VisualizationView(QGraphicsView):
     cycleClicked = Signal(int) # index of the cycle clicked in the view (a click, not a pan)
     cycleHovered = Signal(int) # index of the cycle under the mouse, -1 for none
     # an element of a drawing clicked: index of its cycle, the element (-1: beside all of them, the choice is cleared),
-    # True to add it to the chosen contours (Ctrl), True for only this element instead of its contour (Ctrl + Shift)
+    # True to add it to the chosen contours (Ctrl), True for only this element instead of its contour
     elementClicked = Signal(int, int, bool, bool)
     # dragging a handle of the selected cycle: True for the floor or the top, the index of the handle (Cycle.drag_handle
     # or drag_z), its new program X and Y (or Z as the second value) and True if the whole cycle moves with it (Shift)
@@ -146,6 +146,7 @@ class VisualizationView(QGraphicsView):
         self._highlight_lines = None # the lines of a highlighted drawing
         self._drawings = {} # index of a shown drawing: (its Drawing, drawing_map)
         self._active_drawing = False # whether the selected cycle is one of them
+        self._handler = None # the MainPageHandler of the last update_visu
         self._pick_rows = None # while a contour for a path is chosen: the drawings it can be from, clicks do nothing else
         self.horizontalScrollBar().valueChanged.connect(self._emit_hscroll)
 
@@ -485,7 +486,7 @@ class VisualizationView(QGraphicsView):
             return
         # the elements of the selected drawing first, they lie over the cycles made from them
         add = bool(event.modifiers() & Qt.ControlModifier)
-        single = add and bool(event.modifiers() & Qt.ShiftModifier)
+        single = self._handler is not None and self._handler.chooses_line(event)
         found = self.drawing_element_at(pos, self.pickable_rows())
         if found is not None:
             self.elementClicked.emit(*found, add, single)
@@ -629,6 +630,7 @@ class VisualizationView(QGraphicsView):
                                          copies=tuple(frame.seen_from(view_frame) for frame in cut.copies)) for cut in cuts]
         selected = handler.shown_rows()
         self._pick_rows = handler.pick_rows if self.editable else None
+        self._handler = handler
         # a contour can also be taken from a drawing below the selected cycle
         for i in sorted({*range(handler.last_shown_index() + 1), *(self._pick_rows or ())}):
             if not cycles[i].enabled and i not in selected:

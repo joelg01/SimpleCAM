@@ -1,8 +1,9 @@
 import numpy as np
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox
 
 from Backend.cycle import Cycle
-from Backend.contours import FACE, POCKET, UNDERCUT, ContourSelection
+from Backend.contours import FACE, LEFT, POCKET, RIGHT, UNDERCUT, ContourSelection
 from Backend.Cycles.cycleResetRotation import CycleResetRotation
 from Backend.sideSelection import SideSelection, find_rotation, rotate_cycle, turned_to
 from Backend.history import History
@@ -30,6 +31,7 @@ class MainPageHandler:
 
         # rows of the drawings while the path of the selected cycle is taken from one of them, else None
         self.pick_rows = None
+        self.single_lines = False # a click chooses one line of a drawing instead of its contour, see chooses_line
 
     def drawings_in_plane(self):
         # rows of the drawings in the same rotary position as the selected cycle, so that it can take their contours
@@ -112,7 +114,7 @@ class MainPageHandler:
             else:
                 chosen = [(contour, ()) for contour in side.contours() if contour.possible(kind)]
             above = 0.0 if stock_top is None else max(stock_top - top, 0.0)
-            made = [contour.cycle(kind, top, radius, islands, above) for contour, islands in chosen]
+            made = [contour.cycle(kind, top, radius, islands, above, self.solid_for(kind, side.cycle)) for contour, islands in chosen]
         if made:
             self.insert_made(around[0] + made + around[1], self.active_cycle, end)
         return made, lost, kind == POCKET and any(contour.open_side for contour, _ in chosen)
@@ -152,9 +154,23 @@ class MainPageHandler:
             chosen, lost = self.contour_selection().pockets()
         else:
             chosen, lost = [(contour, ()) for contour in self.contour_selection().contours() if contour.possible(kind)], 0
-        cycles = [contour.cycle(kind, drawing.value("Z"), radius, islands) for contour, islands in chosen]
+        cycles = [contour.cycle(kind, drawing.value("Z"), radius, islands, solid=self.solid_for(kind, drawing)) for contour, islands in chosen]
         self.insert_made(cycles, drawing, end)
         return cycles, lost, kind == POCKET and any(contour.open_side for contour, _ in chosen)
+
+    @staticmethod
+    def solid_for(kind, drawing):
+        # the triangles of an imported part that an open profile is fitted to, else None
+        solid = drawing.solid() if kind in (LEFT, RIGHT) else None
+        return None if solid is None else solid[0]
+
+    def chooses_line(self, event):
+        # whether a click in a view takes only one line instead of its contour: with Shift, or Single Lines above the views.
+        # While a path is taken from a drawing only with Ctrl + Shift
+        shift = bool(event.modifiers() & Qt.ShiftModifier)
+        if self.pick_rows is not None:
+            return shift and bool(event.modifiers() & Qt.ControlModifier)
+        return shift or self.single_lines
 
     def section_tool(self, end, library):
         # the Tool a cycle inserted at end uses, with default cutting data if it has none for the material, or None

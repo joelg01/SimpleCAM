@@ -168,6 +168,7 @@ class MainPage(QWidget):
         self.visualization.view_3d.sideProblem.connect(self.side_failed)
         self.visualization.contour_bar.createRequested.connect(self.create_from_contours)
         self.visualization.contour_bar.replaceRequested.connect(self.replace_drawing)
+        self.visualization.contour_bar.singleLinesChanged.connect(self.set_single_lines)
         self.visualization.cycleSimulated.connect(self.cycles_list.set_running)
         for view in (self.xy_visualization, self.xz_visualization):
             view.pointDragStarted.connect(self.point_drag_started)
@@ -540,6 +541,9 @@ class MainPage(QWidget):
         cycle = self.handler.active_cycle
         if self.load_drawing(lambda path: cycle.load_file(path) or cycle, cycle.file_types, cycle.file_name) is not None:
             self.load_all(self.handler.active_cycle_index)
+
+    def set_single_lines(self, single):
+        self.handler.single_lines = single
 
     def element_clicked(self, row, element, add, single):
         # an element of a drawing in a view: chooses its contour, and selects the drawing if it isn't

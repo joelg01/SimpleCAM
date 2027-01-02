@@ -9,6 +9,7 @@ from Backend.Cycles.cycleMillProfile import CycleMillProfile
 from Backend.dxfDrawing import middle_point
 from Backend.faceCut import face_cycle
 from Backend.i18n import tr
+from Backend.openProfile import fit_to_part
 from Backend.profilePath import PathError
 from Backend.undercut import undercut_cycles
 
@@ -100,8 +101,9 @@ class Contour:
                 path = path.reversed()
         return path
 
-    def cycle(self, kind, top, tool_radius, islands = (), above = 0.0):
-        # the new cycle, its material begins at the height top, or so much above the top of a part. islands: the Contours that stay standing in a pocket
+    def cycle(self, kind, top, tool_radius, islands = (), above = 0.0, solid = None):
+        # the new cycle, its material begins at the height top, or so much above the top of a part. islands: the Contours
+        # that stay standing in a pocket. solid: triangles of the part, an open profile is fitted to it (raises PathError)
         if kind == POCKET and (islands or self.circle is None):
             cycle = CycleMillContourPocket()
             cycle.params["PATH"][1] = self.path.text()
@@ -133,6 +135,21 @@ class Contour:
             cycle.params["STOCK_Z"][1] = round(above - self.height, 4)
             top += above
         cycle.params["Z"][1] = round(top - cycle.value("STOCK_Z"), 4) + 0.0
+        if kind in (LEFT, RIGHT) and solid is not None and self.height is not None:
+            try:
+                fit_to_part(cycle, tool_radius, solid)
+            except PathError:
+                # the part is on this side: say so if the tool fits on the other one
+                cycle.params["RIGHT"][1] = 1 if kind == LEFT else 0
+                try:
+                    fit_to_part(cycle, tool_radius, solid)
+                except PathError:
+                    pass
+                else:
+                    raise PathError(tr("Left of the line, seen along its arrow, is the part. Use Profile Right, the tool fits there.")
+                                    if kind == LEFT else
+                                    tr("Right of the line, seen along its arrow, is the part. Use Profile Left, the tool fits there.")) from None
+                raise
         return cycle
 
 
@@ -158,7 +175,7 @@ class ContourSelection:
                 self.elements, self.clicked = set(), []
             return
         chosen = {element} if single else drawing.contour(element)
-        if not add and not single:
+        if not add:
             self.elements, self.clicked = set(chosen), [element]
         elif element in self.elements:
             self.elements -= chosen
@@ -358,15 +375,17 @@ def seen_at(drawing, height, point):
     return sum(Contour(path).contains(point) for z, path, _ in drawing.free if abs(z - height) < 1e-6) % 2 == 1
 
 
-def surface_at(drawing, point):
+def surface_at(drawing, point, height = None, tolerance = 0.0):
     """
     An element around the surface of a part at a point of the drawing, -1 beside the part and in a hole: the innermost
-    contour around the point has to be one of a surface.
+    contour around the point has to be one of a surface. With a height only the contours there count, so it is found
+    under other material too.
     """
     if drawing is None or not drawing.surfaces:
         return -1
     around = [(abs(path.signed_area()), group) for group, path in drawing.loops() if Contour(path).contains(point)
-              and (not group & drawing.covered or seen_at(drawing, drawing.height(min(group)), point))]
+              and (abs(drawing.height(min(group)) - height) <= tolerance if height is not None else
+                   not group & drawing.covered or seen_at(drawing, drawing.height(min(group)), point))]
     if not around:
         return -1
     smallest = min(area for area, _ in around)
