@@ -5,6 +5,7 @@ from Backend.Cycles.cycleDxfDrawing import CycleDxfDrawing
 from Backend.Cycles.cycleResetRotation import CycleResetRotation
 from Backend.Cycles.cycleRotateAxes import CycleRotateAxes
 from Backend.i18n import tr
+from Backend.machineModel import on_increment
 from Backend.profilePath import PathError
 from Backend.rotaryFrame import Frame, rotation_x, rotation_y, rotation_z
 from Backend.stock import Stock
@@ -29,10 +30,11 @@ def ways(angle, limits):
                   key=lambda way: (abs(way), -way))
 
 
-def turned_to(normal, axes, limits):
+def turned_to(normal, axes, limits, increments = None):
     """
     The angles (a, b, c) that turn a surface to the tool, normal: its direction on the part, out of the material. axes: the
-    rotary axes the machine has, limits: their travel. Raises PathError if it can't.
+    rotary axes the machine has, limits: their travel, increments: of the angles they can stop at, 0 for any. Raises
+    PathError if it can't.
     """
     x, y, z = np.asarray(normal, dtype=float) / np.linalg.norm(normal)
     tilt = np.rad2deg(np.arccos(np.clip(z, -1, 1)))
@@ -47,15 +49,29 @@ def turned_to(normal, axes, limits):
         found += [(-tilt, 0, 0), (0, -tilt, 0)]
     found = [tuple(clean(angle) for angle in angles) for angles in found]
     found = [angles for angles in found if all(angle == 0 or axis in axes for axis, angle in zip("ABC", angles))]
-    possible = []
-    for angles in found:
-        reached = [[angle] if angle == 0 or limits is None else ways(angle, limits[axis]) for axis, angle in zip("ABC", angles)]
-        if all(reached): # e.g. a table that goes from 0 to 360
-            possible.append(tuple(way[0] for way in reached))
-    if not possible:
+
+    def reachable(increments):
+        possible = []
+        for angles in found:
+            reached = []
+            for axis, angle in zip("ABC", angles):
+                turns = [angle] if angle == 0 or limits is None else ways(angle, limits[axis])
+                reached.append([turn for turn in turns if on_increment(turn, increments.get(axis, 0))])
+            if all(reached): # e.g. a table that goes from 0 to 360
+                possible.append(tuple(way[0] for way in reached))
+        # the table before the head, which also turns the program axes, then as few and short turns as possible
+        return sorted(possible, key=lambda angles: (angles[1] != 0, sum(angle != 0 for angle in angles), sum(map(abs, angles))))
+
+    increments = increments or {}
+    possible = reachable(increments)
+    if possible:
+        return possible[0]
+    between = reachable({}) # where the axes would have to stop between their increments
+    if not between:
         raise PathError(tr("The rotary axes of the machine can't turn this side to the tool."))
-    # the table before the head, which also turns the program axes, then as few and short turns as possible
-    return min(possible, key=lambda angles: (angles[1] != 0, sum(angle != 0 for angle in angles), sum(map(abs, angles))))
+    axis, angle = next((axis, angle) for axis, angle in zip("ABC", between[0]) if not on_increment(angle, increments.get(axis, 0)))
+    raise PathError(tr("The machine can't turn this side to the tool: {axis} would have to stop at {angle}°, but it only stops "
+                       "every {increment}° (machine model).").format(axis=axis, angle=f"{angle:g}", increment=f"{increments[axis]:g}"))
 
 
 def euler(matrix):
@@ -71,7 +87,7 @@ def euler(matrix):
 def import_in(source, source_frame, frame):
     # the same part as the import source, as an import in the program coordinates of another frame
     part, scale = source.drawing.part, source.value("SCALE")
-    angle_x, angle_y = source.turns()
+    angle_x, angle_y = source.part_turns()
     turn = rotation_z(source.value("ROTATION")) @ rotation_y(angle_y) @ rotation_x(angle_x)
     offset = np.array([*source.placement()[1], source.value("Z") - scale * part.drawing(angle_x, angle_y).top])
     to_frame = frame.rotation.T @ source_frame.rotation

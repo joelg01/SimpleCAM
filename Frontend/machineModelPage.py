@@ -59,6 +59,10 @@ HINTS = {
                 "axis."),
     "limits": tr("**Travel**: the smallest and largest value of this axis, the range of its slider. It belongs to the axis, so "
                  "it is the same for every part the axis moves."),
+    "increment": tr("**Increment**: for a modulo axis, which only stops at fixed angles (e.g. a head that locks in teeth): "
+                    "the degrees between them, counted from 0. 5 allows 0, 5, 10 and so on. **0: it stops at any angle.** "
+                    "Rotate Axes and the Rotary Pattern show an error for other angles, and a side of a STEP part is only "
+                    "turned to angles the axis can stop at. It belongs to the axis, like the travel."),
     "carries": tr("**Carries**: for the simulation, choose the part that holds the **tool** (the spindle) and the one the "
                   "**workpiece** is on (the table). Each is on one part only. The crosses in the view show where."),
     "mount": tr("**Tool / Workpiece**: the point measured from the zero of the part it is attached to, with every axis at "
@@ -390,6 +394,8 @@ class MachineModelPage(QWidget):
                 self.add_numbers("pivot", [tr("Pivot {axis}").format(axis=axis) for axis in "XYZ"], part.pivot)
             self.add_numbers("limits", [tr("{axis} Minimum").format(axis=part.axis), tr("{axis} Maximum").format(axis=part.axis)],
                              self.model.limits[part.axis])
+            if part.axis in ROTARY:
+                self.add_numbers("increment", [tr("{axis} Increment").format(axis=part.axis)], [self.model.increments[part.axis]])
         self.add_choice("carries", tr("Carries"), [(tr("(nothing)"), ""), (tr("Tool"), TOOL), (tr("Workpiece"), WORKPIECE)])
         if part.carries:
             name = tr("Spindle Nose {axis}") if part.carries == TOOL else tr("Workpiece {axis}")
@@ -471,6 +477,15 @@ class MachineModelPage(QWidget):
                 getattr(self.model, key)[LINEAR[index]] = float(value)
                 self.model.save()
             return
+        if key == "increment":
+            valid = value >= 0
+            self.param_widgets[key, index].set_error(not valid)
+            if valid:
+                self.model.increments[self.active.axis] = float(value)
+                self.load_sliders()
+                self.model.save()
+                self.view.refresh()
+            return
         if key in ("limits", "spindle"):
             limits = [value if i == index else evaluate(self.param_widgets[key, i].input.text()) for i in range(2)]
             valid = None not in limits and (limits[0] < limits[1] if key == "limits" else self.model.valid_spindle(*limits))
@@ -509,8 +524,11 @@ class MachineModelPage(QWidget):
             values[axis] = min(max(self.view.values.get(axis, 0.0), low), high)
             slider = QSlider(Qt.Horizontal)
             slider.setRange(round(low * SLIDER_STEPS), round(high * SLIDER_STEPS))
+            increment = self.model.increments.get(axis, 0.0)
+            values[axis] = self.stop_at(axis, values[axis])
             slider.setValue(round(values[axis] * SLIDER_STEPS))
-            slider.setPageStep(10 * SLIDER_STEPS)
+            slider.setSingleStep(max(round(increment * SLIDER_STEPS), 1))
+            slider.setPageStep(max(round(increment * SLIDER_STEPS), 10 * SLIDER_STEPS))
             name, value_label = UserSmallLabel(axis), QLabel()
             name.setFixedWidth(30)
             value_label.setFixedWidth(80)
@@ -523,12 +541,26 @@ class MachineModelPage(QWidget):
         self.sliders_widget.setVisible(bool(self.sliders))
         self.view.values = values
 
+    def stop_at(self, axis, value):
+        # the nearest position in the travel where the axis can stop
+        increment = self.model.increments.get(axis, 0.0)
+        if increment <= 0:
+            return value
+        low, high = self.model.limits[axis]
+        nearest = round(value / increment) * increment
+        return nearest if min(low, 0.0) <= nearest <= max(high, 0.0) else int(value / increment) * increment # towards 0
+
     def show_axis_value(self, axis, value):
         self.sliders[axis][1].setText(f"{value:.1f}" + ("°" if axis in ROTARY else " mm"))
 
     def axis_moved(self, axis, steps):
-        self.view.values[axis] = steps / SLIDER_STEPS
-        self.show_axis_value(axis, steps / SLIDER_STEPS)
+        value = self.stop_at(axis, steps / SLIDER_STEPS)
+        slider = self.sliders[axis][0]
+        slider.blockSignals(True)
+        slider.setValue(round(value * SLIDER_STEPS))
+        slider.blockSignals(False)
+        self.view.values[axis] = value
+        self.show_axis_value(axis, value)
         self.view.refresh()
 
     def axes_to_zero(self):

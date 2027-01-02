@@ -21,6 +21,7 @@ DIRECTIONS = {"+X": (1, 0, 0), "-X": (-1, 0, 0), "+Y": (0, 1, 0), "-Y": (0, -1, 
 DEFAULT_DIRECTION = {"X": "+X", "Y": "+Y", "Z": "+Z", "A": "+X", "B": "+Y", "C": "+Z"}
 DEFAULT_LIMITS = {"X": (0.0, 235.0), "Y": (0.0, 235.0), "Z": (0.0, 152.0), # like Macros/printer.cfg
                   "A": (-180.0, 180.0), "B": (-180.0, 180.0), "C": (-180.0, 180.0)}
+ANGLE_TOLERANCE = 1e-3 # degrees
 TOOL, WORKPIECE = "tool", "workpiece" # what a part can carry
 COLORS = ("#8c96a0", "#5b8fc7", "#6fae7c", "#d0a24c", "#b57bb8", "#c9705f", "#58b0b0")
 
@@ -41,6 +42,11 @@ def rotation_about(direction, degrees):
     # right hand rule around one of DIRECTIONS
     axis = np.abs(direction).argmax()
     return (rotation_x, rotation_y, rotation_z)[axis](degrees * direction[axis])
+
+
+def on_increment(angle, increment):
+    # whether an axis that only stops every increment degrees from 0 on can stop at this angle, increment 0: anywhere
+    return increment <= 0 or abs(angle - round(angle / increment) * increment) < ANGLE_TOLERANCE
 
 
 class MachinePart:
@@ -121,7 +127,8 @@ def ancestors(parts, part):
 
 class MachineModel:
     """
-    The model of the machine: its parts, the travel of its axes and the machine data (the range of the spindle speed in
+    The model of the machine: its parts, the travel of its axes, the increments of the rotary ones (0: they stop at any
+    angle) and the machine data (the range of the spindle speed in
     RPM and the largest velocity of X, Y and Z in mm/min, which limit the RPM and feeds of the programs, and their
     acceleration in mm/s² for the time of the simulation), in machine.json of a folder that also holds the
     copies of the STL files. The page saves after every change.
@@ -130,6 +137,7 @@ class MachineModel:
         self.folder = folder
         self.parts = []
         self.limits = {axis: list(limits) for axis, limits in DEFAULT_LIMITS.items()}
+        self.increments = dict.fromkeys(ROTARY, 0.0)
         self.spindle = list(DEFAULT_SPINDLE)
         self.velocities = dict(DEFAULT_VELOCITIES)
         self.accelerations = dict(DEFAULT_ACCELERATIONS)
@@ -144,16 +152,19 @@ class MachineModel:
             return # the file is created on save
         try:
             with open(self.file_path(), encoding="utf-8") as f:
-                self.parts, self.limits, self.spindle, self.velocities, self.accelerations = self.read(json.load(f))
+                self.set_content(self.read(json.load(f)))
         except (ValueError, KeyError, TypeError, AttributeError):
             # kept beside it, the next save would overwrite it
             self.broken_file = os.path.join(self.folder, "machine.broken.json")
             os.replace(self.file_path(), self.broken_file)
 
+    def set_content(self, content):
+        (self.parts, self.limits, self.increments, self.spindle, self.velocities, self.accelerations) = content
+
     @staticmethod
     def read(data):
-        # the parts, limits, spindle range, velocities and accelerations of the content of a machine.json, an error
-        # of Python if it isn't one. A file from before the machine data has the defaults
+        # the parts, limits, increments, spindle range, velocities and accelerations of the content of a machine.json,
+        # an error of Python if it isn't one. A file from before the machine data has the defaults
         parts = [MachinePart.from_dict(entry) for entry in data["parts"]]
         if len({part.id for part in parts}) < len(parts):
             raise ValueError("id")
@@ -163,6 +174,9 @@ class MachineModel:
                 limits[axis] = [float(low), float(high)]
                 if not np.isfinite(limits[axis]).all():
                     raise ValueError(axis)
+        increments = {axis: float(data.get("increments", {}).get(axis, 0.0)) for axis in ROTARY}
+        if not all(np.isfinite(value) and value >= 0 for value in increments.values()):
+            raise ValueError("increments")
         spindle = [float(value) for value in data.get("spindle", DEFAULT_SPINDLE)]
         velocities, accelerations = ({axis: float(data.get(key, {}).get(axis, value)) for axis, value in defaults.items()}
                                      for key, defaults in (("velocities", DEFAULT_VELOCITIES),
@@ -179,7 +193,7 @@ class MachineModel:
             for part in parts:
                 origin = zeros[part.parent] if part.parent is not None else np.zeros(3)
                 MachineModel.move_points(part, -origin)
-        return parts, limits, spindle, velocities, accelerations
+        return parts, limits, increments, spindle, velocities, accelerations
 
     @staticmethod
     def valid_spindle(low, high):
@@ -196,7 +210,8 @@ class MachineModel:
     def text(self):
         # the content of machine.json
         data = {"version": VERSION, "spindle": self.spindle, "velocities": self.velocities,
-                "accelerations": self.accelerations, "limits": self.limits, "parts": [part.to_dict() for part in self.parts]}
+                "accelerations": self.accelerations, "limits": self.limits, "increments": self.increments,
+                "parts": [part.to_dict() for part in self.parts]}
         return json.dumps(data, indent=2, ensure_ascii=False)
 
     def save(self):
@@ -246,7 +261,7 @@ class MachineModel:
         for part in parts:
             part.file = names[part.file]
         old = {part.file for part in self.parts}
-        self.parts, self.limits, self.spindle, self.velocities, self.accelerations = content
+        self.set_content(content)
         self.save()
         for name in old:
             self.remove_file(name)
@@ -308,6 +323,25 @@ class MachineModel:
 
     def used_axes(self):
         return [axis for axis in AXES if any(part.axis == axis for part in self.parts)]
+
+    def angle_problem(self, axis, angle):
+        # why a rotary axis can't stop at this angle, "" if it can or if the model has no rotary axes that say so
+        rotary = [used for used in self.used_axes() if used in ROTARY]
+        if not rotary or angle == 0:
+            return ""
+        if axis not in rotary:
+            return tr("The machine model has no {axis} axis.").format(axis=axis)
+        low, high = self.limits[axis]
+        if not low - ANGLE_TOLERANCE <= angle <= high + ANGLE_TOLERANCE:
+            return tr("{axis} can't turn to {angle}°, its travel in the machine model is {low}° to {high}°.").format(
+                axis=axis, angle=f"{angle:g}", low=f"{low:g}", high=f"{high:g}")
+        increment = self.increments[axis]
+        if not on_increment(angle, increment):
+            below = np.floor(angle / increment) * increment
+            near = [f"{value:g}°" for value in (below, below + increment) if low <= value <= high]
+            return tr("{axis} can't stop at {angle}°, only every {increment}° (machine model). Nearest: {near}.").format(
+                axis=axis, angle=f"{angle:g}", increment=f"{increment:g}", near=", ".join(near))
+        return ""
 
     def add(self, stl_path):
         # a new part with a copy of this STL file

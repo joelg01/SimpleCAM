@@ -72,8 +72,8 @@ class MainPageHandler:
         if self.active_cycle.level > 0:
             raise PathError(tr("The rotary axes can't be turned in a pattern, move this cycle out of it."))
         model = self.machine_model
-        limits = model.limits if model is not None and model.parts else None
-        angles = turned_to(normal, self.rotary_axes(), limits)
+        limits, increments = (model.limits, model.increments) if model is not None and model.parts else (None, None)
+        angles = turned_to(normal, self.rotary_axes(), limits, increments)
         frames = program.frames()
         index = find_rotation(program, frames, row, angles)
         side = SideSelection(self.active_cycle, frames[row], angles,

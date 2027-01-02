@@ -243,7 +243,7 @@ class Program:
         if not cycle.enabled:
             return [] # the machine skips it
         try:
-            errors = cycle.all_errors(self.library_tool(index, library))
+            errors = cycle.all_errors(self.library_tool(index, library)) + self.angle_errors(index, library.machine_model)
         except (KeyError, ValueError, TypeError):
             return [CycleError(tr("A parameter is missing or isn't a number."))] # e.g. written by hand
         if cycle.pattern and self.block_end(index) == index + 1:
@@ -261,6 +261,22 @@ class Program:
                                         "or add it on the Materials page (Prepare).").format(material=self.material()),
                                      "MATERIAL"))
         return errors
+
+    def angle_errors(self, index, model):
+        # the angles of a cycle that turns axes which these can't stop at on the machine (MachineModel, None without)
+        cycle = self.program_array[index]
+        if model is None:
+            return []
+        if isinstance(cycle, CycleRotateAxes): # only the angles it names, the others were turned to before
+            problems = [(model.angle_problem(key, cycle.value(key)), key) for key in cycle.ANGLES if key in cycle.params]
+            return [CycleError(text, key) for text, key in problems if text]
+        if cycle.turns and not cycle.pattern_errors():
+            axis = cycle.axis()
+            for k, frame in enumerate(cycle.turned_frames(self.frames()[index])[1:], 2): # the first is where the axes are
+                problem = model.angle_problem(axis, getattr(frame, axis.lower()))
+                if problem:
+                    return [CycleError(tr("Copy {number}: {problem}").format(number=k, problem=problem), "SEGMENT")]
+        return []
 
     def rotation_problem(self, index):
         # the axes would only turn once, not for every copy: refused so that nobody expects it, "" if it is fine.

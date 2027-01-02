@@ -81,7 +81,7 @@ class CycleDxfDrawing(Cycle):
         # also instead of the drawing it has, that keeps the position and which layers are shown
         drawing = read_drawing(file_path)
         if drawing.part is not None and any(key in self.params for key in TURNS):
-            drawing = drawing.part.drawing(*self.turns())
+            drawing = drawing.part.drawing(*self.part_turns())
         self.set_drawing(drawing, os.path.basename(file_path))
         self.description = type(self).description + "\n" + tr("Loaded {file} ({unit}).").format(
             file=self.file_name, unit=drawing.unit)
@@ -120,7 +120,7 @@ class CycleDxfDrawing(Cycle):
         self.bool_params = [key for key in self.params if key.startswith(LAYER)]
         self.name = f"{CycleDxfDrawing.name}: {file_name}"
 
-    def turns(self):
+    def part_turns(self):
         return [self.value(key) if key in self.params else 0.0 for key in TURNS]
 
     def set_values(self, values):
@@ -128,7 +128,7 @@ class CycleDxfDrawing(Cycle):
         if self.drawing is not None and self.drawing.part is not None and self.drawing.surfaces is None:
             # a program file from before the surfaces were saved
             try:
-                self.set_drawing(self.drawing.part.drawing(*self.turns()), self.file_name)
+                self.set_drawing(self.drawing.part.drawing(*self.part_turns()), self.file_name)
             except DxfError:
                 pass # OpenCASCADE isn't installed here
 
@@ -137,7 +137,7 @@ class CycleDxfDrawing(Cycle):
         if key in TURNS and self.drawing is not None and self.drawing.part is not None:
             self.turn_error = ""
             try:
-                self.set_drawing(self.drawing.part.drawing(*self.turns()), self.file_name)
+                self.set_drawing(self.drawing.part.drawing(*self.part_turns()), self.file_name)
             except DxfError as error:
                 self.turn_error = str(error) # e.g. OpenCASCADE isn't installed here
 
@@ -188,7 +188,7 @@ class CycleDxfDrawing(Cycle):
             return None # OpenCASCADE isn't installed here, the contours are saved
         if not len(meshes[0]):
             return None
-        angle_x, angle_y = self.turns()
+        angle_x, angle_y = self.part_turns()
         turn = rotation_y(angle_y) @ rotation_x(angle_x)
         top = self.drawing.top if self.drawing.top is not None else (meshes[0] @ turn[2]).max()
         matrix, offset = self.placement()
@@ -200,7 +200,7 @@ class CycleDxfDrawing(Cycle):
         # of a triangle of solid(), in program coordinates: (True, direction out of the material) of a flat face,
         # (False, direction of the axis) of a cylinder or cone, (False, None) of another surface
         triangles, _, flat, axes = self.drawing.part.mesh()
-        angle_x, angle_y = self.turns()
+        angle_x, angle_y = self.part_turns()
         turn = rotation_z(self.value("ROTATION")) @ rotation_y(angle_y) @ rotation_x(angle_x)
         if flat[index]:
             a, b, c = triangles[index]
