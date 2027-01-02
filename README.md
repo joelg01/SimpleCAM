@@ -70,6 +70,7 @@ python -m venv .venv
 | Circular Pocket | `Mill_Circular_Pocket` | A round pocket with a helix entry |
 | Mill Slot | `Mill_Slot` | A slot as wide as the tool, from start to end, its floor can slope from Z to an end Z, overtravels lengthen it beyond start and end |
 | Drill Hole | `Drill_Hole` | A pecked hole at one position |
+| Drill Points | `Drill_Points` | Pecked holes of the same depth at a list of points, taken from the circles of a drawing with *Equal Holes* and *Drill* or typed, in the order with a short way |
 | Circular Stem | `Mill_Circular_Stem` | Mills around a round stem so it remains standing |
 | Polygon Pocket | `Mill_Polygon_Pocket` | A regular polygon pocket (6 corners by default, size is the incircle diameter) with an optional corner radius, the first corner at the rotation angle from X+ |
 | Grid Pattern | `Pattern_Grid` | Repeats the cycles in it in a rectangular grid |

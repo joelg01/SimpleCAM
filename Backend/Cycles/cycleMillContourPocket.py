@@ -30,6 +30,7 @@ class CycleMillContourPocket(Cycle):
     drawing_params = ["PATH", "ISLANDS"]
     bool_params = ["ADAPTIVE"]
     takes_closed_contours = True
+    collected_params = ["ISLANDS"]
     _default_params = {
         "PATH": [tr("Path"), "G1 X0 Y0\nG1 X60 Y0\nG1 X60 Y40\nG1 X0 Y40\nG1 X0 Y0"],
         "ISLANDS": [tr("Islands"), "G0 X40 Y20\nG3 X40 Y20 I-10 J0"],

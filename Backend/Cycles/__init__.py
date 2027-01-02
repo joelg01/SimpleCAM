@@ -12,6 +12,7 @@ from Backend.Cycles.cycleMillRectPocket import CycleMillRectPocket
 from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
 from Backend.Cycles.cycleMillSlot import CycleMillSlot
 from Backend.Cycles.cycleDrillHole import CycleDrillHole
+from Backend.Cycles.cycleDrillPoints import CycleDrillPoints
 from Backend.Cycles.cycleMillCircularStem import CycleMillCircularStem
 from Backend.Cycles.cycleMillPolygonPocket import CycleMillPolygonPocket
 from Backend.Cycles.cycleMillContourPocket import CycleMillContourPocket

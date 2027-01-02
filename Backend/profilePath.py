@@ -14,6 +14,7 @@ from Backend.i18n import tr
 EPS = 1e-6 # points closer than this are the same point
 ARC_TOLERANCE = 0.01 # largest difference between the radius at the start and at the end of an arc
 CLOSE_TOLERANCE = 1e-3 # a path that ends in an arc this close to its start is closed (rounding of the G-code)
+CIRCLE_TOLERANCE = 1e-3 # between the centers and radii of arcs that are one circle
 TANGENT_TURN = 0.01 # corners with a smaller turn (radians) count as tangent, rounded coordinates never are exactly
 IN_LINE = np.cos(np.radians(1)) # cosine of the largest angle between two edges that are in line across a gap
 
@@ -271,6 +272,15 @@ class Path:
         if index < len(segments):
             segments[index] = segments[index].with_ends(point, segments[index].end)
         return Path(segments)
+
+    def circle(self):
+        # (center, radius) of a full circle, also one of several arcs, else None
+        center, radius = self.segments[0].center, self.segments[0].radius() if self.segments[0].is_arc() else None
+        if not self.closed() or any(not s.is_arc() or np.linalg.norm(s.center - center) > CIRCLE_TOLERANCE
+                                    or abs(s.radius() - radius) > CIRCLE_TOLERANCE or s.ccw != self.segments[0].ccw
+                                    for s in self.segments):
+            return None
+        return center, radius
 
     @staticmethod
     def parse(text):

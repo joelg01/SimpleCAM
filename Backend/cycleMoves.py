@@ -1,4 +1,7 @@
 import math
+from functools import lru_cache
+
+import numpy as np
 
 from Backend.toolpath import SAVE_DISTANCE_Z, TRAVEL_FEED
 from Backend.i18n import tr
@@ -78,22 +81,59 @@ def finish(path):
 
 
 def drill_hole(path, p, t):
-    x, y, z0, stock_z = p["X"], p["Y"], p["Z"], p["STOCK_Z"]
+    drill_holes(path, [(p["X"], p["Y"])], p, t)
+
+
+def drill_holes(path, points, p, t):
+    # pecks a hole at each point in this order, over the material from one to the next
+    z0, stock_z = p["Z"], p["STOCK_Z"]
     save = z_save(p)
     passes_z = ceil(stock_z / t.step_z)
     step_z = stock_z / passes_z
     path.start(t.tool, t.rpm, save)
-    path.line(x=x, y=y)
-    path.line(z=save, f=TRAVEL_FEED)
-    for i in range(passes_z):
-        z = z0 + (passes_z - 1 - i) * step_z
-        path.line(z=z + step_z + 1)
-        path.line(z=z, f=t.feed_plunge)
-        if z == z0:
-            path.dwell(500)
-        path.line(z=z + 0.1)
+    for x, y in points:
+        path.line(x=x, y=y)
         path.line(z=save, f=TRAVEL_FEED)
+        for i in range(passes_z):
+            z = z0 + (passes_z - 1 - i) * step_z
+            path.line(z=z + step_z + 1)
+            path.line(z=z, f=t.feed_plunge)
+            if z == z0:
+                path.dwell(500)
+            path.line(z=z + 0.1)
+            path.line(z=save, f=TRAVEL_FEED)
     finish(path)
+
+
+@lru_cache(maxsize=64)
+def shortest_way(points):
+    # the points (a tuple) in an order with a short way, beginning at the first one: always to the nearest one left, then
+    # parts of the way are turned around (2-opt) as long as that makes it shorter
+    if len(points) < 3:
+        return list(points)
+    at = np.array(points, dtype=float)
+    distance = np.hypot(*(at[:, None] - at[None]).transpose(2, 0, 1))
+    left = np.ones(len(at), dtype=bool)
+    order = [0]
+    left[0] = False
+    while left.any():
+        order.append(int(np.argmin(np.where(left, distance[order[-1]], np.inf))))
+        left[order[-1]] = False
+    order = np.array(order)
+    for _ in range(50): # it ends much sooner
+        shorter = False
+        for i in range(len(order) - 2):
+            # turning around order[i + 1 .. j] for every j, the last one has no point after it
+            ends = order[i + 2:]
+            change = distance[order[i], ends] - distance[order[i], order[i + 1]]
+            change[:-1] += distance[order[i + 1], ends[1:]] - distance[ends[:-1], ends[1:]]
+            best = int(np.argmin(change))
+            if change[best] < -1e-9:
+                order[i + 1:i + 3 + best] = order[i + 1:i + 3 + best][::-1].copy()
+                shorter = True
+        if not shorter:
+            break
+    return [points[index] for index in order]
 
 
 def side_passes(stock_xy, stock_z, t, step_z):

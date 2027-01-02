@@ -3,11 +3,12 @@ from manifold3d import CrossSection, FillRule
 
 from Backend.contourPocket import islands_text
 from Backend.Cycles.cycleDrillHole import CycleDrillHole
+from Backend.Cycles.cycleDrillPoints import CycleDrillPoints, points_text
 from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
 from Backend.Cycles.cycleMillContourPocket import CycleMillContourPocket
 from Backend.Cycles.cycleMillProfile import CycleMillProfile
 from Backend.dxfDrawing import middle_point
-from Backend.faceCut import face_cycle
+from Backend.faceCut import face_cycle, material_above
 from Backend.i18n import tr
 from Backend.openProfile import fit_to_part
 from Backend.profilePath import PathError
@@ -21,7 +22,7 @@ from Backend.undercut import undercut_cycles
 POCKET, FACE, INSIDE, OUTSIDE, DRILL, LEFT, RIGHT = "pocket", "face", "inside", "outside", "drill", "left", "right"
 UNDERCUT = "undercut" # the edges of a surface under other material
 INSIDE_TOLERANCE = 0.01 # how far a contour can stick out of one it is inside
-CIRCLE_TOLERANCE = 1e-3 # between the centers and radii of arcs that are one circle
+SAME_SIZE = 0.01 # between the radii of circles that are equal holes
 
 
 class Contour:
@@ -34,17 +35,7 @@ class Contour:
         self.segment_covered = [False] * len(path.segments) # which ones lie under other material of the part
         self.falls = all(open_sides) # on all sides: e.g. a hole in the floor of a pocket, not an island
         self.closed = path.closed()
-        self.circle = self.find_circle() # (center, radius) of a full circle, also one of several arcs, else None
-
-    def find_circle(self):
-        segments = self.path.segments
-        if not self.closed or not all(segment.is_arc() for segment in segments):
-            return None
-        center, radius = segments[0].center, segments[0].radius()
-        if any(np.linalg.norm(s.center - center) > CIRCLE_TOLERANCE or abs(s.radius() - radius) > CIRCLE_TOLERANCE
-               or s.ccw != segments[0].ccw for s in segments):
-            return None
-        return center, radius
+        self.circle = path.circle() # (center, radius) of a full circle, also one of several arcs, else None
 
     def contains(self, point):
         # whether a point lies inside a closed contour
@@ -153,6 +144,23 @@ class Contour:
         return cycle
 
 
+def drill_cycles(contours, top, tool_radius, above = 0.0):
+    # the cycles that drill the circles among the contours, see Contour.cycle: one for all of the same depth
+    depths = {}
+    for contour in contours:
+        depths.setdefault(None if contour.height is None else round(contour.height, 4), []).append(contour)
+    cycles = []
+    for same in depths.values():
+        cycle = same[0].cycle(DRILL, top, tool_radius, above=above)
+        if len(same) > 1:
+            single, cycle = cycle, CycleDrillPoints()
+            cycle.params["POINTS"][1] = points_text([contour.circle[0] for contour in same])
+            for key in ("Z", "STOCK_Z"):
+                cycle.params[key][1] = single.params[key][1]
+        cycles.append(cycle)
+    return cycles
+
+
 class ContourSelection:
     """The elements chosen in a drawing, a click takes the whole contour."""
     frame = None # of a side of the part (Backend/sideSelection.py), None: that of the drawing in the program
@@ -183,6 +191,35 @@ class ContourSelection:
         else:
             self.elements |= chosen
             self.clicked.append(element)
+
+    def add_equal_circles(self):
+        # chooses all holes of the drawing with the size of a chosen circle too, of those on each other the lowest one.
+        # In a part not the circles around a stem
+        sizes = [contour.circle[1] for contour in self.contours() if contour.circle is not None]
+        taken = [contour.circle[0] for contour in self.contours() if contour.circle is not None]
+        drawing = self.cycle.shown()
+        matrix, offset = self.cycle.placement()
+        found = []
+        for group, path in drawing.loops():
+            if group & self.elements or not all(drawing.segments[index].is_arc() for index in group):
+                continue
+            contour = self.contour(path.transformed(lambda p: matrix @ p + offset, lambda v: matrix @ v), group)
+            if contour.possible(DRILL) and any(abs(contour.circle[1] - size) < SAME_SIZE for size in sizes):
+                found.append((contour.height or 0.0, min(group), group, contour.circle))
+        solid = self.cycle.solid() if found and drawing.part is not None else None
+        standing = {} # height: the area of the part above it
+        for height, first, group, (center, radius) in sorted(found, key=lambda entry: entry[:2]):
+            if any(np.linalg.norm(center - other) < INSIDE_TOLERANCE for other in taken):
+                continue
+            taken.append(center) # a stem has its top edge there too
+            if solid is not None:
+                if height not in standing:
+                    standing[height] = material_above(solid[0], self.cycle.value("Z") + height + INSIDE_TOLERANCE)
+                hole = CrossSection.circle(0.8 * radius, 32).translate(tuple(float(value) for value in center))
+                if (hole ^ standing[height]).area() > 0.01 * hole.area():
+                    continue
+            self.elements |= group
+            self.clicked.append(first)
 
     def contours(self):
         # the Contours in the order they were clicked, raises PathError if elements branch

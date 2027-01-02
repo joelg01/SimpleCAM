@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox
 
 from Backend.cycle import Cycle
-from Backend.contours import FACE, LEFT, POCKET, RIGHT, UNDERCUT, ContourSelection
+from Backend.contours import DRILL, FACE, LEFT, POCKET, RIGHT, UNDERCUT, ContourSelection, drill_cycles
 from Backend.Cycles.cycleResetRotation import CycleResetRotation
 from Backend.Cycles.cycleStock import DATUMS, CycleStock
 from Backend.sideSelection import SideSelection, find_rotation, rotate_cycle, turned_to
@@ -120,7 +120,11 @@ class MainPageHandler:
             else:
                 chosen = [(contour, ()) for contour in side.contours() if contour.possible(kind)]
             above = 0.0 if stock_top is None else max(stock_top - top, 0.0)
-            made = [contour.cycle(kind, top, radius, islands, above, self.solid_for(kind, side.cycle)) for contour, islands in chosen]
+            if kind == DRILL:
+                made = drill_cycles([contour for contour, _ in chosen], top, radius, above)
+            else:
+                made = [contour.cycle(kind, top, radius, islands, above, self.solid_for(kind, side.cycle))
+                        for contour, islands in chosen]
         if made:
             self.insert_made(around[0] + made + around[1], self.active_cycle, end)
         return made, lost, kind == POCKET and any(contour.open_side for contour, _ in chosen)
@@ -137,7 +141,7 @@ class MainPageHandler:
         return end
 
     def add_from_contours(self, kind, library):
-        # makes a cycle of each chosen contour that can become this kind. Returns them, for pockets the number of lines in
+        # makes a cycle of each chosen contour that can become this kind (one for all holes of a depth). Returns them, for pockets the number of lines in
         # them that aren't islands because they are open, and whether one has a side without a wall (STEP part)
         if isinstance(self.contour_selection(), SideSelection):
             return self.add_from_side(kind, library)
@@ -160,7 +164,11 @@ class MainPageHandler:
             chosen, lost = self.contour_selection().pockets()
         else:
             chosen, lost = [(contour, ()) for contour in self.contour_selection().contours() if contour.possible(kind)], 0
-        cycles = [contour.cycle(kind, drawing.value("Z"), radius, islands, solid=self.solid_for(kind, drawing)) for contour, islands in chosen]
+        if kind == DRILL:
+            cycles = drill_cycles([contour for contour, _ in chosen], drawing.value("Z"), radius)
+        else:
+            cycles = [contour.cycle(kind, drawing.value("Z"), radius, islands, solid=self.solid_for(kind, drawing))
+                      for contour, islands in chosen]
         self.insert_made(cycles, drawing, end)
         return cycles, lost, kind == POCKET and any(contour.open_side for contour, _ in chosen)
 

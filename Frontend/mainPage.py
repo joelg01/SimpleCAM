@@ -171,6 +171,7 @@ class MainPage(QWidget):
         self.visualization.view_3d.sideClicked.connect(self.side_clicked)
         self.visualization.view_3d.sideProblem.connect(self.side_failed)
         self.visualization.contour_bar.createRequested.connect(self.create_from_contours)
+        self.visualization.contour_bar.equalRequested.connect(self.choose_equal_holes)
         self.visualization.contour_bar.replaceRequested.connect(self.replace_drawing)
         self.visualization.contour_bar.singleLinesChanged.connect(self.set_single_lines)
         self.visualization.cycleSimulated.connect(self.cycles_list.set_running)
@@ -571,6 +572,10 @@ class MainPage(QWidget):
         self.handler.contour_selection().click(element, add, single)
         self.visualization.refresh_2d()
 
+    def choose_equal_holes(self):
+        self.handler.contour_selection().add_equal_circles()
+        self.visualization.refresh_2d()
+
     def side_clicked(self, side, element, add, single):
         # an element on a side of the selected import in the 3D view: only contours of one side can be chosen together
         chosen = self.handler.contour_selection()
@@ -627,6 +632,10 @@ class MainPage(QWidget):
                               "island removes it. Ctrl + Shift + click puts one together from single elements. Escape or "
                               "\"From Geometry\" ends it."), error)
             return
+        if self.pick_key in self.handler.active_cycle.collected_params:
+            self.show_hint(tr("**Click the circles of the drawing in the view to drill**, a click on one that is already a hole "
+                              "removes it. Escape or \"From Geometry\" ends it."), error)
+            return
         self.show_hint(tr("**Click a contour of the drawing in the view**, its copy replaces the path. Ctrl + click adds "
                           "connected contours, Ctrl + Shift + click a single element. Escape or \"From Geometry\" ends it."), error)
 
@@ -644,8 +653,8 @@ class MainPage(QWidget):
         # a click while a path is taken from a drawing. With add the choice goes on, to put the path together
         cycle = self.handler.active_cycle
         drawing = self.handler.active_program.program_array[row]
-        islands = self.pick_key == "ISLANDS" # every click adds or removes one, only single elements are put together
-        if not (single if islands else add) or self.pick_selection is None or self.pick_selection.cycle is not drawing:
+        collects = self.pick_key in cycle.collected_params # every click adds or removes one, only single elements are put together
+        if not (single if collects else add) or self.pick_selection is None or self.pick_selection.cycle is not drawing:
             self.pick_selection = ContourSelection(drawing)
         self.pick_selection.click(element, add, single)
         try:
@@ -660,15 +669,19 @@ class MainPage(QWidget):
         if not contours[0].closed and cycle.takes_closed_contours:
             self.show_pick_hint(tr("This contour isn't closed, a pocket and its islands need closed ones."))
             return
-        if cycle.takes_closed_contours:
-            cycle.take_contour(self.pick_key, contours[0].path)
+        if collects or cycle.takes_closed_contours:
+            try:
+                cycle.take_contour(self.pick_key, contours[0].path)
+            except PathError as error:
+                self.show_pick_hint(error.text)
+                return
         else:
             cycle.update_parameter(self.pick_key, contours[0].path_for(cycle).text())
         self.show_dragged_values()
         self.record_change()
-        if islands:
+        if collects:
             self.pick_selection = None
-        if add or islands:
+        if add or collects:
             self.show_pick_hint()
         else:
             self.stop_picking()
