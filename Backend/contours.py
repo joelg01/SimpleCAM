@@ -6,6 +6,9 @@ from Backend.Cycles.cycleDrillHole import CycleDrillHole
 from Backend.Cycles.cycleMillCircularPocket import CycleMillCircularPocket
 from Backend.Cycles.cycleMillContourPocket import CycleMillContourPocket
 from Backend.Cycles.cycleMillProfile import CycleMillProfile
+from Backend.dxfDrawing import middle_point
+from Backend.faceCut import face_cycle
+from Backend.i18n import tr
 from Backend.profilePath import PathError
 
 
@@ -13,15 +16,19 @@ from Backend.profilePath import PathError
 # parameters, so it can be changed like any other one and doesn't follow the drawing.
 
 # what a contour can become, the closed ones first
-POCKET, INSIDE, OUTSIDE, DRILL, LEFT, RIGHT = "pocket", "inside", "outside", "drill", "left", "right"
+POCKET, FACE, INSIDE, OUTSIDE, DRILL, LEFT, RIGHT = "pocket", "face", "inside", "outside", "drill", "left", "right"
 INSIDE_TOLERANCE = 0.01 # how far a contour can stick out of one it is inside
 CIRCLE_TOLERANCE = 1e-3 # between the centers and radii of arcs that are one circle
 
 
 class Contour:
     """A path of the drawing in program coordinates."""
-    def __init__(self, path):
+    def __init__(self, path, height = None, open_sides = (False,)):
         self.path = path
+        self.height = height # of a contour of a STEP part: its floor below the top of the part, else None
+        self.open_side = any(open_sides) # a floor of the part ends there without a wall, at least on one side
+        self.segment_open = [False] * len(path.segments) # which segments are such sides
+        self.falls = all(open_sides) # on all sides: e.g. a hole in the floor of a pocket, not an island
         self.closed = path.closed()
         self.circle = self.find_circle() # (center, radius) of a full circle, also one of several arcs, else None
 
@@ -111,6 +118,9 @@ class Contour:
             elif kind == RIGHT:
                 cycle.params["RIGHT"][1] = 1
             cycle.params["PATH"][1] = path.text()
+        if self.height is not None and self.height < 0:
+            # from the top of the part, also where another cycle has removed some of it: that is never too little
+            cycle.params["STOCK_Z"][1] = round(-self.height, 4)
         cycle.params["Z"][1] = round(top - cycle.value("STOCK_Z"), 4)
         return cycle
 
@@ -156,17 +166,84 @@ class ContourSelection:
             order = [number for number, index in enumerate(self.clicked) if index in group]
             first = self.clicked[order[-1]] if order else min(group)
             path = drawing.path(group, first).transformed(lambda p: matrix @ p + offset, lambda v: matrix @ v)
-            found.append((order[0] if order else len(self.clicked), Contour(path)))
+            found.append((order[0] if order else len(self.clicked), self.contour(path, group)))
         return [contour for _, contour in sorted(found, key=lambda entry: entry[0])]
+
+    def contour(self, path, group):
+        # the Contour of a path of these elements
+        drawing = self.cycle.shown()
+        height = drawing.height(min(group))
+        contour = Contour(path, None if height is None else height * self.cycle.value("SCALE"),
+                          [index in drawing.open_sides for index in group])
+        if contour.open_side:
+            matrix, offset = self.cycle.placement()
+            middles = np.array([matrix @ middle_point(drawing.segments[index]) + offset for index in group])
+            opened = [index in drawing.open_sides for index in group]
+            contour.segment_open = [opened[int(np.argmin(np.linalg.norm(middles - middle_point(segment), axis=1)))]
+                                    for segment in path.segments]
+        return contour
+
+    def faces(self):
+        """
+        The surfaces of the chosen closed contours to mill flat: [(Contour, its islands)]. In a part an edge also belongs to
+        the walls and holes beside a surface and lies over others: a contour that isn't around a surface stands for the
+        highest surface with an edge there.
+        """
+        drawing = self.cycle.shown()
+        if drawing is None or self.cycle.value("SCALE") <= 0:
+            return []
+        if drawing.part is None:
+            return [(contour, ()) for contour in self.contours() if contour.closed]
+        if not drawing.surfaces:
+            return []
+        self.elements &= set(drawing.shown)
+        matrix, offset = self.cycle.placement()
+        surfaces = [(group, path) for group, path in drawing.loops() if group <= drawing.surfaces]
+        found = []
+        for chosen in drawing.chains(self.elements):
+            match = next((loop for loop in surfaces if loop[0] == chosen), None)
+            if match is None:
+                clicked = [index for index in self.clicked if index in chosen] or sorted(chosen)
+                point = middle_point(drawing.segments[clicked[-1]])
+                there = [loop for loop in surfaces if loop[1].distances(np.array([point]))[0] < INSIDE_TOLERANCE]
+                match = max(there, key=lambda loop: drawing.height(min(loop[0])), default=None)
+            if match is not None and match not in found:
+                found.append(match)
+        result = []
+        for group, path in found:
+            contour = self.contour(path.transformed(lambda p: matrix @ p + offset, lambda v: matrix @ v), group)
+            result.append((contour, self.others_inside(contour, ())[0]))
+        return result
+
+    def face_cycles(self, tool_radius, stock):
+        # the cycles that mill the surfaces flat, raises PathError. stock: the defined Stock in the coordinates of the
+        # drawing, else None
+        faces = self.faces()
+        if not faces:
+            return []
+        solid = self.cycle.solid()
+        if solid is None and faces[0][0].height is not None:
+            raise PathError(tr("STEP files need the Python package cadquery-ocp-novtk (see requirements.txt)."))
+        block = stock_top = None
+        if solid is not None:
+            solid = solid[0]
+            points = solid.reshape(-1, 3)
+            block = points[:, :2].min(axis=0), points[:, :2].max(axis=0) # the raw material is at least as big
+            if stock is not None:
+                block, stock_top = (stock.low()[:2], stock.high()[:2]), float(stock.z_top)
+        return [face_cycle(contour, islands, self.cycle.value("Z"), tool_radius, solid, block, stock_top)
+                for contour, islands in faces]
 
     def pockets(self):
         """
         The pockets of the chosen closed contours: ([(Contour, its islands)], the number of lines inside them that can't
         be islands because they are open or branch). Where chosen contours lie inside each other they are pocket and
-        island in turns. Else every closed contour of the drawing directly inside a pocket is an island.
+        island in turns. Else every closed contour of the drawing directly inside a pocket is an island. In a part only
+        contours at the same height count, and only what stands on the floor of the pocket is an island.
         """
         chosen = [contour for contour in self.contours() if contour.closed]
-        around = {contour: [other for other in chosen if other is not contour and contour.inside(other)] for contour in chosen}
+        around = {contour: [other for other in chosen if other is not contour and contour.height == other.height
+                            and contour.inside(other)] for contour in chosen}
         if any(around.values()):
             pockets = [contour for contour in chosen if len(around[contour]) % 2 == 0]
             return [(pocket, [contour for contour in chosen if len(around[contour]) == len(around[pocket]) + 1
@@ -178,11 +255,15 @@ class ContourSelection:
             lost += open_lines
         return result, lost
 
-    def others_inside(self, contour):
-        # (the closed contours of the drawing directly inside a contour, the number of its other lines inside it)
+    def others_inside(self, contour, without = None):
+        # (the closed contours of the drawing directly inside a contour, the number of its other lines inside it).
+        # without: elements that don't count, None: the chosen ones
+        without = self.elements if without is None else without
         drawing = self.cycle.shown()
         matrix, offset = self.cycle.placement()
-        others = [index for index in drawing.shown if index not in self.elements]
+        height = None if contour.height is None else contour.height / self.cycle.value("SCALE")
+        others = [index for index in drawing.shown if index not in without
+                  and (height is None or abs(drawing.height(index) - height) < 1e-6)]
         if not others:
             return [], 0
         starts = np.array([drawing.segments[index].start for index in others]) @ matrix.T + offset
@@ -195,9 +276,24 @@ class ContourSelection:
             except PathError:
                 path = None # it branches
             if path is not None and path.closed():
-                other = Contour(path)
-                if other.inside(contour):
+                other = self.contour(path, group)
+                if not other.falls and other.inside(contour):
                     found.append(other)
             else:
                 lost += contour.contains(matrix @ drawing.segments[min(group)].start + offset)
         return [island for island in found if not any(island.inside(other) for other in found if other is not island)], lost
+
+
+def surface_at(drawing, point):
+    """
+    An element around the surface of a part at a point of the drawing, -1 beside the part and in a hole: the innermost
+    contour around the point has to be one of a surface.
+    """
+    if drawing is None or not drawing.surfaces:
+        return -1
+    around = [(abs(path.signed_area()), group) for group, path in drawing.loops() if Contour(path).contains(point)]
+    if not around:
+        return -1
+    smallest = min(area for area, _ in around)
+    groups = [group for area, group in around if area < 1.001 * smallest and group <= drawing.surfaces]
+    return min(max(groups, key=lambda group: drawing.height(min(group)))) if groups else -1

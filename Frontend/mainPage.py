@@ -519,13 +519,13 @@ class MainPage(QWidget):
         # asks for a file and loads it with load(path), returns its result. None if cancelled or not readable
         # the first time in the examples
         folder = settings().value(DRAWING_FOLDER_KEY, EXAMPLES if os.path.isdir(EXAMPLES) else os.path.expanduser("~"))
-        file_path, _ = QFileDialog.getOpenFileName(self, tr("Open DXF File"), os.path.join(folder, name), file_types)
+        file_path, _ = QFileDialog.getOpenFileName(self, tr("Open Drawing or Part"), os.path.join(folder, name), file_types)
         if not file_path:
             return None
         try:
             result = load(file_path)
         except (DxfError, OSError) as error:
-            QMessageBox.critical(self, tr("Load DXF"), tr("Failed to read {file}:\n{error}").format(
+            QMessageBox.critical(self, tr("Import Geometry"), tr("Failed to read {file}:\n{error}").format(
                 file=os.path.basename(file_path), error=error))
             return None
         settings().setValue(DRAWING_FOLDER_KEY, os.path.dirname(file_path))
@@ -575,10 +575,10 @@ class MainPage(QWidget):
         if self.pick_key == "ISLANDS":
             self.show_hint(tr("**Click the closed contours of the drawing in the 2D view that stay standing**, a click on an "
                               "island removes it. Ctrl + Shift + click puts one together from single elements. Escape or "
-                              "\"From DXF\" ends it."), error)
+                              "\"From Geometry\" ends it."), error)
             return
         self.show_hint(tr("**Click a contour of the drawing in the 2D view**, its copy replaces the path. Ctrl + click adds "
-                          "connected contours, Ctrl + Shift + click a single element. Escape or \"From DXF\" ends it."), error)
+                          "connected contours, Ctrl + Shift + click a single element. Escape or \"From Geometry\" ends it."), error)
 
     def stop_picking(self):
         self.handler.pick_rows = None
@@ -624,13 +624,20 @@ class MainPage(QWidget):
 
     def create_from_contours(self, kind):
         # cycles from the chosen contours, they get selected to set their depth
-        cycles, lost = self.handler.add_from_contours(kind, self.library)
+        try:
+            cycles, lost, open_side = self.handler.add_from_contours(kind, self.library)
+        except PathError as error:
+            self.show_problem(error.text)
+            return
         if not cycles:
             return
         self.select_cycles(cycles, cycles[0])
         if lost:
             self.show_problem(tr("{count} open lines inside the pocket aren't islands, it mills over them. Only closed "
                                  "contours stay standing.").format(count=lost))
+        elif open_side:
+            self.show_problem(tr("This floor has a side without a wall. The pocket stops at its edge, so material stays in the "
+                                 "corners there. Face instead of Pocket goes over the open sides."))
 
     @staticmethod
     def new_pattern(pattern_class, inner_class):
@@ -802,50 +809,74 @@ class MainPage(QWidget):
             self.add_parameter_row(widget, tr("Name"))
             widget.label.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred) # the text input would take all the room
             self.name_input = widget.input
-        para = cycle.params
-        for key in para.keys():
-            if key in cycle.tool_params:
-                widget = ParameterToolWidget(para[key][0], self.library, int(para[key][1]))
-                widget.input.currentIndexChanged.connect(
-                    lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
-                )
-            elif key in cycle.material_params:
-                widget = ParameterMaterialWidget(para[key][0], self.library, str(para[key][1]))
-                widget.input.currentIndexChanged.connect(
-                    lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
-                )
-            elif key in cycle.choice_params:
-                choices = list(cycle.choice_params[key])
-                if para[key][1] not in [value for _, value in choices]:
-                    choices.append((str(para[key][1]), para[key][1])) # written by hand, an error of the cycle
-                widget = ParameterChoiceWidget(para[key][0], choices, para[key][1])
-                widget.input.currentIndexChanged.connect(
-                    lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
-                )
-            elif key in cycle.text_params:
-                button = tr("From DXF") if key in cycle.drawing_params else None
-                widget = ParameterTextWidget(para[key][0], para[key][1], button=button)
-                if button is not None:
-                    widget.button.setToolTip(tr("Copies contours of a DXF drawing: press it, then click them in the 2D view. "
-                                                "Without a drawing in this plane it loads one"))
-                    widget.button.clicked.connect(lambda checked, k=key: self.pick_clicked(k, checked))
-                widget.input.textChanged.connect(
-                    lambda k=key, w=widget: self.parameter_changed(k, w.input.toPlainText())
-                )
-            elif key in cycle.bool_params:
-                widget = ParameterCheckboxWidget(para[key][0])
-                widget.input.setChecked(bool(para[key][1]))
-                widget.input.toggled.connect(lambda checked, k=key: self.parameter_changed(k, float(checked)))
-            else:
-                widget = ParameterItemWidget(para[key][0], para[key][1])
-                widget.input.textChanged.connect(
-                    lambda value, k=key: self.parameter_changed(k, value)
-                )
-            self.add_parameter_row(widget, para[key][0])
-            widget.input.focused.connect(lambda k=key: self.show_parameter_hint(k))
-            widget.label.clicked.connect(lambda k=key: self.parameter_label_clicked(k))
-            self.parameter_widgets[key] = widget
+        for key in cycle.params:
+            self.add_parameter(key)
         self.show_cycle_hint()
+
+    def add_parameter(self, key):
+        # the row of a parameter of the active cycle at the end of the list
+        cycle = self.handler.active_cycle
+        para = cycle.params
+        if key in cycle.tool_params:
+            widget = ParameterToolWidget(para[key][0], self.library, int(para[key][1]))
+            widget.input.currentIndexChanged.connect(
+                lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
+            )
+        elif key in cycle.material_params:
+            widget = ParameterMaterialWidget(para[key][0], self.library, str(para[key][1]))
+            widget.input.currentIndexChanged.connect(
+                lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
+            )
+        elif key in cycle.choice_params:
+            choices = list(cycle.choice_params[key])
+            if para[key][1] not in [value for _, value in choices]:
+                choices.append((str(para[key][1]), para[key][1])) # written by hand, an error of the cycle
+            widget = ParameterChoiceWidget(para[key][0], choices, para[key][1])
+            widget.input.currentIndexChanged.connect(
+                lambda index, k=key, w=widget: self.parameter_changed(k, w.input.itemData(index))
+            )
+        elif key in cycle.text_params:
+            button = tr("From Geometry") if key in cycle.drawing_params else None
+            widget = ParameterTextWidget(para[key][0], para[key][1], button=button)
+            if button is not None:
+                widget.button.setToolTip(tr("Copies contours of an imported drawing or part: press it, then click them in the 2D view. "
+                                            "Without a drawing in this plane it loads one"))
+                widget.button.clicked.connect(lambda checked, k=key: self.pick_clicked(k, checked))
+            widget.input.textChanged.connect(
+                lambda k=key, w=widget: self.parameter_changed(k, w.input.toPlainText())
+            )
+        elif key in cycle.bool_params:
+            widget = ParameterCheckboxWidget(para[key][0])
+            widget.input.setChecked(bool(para[key][1]))
+            widget.input.toggled.connect(lambda checked, k=key: self.parameter_changed(k, float(checked)))
+        else:
+            widget = ParameterItemWidget(para[key][0], para[key][1])
+            widget.input.textChanged.connect(
+                lambda value, k=key: self.parameter_changed(k, value)
+            )
+        self.add_parameter_row(widget, para[key][0])
+        widget.input.focused.connect(lambda k=key: self.show_parameter_hint(k))
+        widget.label.clicked.connect(lambda k=key: self.parameter_label_clicked(k))
+        self.parameter_widgets[key] = widget
+
+    def update_parameter_rows(self):
+        # a change can give the cycle other parameters (the layers of a turned part): only the rows from the first
+        # different one on are made again, the input that is used stays
+        keys, shown = list(self.handler.active_cycle.params), list(self.parameter_widgets)
+        if keys == shown:
+            return
+        same = next((i for i, (new, old) in enumerate(zip(keys, shown)) if new != old), min(len(keys), len(shown)))
+        first = self.param_list.count() - len(shown) + same # the name is above them
+        while self.param_list.count() > first:
+            item = self.param_list.item(first)
+            widget = self.param_list.itemWidget(item)
+            self.param_list.removeItemWidget(item)
+            self.param_list.takeItem(first)
+            widget.deleteLater()
+        for key in shown[same:]:
+            del self.parameter_widgets[key]
+        for key in keys[same:]:
+            self.add_parameter(key)
 
     def add_parameter_row(self, widget, label):
         # the row as high as it needs and as wide as the list: the input stays in view on the right,
@@ -873,6 +904,7 @@ class MainPage(QWidget):
         merge_key = (self.handler.active_cycle_index, key) # typing in one parameter is one undo step
         # some cycles show a parameter in their name, e.g. "Tool Change: T2"
         self.show_active_label()
+        self.update_parameter_rows()
         self.refresh_parameter_inputs(key)
         self.cycles_list.mark_errors() # a tool change also changes the errors of the following cycles
         self.update_visualization()

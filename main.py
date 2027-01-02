@@ -51,7 +51,7 @@ class MainWindow(QMainWindow):
         self.library = ToolLibrary(machine_model=self.machine_model) # one tool library for all pages
         self.main_page = MainPage(self.library, self.machine_model) # simulates the program on the machine model
         self.machine_page = MachinePage(self.main_page, self.library) # runs the program of the main page
-        self.prepare_page = PreparePage(self.library) # tools, DXF import
+        self.prepare_page = PreparePage(self.library) # tools, geometry import
         self.about_page = HelpPage()
         self.settings_page = SettingsPage(self.library) # language, color theme, defaults
         self.settings_page.restartRequested.connect(self.restart)
@@ -103,7 +103,7 @@ class MainWindow(QMainWindow):
         self.close()
 
     def open_help(self):
-        # the help shows the topic of what was on screen: the selected cycle, the tools or the DXF import
+        # the help shows the topic of what was on screen: the selected cycle, the tools or the geometry import
         current = self.stack.currentWidget()
         if current is self.main_page:
             handler = self.main_page.handler
@@ -116,7 +116,7 @@ class MainWindow(QMainWindow):
         elif current is self.model_page:
             self.about_page.show_guide("Machine Model")
         elif current is self.prepare_page:
-            self.about_page.show_guide(("Tools", "Tools", "Tools", "DXF Import")[self.prepare_page.stack.currentIndex()])
+            self.about_page.show_guide(("Tools", "Tools", "Tools", "Geometry Import")[self.prepare_page.stack.currentIndex()])
 
     def show_fitting(self):
         # the start size, maximized on a screen that is too small for it

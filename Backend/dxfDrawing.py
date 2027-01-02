@@ -135,7 +135,11 @@ class Drawing:
     Lines and arcs on layers, and how they are connected. Only show_layers() changes it, so copies (undo steps, the cycles
     of a drawing) share it: they use shown_with() instead.
     """
-    def __init__(self, segments, segment_layers, layers, marks):
+    def __init__(self, segments, segment_layers, layers, marks, heights = None, open_sides = (), part = None):
+        self.part = part # the StepPart (Backend/stepDrawing.py) these contours are from, None for a drawing
+        self.heights = heights or {} # of a part (StepDrawing): height of each layer, 0 is the top of the part
+        self.open_sides = frozenset(open_sides) # segments where a floor of the part ends without a wall
+        self.surfaces = None # segments around a flat floor that is seen from above, None: not known
         self.segments = segments
         self.segment_layers = segment_layers # layer of each segment
         self.layers = layers # name: shown by default (not off or frozen), only layers with segments
@@ -178,13 +182,20 @@ class Drawing:
             self._data = {"layers": dict(self.layers), "elements": ";".join(
                 " ".join(str(value) if isinstance(value, int) else " ".join(number(v, 5) for v in value) for value in part)
                 for part in parts)}
+            if self.heights:
+                self._data["heights"] = [self.heights[name] for name in self.layers]
+                self._data["open"] = sorted(self.open_sides)
+            if self.part is not None:
+                self._data["part"] = self.part.to_data()
+            if self.surfaces is not None:
+                self._data["surfaces"] = sorted(self.surfaces)
         return self._data
 
     @staticmethod
     def from_data(data):
         names = list(data["layers"])
         segments, segment_layers, marks = [], [], []
-        for part in data["elements"].split(";"):
+        for part in filter(None, data["elements"].split(";")):
             layer, *values = part.split()
             layer, values = names[int(layer)], [float(value) for value in values]
             points = np.array(values[:len(values) // 2 * 2]).reshape(-1, 2)
@@ -195,31 +206,52 @@ class Drawing:
                 raise ValueError(part)
             segments.append(Segment(*points, ccw=bool(values[-1])) if len(values) == 7 else Segment(*points))
             segment_layers.append(layer)
-        return Drawing(segments, segment_layers, {name: bool(shown) for name, shown in data["layers"].items()}, marks)
+        part = None
+        if "part" in data:
+            from Backend.stepDrawing import StepPart # imports this module
+            part = StepPart.from_data(data["part"])
+        heights = {name: float(height) for name, height in zip(names, data.get("heights", ()), strict=True)} \
+            if "heights" in data else None
+        drawing = Drawing(segments, segment_layers, {name: bool(shown) for name, shown in data["layers"].items()}, marks,
+                          heights, [int(index) for index in data.get("open", ())], part)
+        if "surfaces" in data:
+            drawing.surfaces = frozenset(int(index) for index in data["surfaces"])
+        return drawing
+
+    def height(self, index):
+        # of a segment below the top of the part, None in a flat drawing
+        return self.heights.get(self.segment_layers[index])
 
     def key(self):
         # short text that differs for another drawing
         if self._key is None:
             data = self.to_data()
-            self._key = hashlib.sha1((repr(data["layers"]) + data["elements"]).encode("utf-8")).hexdigest()
+            text = repr(data["layers"]) + data["elements"]
+            if self.heights:
+                text += repr((data["heights"], data["open"]))
+            if self.part is not None:
+                text += self.part.key
+            self._key = hashlib.sha1(text.encode("utf-8")).hexdigest()
         return self._key
 
     ############################### connections
 
     def _connect(self):
-        cells = {} # points in a grid, only the neighbor cells can hold a close one
+        # points in a grid, only the neighbor cells can hold a close one. The heights of a part aren't connected
+        cells = {}
 
-        def node(point):
+        def node(point, height):
             x, y = np.floor(point / JOIN_TOLERANCE).astype(int).tolist()
             for cell in ((i, j) for i in range(x - 1, x + 2) for j in range(y - 1, y + 2)):
-                for index in cells.get(cell, []):
+                for index in cells.get((*cell, height), []):
                     if np.linalg.norm(self._node_points[index] - point) <= JOIN_TOLERANCE:
                         return index
             self._node_points.append(point)
-            cells.setdefault((x, y), []).append(len(self._node_points) - 1)
+            cells.setdefault((x, y, height), []).append(len(self._node_points) - 1)
             return len(self._node_points) - 1
 
-        return [(node(segment.start), node(segment.end)) for segment in self.segments]
+        return [(node(segment.start, self.height(index)), node(segment.end, self.height(index)))
+                for index, segment in enumerate(self.segments)]
 
     def show_layers(self, layers):
         # only the segments of these layers can be selected. The same segment drawn twice counts once
@@ -246,6 +278,8 @@ class Drawing:
                 self._ends.setdefault(node, []).append(index)
 
     def bounds(self):
+        if not self.segments:
+            return np.zeros(2), np.zeros(2) # a part without contours in this orientation
         points = np.vstack([self.segments[index].points() for index in (self.shown or range(len(self.segments)))])
         return points.min(axis=0), points.max(axis=0)
 
@@ -280,6 +314,20 @@ class Drawing:
             left -= group
         return groups
 
+    def loops(self):
+        # the closed contours of the shown segments: [(their indices, Path)]
+        if "loops" not in self.cache:
+            loops = []
+            for group in self.chains(self.shown):
+                try:
+                    path = self.path(group, min(group))
+                except PathError:
+                    continue # it branches
+                if path.closed():
+                    loops.append((group, path))
+            self.cache["loops"] = loops
+        return self.cache["loops"]
+
     def pieces(self):
         # the shown segments as straight pieces: starts (n, 2), ends (n, 2) and the index of the segment of each one
         if "pieces" not in self.cache:
@@ -289,6 +337,13 @@ class Drawing:
             self.cache["pieces"] = (np.vstack(starts), np.vstack(ends),
                                     np.repeat(np.array(self.shown, dtype=int), [len(line) - 1 for line in lines]))
         return self.cache["pieces"]
+
+    def piece_heights(self):
+        # the height of each of the pieces(), 0 in a flat drawing
+        if "piece_heights" not in self.cache:
+            heights = np.array([self.height(index) or 0.0 for index in range(len(self.segments))])
+            self.cache["piece_heights"] = heights[self.pieces()[2]]
+        return self.cache["piece_heights"]
 
     def path(self, selected, first, reverse = False, turn = 0):
         """

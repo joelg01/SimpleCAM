@@ -24,7 +24,7 @@ class PreparePage(QWidget):
         self.cutters_page = CuttersPage(library)
         tools_page.open_cutter = self.open_cutter # a double-click on a tool shows its cutter
         for name, page in ((N_("Tools"), tools_page), (N_("Cutters"), self.cutters_page),
-                           (N_("Materials"), MaterialsPage(library)), (N_("DXF Import"), DxfPage())):
+                           (N_("Materials"), MaterialsPage(library)), (N_("Geometry Import"), DxfPage())):
             button = QPushButton(tr(name))
             button.setFixedSize(140, 30)
             button.clicked.connect(partial(self.show_subpage, len(self.buttons)))

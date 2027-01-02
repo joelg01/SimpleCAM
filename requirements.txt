@@ -5,3 +5,4 @@ PyOpenGL==3.1.10
 manifold3d==3.5.4
 python-fcl==0.7.0.11
 numba==0.68.1
+cadquery-ocp-novtk==8.0.1.2.0

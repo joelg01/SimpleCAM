@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt, Signal, QPoint, QPointF
 from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem, QGraphicsPolygonItem, \
     QGraphicsRectItem, QGraphicsView
 
+from Backend.contours import surface_at
 from Backend.i18n import tr
 from Frontend.colors import Colors
 from Frontend.CustomElements.toolpathItem import ToolpathItem
@@ -61,11 +62,12 @@ def to_part(frame, program):
 
 
 def drawing_map(cycle, frame, view):
-    # 2 x 3 matrix from the points of a drawing (CycleDxfDrawing) to (right, up) in a view
+    # 2 x 4 matrix from the points (x, y, 1, height) of a drawing (CycleDxfDrawing) to (right, up) in a view
     matrix, offset = cycle.placement()
     rows = [0, 1 if view == "xy" else 2]
     start = to_part(frame, (*offset, cycle.value("Z")))
-    return np.column_stack((frame.rotation[rows, :2] @ matrix, start[rows]))
+    return np.column_stack((frame.rotation[rows, :2] @ matrix, start[rows],
+                            frame.rotation[rows, 2] * cycle.value("SCALE")))
 
 
 class DrawingItem(QGraphicsPathItem):
@@ -315,13 +317,28 @@ class VisualizationView(QGraphicsView):
             starts, ends, owners = drawing.pieces()
             if not len(owners):
                 continue
-            starts, steps = starts @ matrix[:, :2].T + matrix[:, 2], (ends - starts) @ matrix[:, :2].T
+            heights = drawing.piece_heights()
+            steps = (ends - starts) @ matrix[:, :2].T
+            starts = starts @ matrix[:, :2].T + matrix[:, 2] + heights[:, None] * matrix[:, 3]
             along = np.sum((point - starts) * steps, axis=1) / np.maximum(np.sum(steps ** 2, axis=1), 1e-12)
             distances = np.linalg.norm(starts + np.clip(along, 0, 1)[:, None] * steps - point, axis=1)
-            nearest = int(np.argmin(distances))
+            # the upper and lower edge of a wall of a part lie on each other: the lower one is its floor
+            near = np.flatnonzero(distances <= distances.min() + 1e-4)
+            nearest = int(near[np.argmin(heights[near])])
             if distances[nearest] < best_distance:
                 best, best_distance = (row, int(owners[nearest])), distances[nearest]
         return best
+
+    def surface_under(self, pos):
+        # an element around the surface of the selected part at a viewport position, -1 without one or seen from the side
+        if not self._active_drawing or self._active_index not in self._drawings:
+            return -1
+        drawing, matrix = self._drawings[self._active_index]
+        size = np.linalg.norm(matrix[:, 0]) * np.linalg.norm(matrix[:, 1])
+        if np.linalg.norm(matrix[:, 3]) > 1e-6 or abs(np.linalg.det(matrix[:, :2])) <= EDGE_ON * size:
+            return -1
+        point = self.mapToScene(pos)
+        return surface_at(drawing, np.linalg.solve(matrix[:, :2], np.array([point.x(), -point.y()]) - matrix[:, 2]))
 
     def emit_hovered(self, index):
         if index != self._hovered:
@@ -479,6 +496,10 @@ class VisualizationView(QGraphicsView):
             if item.data(0) is not None:
                 self.cycleClicked.emit(item.data(0))
                 return
+        surface = self.surface_under(pos)
+        if surface >= 0:
+            self.elementClicked.emit(self._active_index, surface, add, False)
+            return
         found = self.drawing_element_at(pos, self._drawings)
         if found is not None:
             self.elementClicked.emit(*found, False, False) # selects the drawing with this contour
@@ -733,8 +754,10 @@ class VisualizationView(QGraphicsView):
             return
         matrix = drawing_map(cycle, frame, self.scene.Axes)
         self._drawings[row] = (drawing, matrix)
-        (a, b, x), (c, d, y) = matrix.tolist()
-        lines = QTransform(a, -c, b, -d, x, -y).map(cycle.painter_path()) # the scene is flipped
+        lines = QPainterPath()
+        for height, path in cycle.painter_paths():
+            (a, b, x), (c, d, y) = np.column_stack((matrix[:, :2], matrix[:, 2] + height * matrix[:, 3])).tolist()
+            lines.addPath(QTransform(a, -c, b, -d, x, -y).map(path)) # the scene is flipped
         active = row == handler.active_cycle_index
         strong = active or row in (self._pick_rows or ())
         self.add_lines(lines, QColor(*DRAWING_COLOR, 255 if strong else 150), 1.2, 800, DrawingItem)
@@ -747,12 +770,13 @@ class VisualizationView(QGraphicsView):
             contours = []
             path = QPainterPath()
             for index in handler.contour_selection().elements:
-                self.add_points(path, drawing.segments[index].points() @ matrix[:, :2].T + matrix[:, 2])
+                self.add_points(path, drawing.segments[index].points() @ matrix[:, :2].T + matrix[:, 2]
+                                + (drawing.height(index) or 0.0) * matrix[:, 3])
             self.add_lines(path, CONTOUR_COLOR, 3, 801, DrawingItem)
         rows = [0, 1 if self.scene.Axes == "xy" else 2]
         for contour in contours:
             points = contour.path.points()
-            points = np.column_stack((points, np.full(len(points), cycle.value("Z")))) @ frame.rotation.T + frame.point
+            points = np.column_stack((points, np.full(len(points), cycle.value("Z") + (contour.height or 0.0)))) @ frame.rotation.T + frame.point
             path = QPainterPath()
             self.add_points(path, points[:, rows])
             self.add_lines(path, CONTOUR_COLOR, 3, 801, DrawingItem)

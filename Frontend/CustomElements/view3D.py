@@ -37,6 +37,7 @@ COLOR_CRASH = np.array([0.88, 0.12, 0.12]) # the tool and the parts of the machi
 REMOVAL_TIME = 0.015 # s per picture for removing material, after a jump in time the rest follows in the next pictures
 PATH_WIDTH = 1.5 # px of the moves of the simulation
 DRAWING_COLOR = (0.12, 0.12, 0.12, 1) # the elements of the DXF drawings
+PART_COLOR, PART_ALPHA = np.array([0.30, 0.62, 0.85]), 0.6 # the finished part of a selected STEP import
 TOOL_LENGTH = 30 # mm of the tool drawn above its tip
 # elevation and azimuth of the camera that looks straight at a plane, its first axis to the right, the second one up
 PLANE_VIEWS = {"XY": (90, -90), "XZ": (0, -90), "YZ": (0, 0)}
@@ -124,6 +125,19 @@ def mesh_arrays(solid, cuts, selected, stock):
     return points, np.arange(len(points)).reshape(-1, 3), colors * light, source, light
 
 
+class PartItem(gl.GLMeshItem):
+    """A solid seen through everything drawn before it, but not through itself."""
+    def paint(self):
+        GL.glDepthMask(GL.GL_TRUE)
+        GL.glClear(GL.GL_DEPTH_BUFFER_BIT)
+        GL.glColorMask(False, False, False, False) # first only the depth, then the color of the nearest faces
+        super().paint()
+        GL.glColorMask(True, True, True, True)
+        GL.glDepthFunc(GL.GL_LEQUAL)
+        super().paint()
+        GL.glDepthFunc(GL.GL_LESS)
+
+
 class CameraBar(QWidget):
     """The buttons in the corner of a 3D view: look straight at a plane, perspective on or off"""
     MARGIN = 6 # px to the edges of the view
@@ -194,6 +208,8 @@ class View3D(gl.GLViewWidget):
         self.addItem(self.axis_lines)
         self.tool = None # cylinder of the machine's tool, made when it is first shown
         self.drawings = None # lines of the DXF drawings
+        self.part = self.part_edges = None # PartItem and lines of the selected STEP parts
+        self.fitted_part = None # key of the one the camera was set to without a stock
         # the moves of the simulation, and the part of the running one behind the tool
         self.path = self.path_tip = None
         self.timeline = None
@@ -355,6 +371,7 @@ class View3D(gl.GLViewWidget):
         self.show_drawings(program, handler.shown_rows(), handler.last_shown_index() if last is None else last)
         cuts = program.cuts(library)
         stock = program.stock_block(cuts)
+        self.show_parts(program, handler.shown_rows() if self.removal is None and last is None else (), stock)
         if stock is None or self.removal is not None or last is not None: # not in the simulation
             self.hide_air()
         else:
@@ -379,7 +396,7 @@ class View3D(gl.GLViewWidget):
             self.fit_camera(stock)
 
     def show_drawings(self, program, selected, last):
-        # the DXF drawings up to a cycle where they lie on the part
+        # the imported drawings up to a cycle where they lie on the part
         lines = []
         for row, (cycle, frame) in enumerate(zip(program.program_array[:last + 1], program.frames())):
             if not cycle.reference or not (cycle.enabled or row in selected) or cycle.shown() is None:
@@ -387,7 +404,7 @@ class View3D(gl.GLViewWidget):
             starts, ends, _ = cycle.shown().pieces()
             matrix, offset = cycle.placement()
             points = np.stack((starts, ends), axis=1).reshape(-1, 2) @ matrix.T + offset
-            points = np.column_stack((points, np.full(len(points), cycle.value("Z"))))
+            points = np.column_stack((points, np.repeat(cycle.element_z(cycle.shown().piece_heights()), 2)))
             lines.append(points @ frame.rotation.T + frame.point)
         lines = np.vstack(lines) if lines else np.zeros((0, 3))
         if self.drawings is None:
@@ -399,6 +416,46 @@ class View3D(gl.GLViewWidget):
         self.drawings.setVisible(len(lines) > 0)
         if len(lines):
             self.drawings.setData(pos=lines.astype(np.float32))
+
+    def show_parts(self, program, selected, stock):
+        # the finished parts of the selected STEP imports, over the stock because they lie in it
+        solids, edges, keys = [], [], []
+        frames = program.frames()
+        for row in sorted(selected):
+            cycle = program.program_array[row]
+            solid = cycle.solid() if cycle.reference else None
+            if solid is not None:
+                solid = [mesh @ frames[row].rotation.T + frames[row].point for mesh in solid]
+                solids.append(solid[0])
+                edges.append(solid[1])
+                keys.append(cycle.drawing.part.key)
+        if not solids:
+            if self.part is not None:
+                self.part.hide()
+                self.part_edges.hide()
+            return
+        corners, edges = np.vstack(solids), np.vstack(edges)
+        if self.part is None:
+            self.part = PartItem(smooth=False, computeNormals=False, shader=None, glOptions={
+                GL.GL_DEPTH_TEST: True, GL.GL_BLEND: True, GL.GL_CULL_FACE: False, "glDepthRange": (0, 1),
+                "glBlendFunc": (GL.GL_SRC_ALPHA, GL.GL_ONE_MINUS_SRC_ALPHA)})
+            self.part.setDepthValue(100) # after everything else, it clears the depth
+            self.addItem(self.part)
+            self.part_edges = gl.GLLinePlotItem(color=DRAWING_COLOR, width=1.2, mode="lines",
+                                                glOptions=line_options(depth_range=(0, 0.99999)))
+            self.part_edges.setDepthValue(101)
+            self.addItem(self.part_edges)
+        colors = np.repeat(np.outer(shading(corners), PART_COLOR), 3, axis=0)
+        colors = np.column_stack((np.clip(colors, 0, 1), np.full(len(colors), PART_ALPHA)))
+        points = corners.reshape(-1, 3)
+        self.part.setMeshData(vertexes=points.astype(np.float32), faces=np.arange(len(points)).reshape(-1, 3),
+                              vertexColors=colors.astype(np.float32))
+        self.part_edges.setData(pos=edges.reshape(-1, 3).astype(np.float32))
+        self.part.show()
+        self.part_edges.show()
+        if stock is None and self.fitted_part != keys:
+            self.fit_points(points)
+            self.fitted_part = keys
 
     def set_tool(self, tool):
         # the tool of the machine: (tip in part coordinates, unit vector up the tool, radius), None hides it

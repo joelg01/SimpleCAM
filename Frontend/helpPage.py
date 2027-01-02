@@ -148,23 +148,38 @@ The tool database is stored apart from the programs, so every program uses the s
 - **Export to Machine** (Tools page) writes a .gcode file with one Tool line per tool in a material you choose. Run it on the machine to use the tools by hand.
 - **Import from Machine** reads the machine's CNC_Mill/variables.cfg or an exported tools file. Each tool gets a cutter with the same geometry (a new one if there is none) and its cutting data for the material you name.
 """)),
-    (N_("DXF Import"), tr("""
-**Add Other > DXF Drawing** puts a drawing into the program, below the selected cycle like a tool change. It mills nothing: it shows where the contours lie, and makes cycles from them.
+    (N_("Geometry Import"), tr("""
+**Add Other > Import Geometry** puts a DXF drawing or the contours of a STEP part into the program, below the selected cycle like a tool change. It mills nothing: it shows where the contours lie, and makes cycles from them.
 
 - **Place it** with X, Y, Z, Rotation Angle and Scale or drag one of its lines while it is selected. Its Reference Point (the white square) snaps to the stock and to other cycles, hold Alt to move it freely. The points of other cycles snap to the corners and centers of the drawing. **Z is the surface to mill**: new cycles begin there.
 - **Click a contour** in the 2D view, **Ctrl + click** adds more, **Ctrl + Shift + click** a single element. The red arrows show its direction, a closed contour starts where you clicked it.
-- **Choose above the view what to mill**: Pocket, Profile Inside or Outside, Drill for circles, Profile Left or Right for open contours. The new cycles use the last tool below the drawing, set their depth next.
+- **Choose above the view what to mill**: Pocket, Face, Profile Inside or Outside, Drill for circles, Profile Left or Right for open contours. The new cycles use the last tool below the drawing, set their depth next.
 - **Pocket** leaves the closed contours inside the chosen one standing as **islands**. To mill over some of them, choose the outer contour and with Ctrl + click only the ones that stay. To mill over all of them, empty Islands of the new cycle.
-- **An existing Mill Profile or Contour Pocket** takes a contour too: press **From DXF** beside its Path or Islands, then click the contour. For Islands every click adds one or removes it.
+- **An existing Mill Profile or Contour Pocket** takes a contour too: press **From Geometry** beside its Path or Islands, then click the contour. For Islands every click adds one or removes it.
 - **The cycles hold a copy of the contour**: change them like any other cycle. Moving, replacing or deleting the drawing doesn't change them.
 - **After Rotate Axes the drawing lies in the tilted plane.** Plane View (above the views) then shows that plane straight from above, untick it to see the part along its own axes.
-- The drawing is saved in the program, the DXF file isn't needed any more. **Replace File** loads a changed one in its place.
+- The drawing is saved in the program, the file isn't needed any more. **Replace File** loads a changed one in its place.
 - Drawings to try are in the folder **Examples/DXF** of the app.
 
-## The path as text
-**Prepare > DXF Import** turns a drawing into the path text of a **Mill Profile** cycle, with a direction and start point of your choice.
+## A finished part (STEP)
+Import Geometry also reads the **finished part** from a STEP file. The part is milled **from above**. **Rotation around X, Y and Z** turn it (in this order, in degrees), then its contours are found again for the side that is up: 180 around X turns it upside down.
 
-- **Load DXF** reads an ASCII DXF: lines, arcs, circles, polylines, ellipses, splines and blocks, converted to mm.
+- **The 3D view shows the finished part** translucent while the import is selected, also inside the stock. Tick Show all cycles to compare it with what the cycles mill. It is hidden in the simulation.
+- **To mill two sides**, import the part twice, each one turned its own way, or duplicate it. Cycles you already made don't turn with the part.
+- **Z is the top of the part.** Its contours lie at their heights below it, each height is a layer that can be turned off.
+- Shown are the edges around flat floors and along the foot of vertical walls. What the tool can't reach from above is left out.
+- **New cycles get Z and Stock in Z from the part**: from the top of the part down to the floor of the contour. Where another cycle has already removed the material above, make Stock in Z smaller to save time.
+- Where several edges lie on each other a click takes the **lowest** one. Turn off its layer to take the one above.
+- **Pocket** keeps what stands on its floor as islands and mills over holes in it.
+- **Click inside a surface** to choose it, and **Face** above the view to mill it flat down to its height. If nothing is in the way it is a Face Surface, else a Contour Pocket that goes over the open sides and stops at the walls. It is made for the last tool below the import: make it again for a bigger tool.
+- **To face the top**, set Z lower than the top of the stock, by what should come off. With the size of the stock defined, Face starts at its top.
+- **A floor with an open side**: Pocket stops at that edge and leaves material in its corners, **Face** goes past it.
+- **Not read**: chamfers, slopes and curved surfaces. At a rounded floor edge the wall ends where the rounding begins, so check the depth.
+
+## The path as text
+**Prepare > Geometry Import** turns a drawing into the path text of a **Mill Profile** cycle, with a direction and start point of your choice.
+
+- **Load File** reads a STEP part or an ASCII DXF (lines, arcs, circles, polylines, ellipses, splines and blocks), converted to mm.
 - **Click** an element to select its whole contour, **Ctrl + click** adds or removes a single element.
 - **Set Zero** chooses the point that becomes X0 Y0.
 - **Reverse Path** changes the direction and with it the side of the material, **Next Start Point** moves the start of a closed path.

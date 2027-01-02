@@ -6,8 +6,9 @@ from PySide6.QtGui import QCursor, QFontDatabase, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QFileDialog, QListWidget, QListWidgetItem, QMenu, \
     QMessageBox, QPlainTextEdit, QVBoxLayout, QWidget
 
-from Backend.dxfDrawing import DxfDrawing, DxfError
+from Backend.dxfDrawing import DxfError
 from Backend.profilePath import PathError
+from Backend.stepDrawing import read_drawing
 from Frontend.CustomElements.dxfView import DxfView
 from Frontend.CustomElements.gridScene import GridScene
 from Frontend.CustomElements.bottomBar import ActionBar
@@ -25,7 +26,7 @@ SELECT_HINT = tr("Click an element to select its whole contour (a closed path st
 
 
 class DxfPage(QWidget):
-    """Loads a DXF, joins selected elements to a path and shows it as the G-code that Mill Profile takes as Path."""
+    """Loads a DXF or STEP file, joins selected elements to a path and shows it as the G-code that Mill Profile takes as Path."""
     def __init__(self):
         super().__init__()
         self.setStyleSheet(f"background-color: {Colors.background_page};")
@@ -94,7 +95,7 @@ class DxfPage(QWidget):
         middle_widget, _ = panel_row([(layers_widget, 180, 150), (view_widget, None, 300), (gcode_widget, 280, 200)])
 
         # actions in the bottom bar of the window
-        self.load_button = PushButton(tr("Load DXF"))
+        self.load_button = PushButton(tr("Load File"))
         self.zero_button = PushButton(tr("Set Zero"))
         self.reverse_button = PushButton(tr("Reverse Path"))
         self.start_button = PushButton(tr("Next Start Point"))
@@ -121,17 +122,19 @@ class DxfPage(QWidget):
     ################################################################################################################
 
     def load_clicked(self):
-        file_name, _ = QFileDialog.getOpenFileName(self, tr("Open DXF File"), self.folder,
-                                                   tr("DXF Files (*.dxf);;All Files (*)"))
+        file_name, _ = QFileDialog.getOpenFileName(self, tr("Open Drawing or Part"), self.folder,
+                                                   tr("Drawings and Parts (*.dxf *.step *.stp);;All Files (*)"))
         if file_name:
             self.load(file_name)
 
     def load(self, file_path):
         file_name = os.path.basename(file_path)
         try:
-            drawing = DxfDrawing(file_path)
+            drawing = read_drawing(file_path)
+            if not drawing.segments:
+                raise DxfError(tr("The part has no flat floors or vertical walls that can be milled from above (along Z)."))
         except (DxfError, OSError) as error:
-            QMessageBox.critical(self, tr("Load DXF"), tr("Failed to read {file}:\n{error}").format(file=file_name, error=error))
+            QMessageBox.critical(self, tr("Load File"), tr("Failed to read {file}:\n{error}").format(file=file_name, error=error))
             return
         self.folder = os.path.dirname(file_path)
         self.drawing = drawing
@@ -267,7 +270,7 @@ class DxfPage(QWidget):
         self.path = None
         text, error, gcode, lines = SELECT_HINT, "", "", {}
         if self.drawing is None:
-            text = tr("Load a DXF file, select a path in it and copy its G-code into the Path of a Mill Profile cycle.")
+            text = tr("Load a DXF or STEP file, select a path in it and copy its G-code into the Path of a Mill Profile cycle.")
         else:
             lines = {index: self.placed(self.drawing.segments[index].points()) for index in self.drawing.shown}
         if self.selected:

@@ -14,6 +14,9 @@ ACTIONS = (
     (kinds.POCKET, tr("Pocket"), tr("Clears the inside of each contour, the closed contours in it stay standing as islands. To "
                                     "keep only some of them, choose those too (Ctrl + click). Contour Pocket, or Circular "
                                     "Pocket for a circle without islands")),
+    (kinds.FACE, tr("Face"), tr("Mills the surface inside each contour flat. Face Surface, a rectangle that reaches past the edges. "
+                                "For a STEP part with walls or other material beside the surface a Contour Pocket over its open "
+                                "sides")),
     (kinds.INSIDE, tr("Profile Inside"), tr("Mill Profile along the inside of each contour, one tool diameter wide")),
     (kinds.OUTSIDE, tr("Profile Outside"), tr("Mill Profile around each contour, one tool diameter wide")),
     (kinds.DRILL, tr("Drill"), tr("Drill Hole in the center of each circle, with the diameter of the tool")),
@@ -37,7 +40,7 @@ class ContourBar(QWidget):
         self.label = QLabel()
         self.label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred) # cut off instead of widening the page
         self.replace_button = QPushButton(tr("Replace File"))
-        self.replace_button.setToolTip(tr("Loads a changed or another DXF file into this drawing, which keeps its place. "
+        self.replace_button.setToolTip(tr("Loads a changed or another file into this drawing, which keeps its place. "
                                           "The cycles made from it don't change"))
         self.replace_button.clicked.connect(self.replaceRequested)
         top = QHBoxLayout()
@@ -70,7 +73,7 @@ class ContourBar(QWidget):
         if error:
             text = error
         elif not contours:
-            text = tr("Click a contour in the 2D view. Ctrl + click adds more, Ctrl + Shift + click a single element.")
+            text = tr("Click a contour or a surface of a part in the 2D view. Ctrl + click adds more, Ctrl + Shift + click a single element.")
         else:
             text = tr("Mill the chosen contours ({closed} closed, {open} open):").format(closed=closed, open=opened)
         self.label.setText(text)
@@ -80,3 +83,7 @@ class ContourBar(QWidget):
         for kind, button in self.buttons.items():
             button.setVisible(any(contour.closed != (kind in (kinds.LEFT, kinds.RIGHT)) for contour in contours))
             button.setEnabled(any(contour.possible(kind) for contour in contours))
+        if contours and not error:
+            faces = bool(selection.faces())
+            self.buttons[kinds.FACE].setVisible(faces or closed > 0)
+            self.buttons[kinds.FACE].setEnabled(faces)

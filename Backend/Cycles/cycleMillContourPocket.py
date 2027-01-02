@@ -41,15 +41,15 @@ class CycleMillContourPocket(Cycle):
     }
     description = tr("Clears everything inside a closed path, **except the islands in it**. It is cut in rings from the "
                      "middle to the walls, entered on a ramp, then all walls get their finishing passes. **Where the tool "
-                     "does not fit (a gap narrower than the tool), the material stays**, the views show it. With \"From DXF\" "
+                     "does not fit (a gap narrower than the tool), the material stays**, the views show it. With \"From Geometry\" "
                      "the path and the islands come from a drawing.")
     _hints = {
         "PATH": tr("Path: the outer wall of the pocket, one move per line. The first line is the start point (G1 X0 Y0), then "
                    "G1 X Y for a line, G2 (clockwise) or G3 (counterclockwise) X Y I J for an arc with its center at I J "
                    "relative to the start of the arc. **It has to end at its start.** Its direction doesn't matter. "
-                   "**\"From DXF\" copies a contour of a drawing**: press it, then click the contour in the view."),
+                   "**\"From Geometry\" copies a contour of a drawing**: press it, then click the contour in the view."),
         "ISLANDS": tr("Islands: what stays standing in the pocket, up to the top of the material. Closed paths like Path, "
-                      "**each one begins with a G0 line** (its start point). Empty: no islands. **\"From DXF\" adds the "
+                      "**each one begins with a G0 line** (its start point). Empty: no islands. **\"From Geometry\" adds the "
                       "contours you click in the view**, a click on one that is already an island removes it. In the view "
                       "Shift + drag on a corner moves the whole island."),
         "ADAPTIVE": tr("Adaptive Clearing: the tool steers along the material so that **its load always stays the same**, "
