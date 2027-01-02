@@ -4,12 +4,13 @@ from copy import deepcopy
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QBrush, QColor, QDesktopServices
-from PySide6.QtWidgets import QAbstractItemView, QButtonGroup, QCheckBox, QFrame, QStackedWidget, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, \
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QButtonGroup, QFrame, QStackedWidget, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, \
     QProgressBar, QPushButton, QScrollArea, QSplitter, QVBoxLayout, QWidget
 
 from Backend import operationOrder
 from Backend.cyclehelper import TOOL_RADIUS
-from Backend.machinePosition import active_tool, tool_position, tool_radius as machine_tool_radius
+from Backend.machinePosition import active_tool, tool_position, tool_radius as machine_tool_radius, \
+    tool_value
 from Frontend.appSettings import saved_spindle_rpm
 from Frontend.colors import AXIS_COLORS, Colors, selected_item_style, tab_style
 from Frontend.CustomElements.bottomBar import ActionBar
@@ -25,10 +26,10 @@ from Frontend.CustomElements.userWidgets import UserInteractWidget, UserNoIntera
 from Frontend.CustomElements.visualizationPanel import VisualizationPanel
 from Frontend.moonraker import MoonrakerClient, UPLOAD_FOLDER
 from Frontend.recentPrograms import settings
+from Frontend.toolChangePrompt import ToolChangePrompt
 from Backend.i18n import N_, tr
 
 ADDRESS_KEY = "machine_address" # in the settings of the user, like the recent programs
-STOPS_KEY = "all_operations_stops" # whether the job of all operations pauses at every tool change
 UPDATE_MS = 100 # the page shows the status at most this often, the machine sends it more often while moving
 SELECTED_FILE = "_selected_cycles.gcode" # the jobs of single cycles, overwritten by the next one
 FROM_FILE = "_from_cycle.gcode"
@@ -119,6 +120,7 @@ class MachinePage(QWidget):
         self.handler = main_page.handler # the program and the selection are shared with the program page
         self.library = library
         self.client = MoonrakerClient()
+        self.tool_prompt = None # ToolChangePrompt, made when a job first waits for a tool
         self.job = None # (file below the gcodes folder, [(row, byte offset), ...]) of the job sent last
         self.program_starts = None # (file name, offsets) of the program file, for a job started elsewhere
 
@@ -270,7 +272,7 @@ class MachinePage(QWidget):
         self.send_selected_button.clicked.connect(self.send_selected)
         self.start_from_button.clicked.connect(self.start_from_selected)
         self.pause_button.clicked.connect(self.client.pause)
-        self.resume_button.clicked.connect(self.client.resume)
+        self.resume_button.clicked.connect(lambda: self.client.resume())
         self.cancel_button.clicked.connect(self.cancel_clicked)
         self.connect_button.clicked.connect(self.connect_clicked)
         self.mainsail_button.clicked.connect(self.open_mainsail)
@@ -326,6 +328,8 @@ class MachinePage(QWidget):
         number = self.single.tool_number()
         change = (tr("The machine changes to T{number} first.") if number != self.single.machine_tool else
                   tr("It runs with T{number}, the tool the machine has.")).format(number=number)
+        if number != self.single.machine_tool:
+            change += " " + self.tool_change_note()
         answer = QMessageBox.question(self, tr("Run Cycle"),
                                       tr("Run {cycle} on the machine?").format(cycle=cycle.name) + f"\n\n{change}\n"
                                       + tr("The machine uses the work zero and the rotary position it has now."),
@@ -457,6 +461,8 @@ class MachinePage(QWidget):
             clamp = (tr("Clamp the part for operation {number} and set its zero first.") if zero is None else
                      tr("The part for operation {number} has to be clamped at this zero."))
             details.append(clamp.format(number=program.operation_number(rows[0]) + 1))
+        if "\nM6 T" in text:
+            details.append(self.tool_change_note())
         if warnings:
             details.append(tr("Warnings:") + "\n" + "\n".join(warnings))
         answer = QMessageBox.question(self, tr("Send to Machine"),
@@ -496,6 +502,8 @@ class MachinePage(QWidget):
         top = self.client.value("toolhead", "axis_maximum")
         if not problem and not top:
             problem = tr("The machine doesn't report its highest Z.")
+        if not problem and operationOrder.tool_changes(chunks) > 1 and not self.client.stops_for_tools():
+            problem = self.tool_change_note()
         if problem:
             QMessageBox.warning(self, title, problem)
             return
@@ -510,7 +518,7 @@ class MachinePage(QWidget):
             numbers = [row for row in chunk.rows if program.program_array[row].makes_toolpath()] or chunk.rows
             span = f"{numbers[0]}" if len(numbers) == 1 else f"{numbers[0]} - {numbers[-1]}"
             lines[-1] += tr("operation {number} ({cycles})").format(number=chunk.operation + 1, cycles=span)
-        details = [tr("Run all operations in one job?"),
+        details = [tr("Run all operations in one job?") + " " + self.tool_change_note(),
                    tr("Tools put in: {count}. The order (operation and its cycles):").format(
                        count=operationOrder.tool_changes(chunks)) + "\n" + "\n".join(lines),
                    "\n".join([tr("All parts have to be clamped at these zeros:")] + [
@@ -524,24 +532,19 @@ class MachinePage(QWidget):
             warnings += program.save_warnings(self.library, operations[index].start)
         if warnings:
             details.append(tr("Warnings:") + "\n" + "\n".join(warnings))
-        stops = self.ask_all("\n\n".join(details))
-        if stops is None:
+        if QMessageBox.question(self, title, "\n\n".join(details), QMessageBox.Yes | QMessageBox.Cancel,
+                                QMessageBox.Cancel) != QMessageBox.Yes:
             return
-        text, starts = program.all_operations_text(self.library, chunks, top[2], stops)
+        text, starts = program.all_operations_text(self.library, chunks, top[2])
         self.job = (f"{UPLOAD_FOLDER}/{program.all_job_name}", starts)
         self.client.upload(program.all_job_name, text, start=True)
 
-    def ask_all(self, text):
-        # asks before the job of all operations starts: whether it pauses for the tool changes, None if cancelled
-        box = QMessageBox(QMessageBox.Question, tr("Send to Machine"), text, QMessageBox.Yes | QMessageBox.Cancel, self)
-        box.setDefaultButton(QMessageBox.Cancel)
-        stops = QCheckBox(tr("Pause at every tool change, Resume goes on (M6 alone doesn't stop the machine)"))
-        stops.setChecked(settings().value(STOPS_KEY, True, type=bool))
-        box.setCheckBox(stops)
-        if box.exec() != QMessageBox.Yes:
-            return None
-        settings().setValue(STOPS_KEY, stops.isChecked())
-        return stops.isChecked()
+    def tool_change_note(self):
+        # what the machine does at M6, for the questions before a job starts
+        if self.client.stops_for_tools():
+            return tr("For another tool the machine goes up and waits for Resume.")
+        return tr("The macros on the machine are older: it doesn't stop for changing the tool. Copy Tool.cfg and macros.cfg "
+                  "to the machine and restart Klipper.")
 
     def datum_missing(self, row, number):
         # row: a cycle of the operation whose saved zero the machine doesn't have
@@ -563,6 +566,30 @@ class MachinePage(QWidget):
                                       QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if answer == QMessageBox.Yes:
             self.client.cancel()
+
+    def update_tool_prompt(self):
+        # the prompt of the app follows the machine, which can also have been told to go on in Mainsail
+        number = self.client.waiting_tool()
+        prompt = self.tool_prompt
+        if number is None:
+            if prompt is not None and prompt.number is not None:
+                prompt.finish()
+            return
+        if prompt is None:
+            # over the whole window, on every page
+            prompt = self.tool_prompt = ToolChangePrompt(self.window())
+            prompt.resumeRequested.connect(self.resume_from_prompt)
+            prompt.cancelRequested.connect(self.cancel_clicked)
+        if prompt.number != number: # a prompt the user closed stays closed, the buttons of the page work too
+            tool = self.library.get(number)
+            radius = machine_tool_radius(self.client.status, number)
+            prompt.ask(number, self.library.label(tool) if tool is not None else f"T{number}",
+                       None if radius is None else 2 * radius, tool_value(self.client.status, number, "length"))
+            QApplication.alert(self.window())
+
+    def resume_from_prompt(self):
+        self.tool_prompt.set_waiting(False)
+        self.client.resume(lambda result, error: self.tool_prompt.set_waiting(True)) # after an error it can be pressed again
 
     ############################### Status
 
@@ -615,6 +642,8 @@ class MachinePage(QWidget):
                 job += f" {progress * 100:.0f} %"
                 self.progress.setValue(round(progress * 1000))
             parts.append(job)
+            if client.waiting_tool() is not None:
+                parts.append(f"<b>{tr('Put in T{number}, then Resume').format(number=client.waiting_tool())}</b>")
             running = self.running_row()
             if running >= 0:
                 parts.append(tr("Cycle {cycle}").format(cycle=html.escape(self.handler.active_program.label(running))))
@@ -634,6 +663,7 @@ class MachinePage(QWidget):
         self.update_machine_info()
         self.update_position()
         self.update_buttons()
+        self.update_tool_prompt()
 
     def running_row(self):
         # the cycle of the program the machine runs, -1 if no job of this program runs. The machine reports the start

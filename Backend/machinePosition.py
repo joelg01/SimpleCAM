@@ -60,20 +60,24 @@ def tool_position(status):
 
 
 def active_tool(status):
-    # number of the tool selected with M6 on the machine, None without one
+    # number of the tool selected with M6 on the machine, None without one (-1 while M6 waits for the change)
     variables = status.get("save_variables", {}).get("variables") or {}
     tool = variables.get("active_tool")
     try:
-        return int(tool)
+        return int(tool) if int(tool) > 0 else None
     except (TypeError, ValueError):
         return None
 
 
 def tool_radius(status, number):
-    # radius of the tool in the tool table of the machine, None if it isn't there (JSON keys of the table are text)
+    return tool_value(status, number, "radius")
+
+
+def tool_value(status, number, key):
+    # a value of the tool in the tool table of the machine, None if it isn't there (JSON keys of the table are text)
     table = (status.get("save_variables", {}).get("variables") or {}).get("tool_table") or {}
     entry = table.get(str(number), table.get(number)) if number is not None else None
     try:
-        return float(entry["radius"])
+        return float(entry[key])
     except (TypeError, KeyError, ValueError):
         return None

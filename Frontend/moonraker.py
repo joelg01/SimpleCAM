@@ -22,6 +22,7 @@ SUBSCRIBED = {
     "rotary_frame": None,
     "output_pin spindle": ["value"],
     "save_variables": ["variables"],
+    "gcode_macro M6": ["waiting_tool"], # the tool a job waits for, -1 for none
 }
 
 
@@ -181,8 +182,13 @@ class MoonrakerClient(QObject):
     def pause(self):
         self.call("printer.print.pause", callback=self.report)
 
-    def resume(self):
-        self.call("printer.print.resume", callback=self.report)
+    def resume(self, callback = None):
+        # callback(result, error) when the machine goes on
+        def done(result, error):
+            self.report(result, error)
+            if callback is not None:
+                callback(result, error)
+        self.call("printer.print.resume", callback=done)
 
     def cancel(self):
         self.call("printer.print.cancel", callback=self.report)
@@ -242,6 +248,15 @@ class MoonrakerClient(QObject):
     def job_file(self):
         # path of the running file below the gcodes folder, "" without one
         return self.value("print_stats", "filename", "") or ""
+
+    def stops_for_tools(self):
+        # False with older macros on the machine, whose M6 only switches the tool data
+        return self.value("gcode_macro M6", "waiting_tool") is not None
+
+    def waiting_tool(self):
+        # number of the tool the paused job waits for in M6, None while it doesn't
+        number = self.value("gcode_macro M6", "waiting_tool")
+        return number if number is not None and number >= 0 and self.ready() and self.job_state() == "paused" else None
 
     def busy(self):
         # a job runs or is paused, the machine doesn't take another one

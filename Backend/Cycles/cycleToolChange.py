@@ -9,7 +9,7 @@ from Backend.i18n import tr
 class CycleToolChange(Cycle):
     """
     Tool change with the Klipper macro M6 (Macros/CNC_Mill/Tool.cfg). It selects a tool of the
-    tool table on the machine and applies its length offset. Not visualized, shifted or rotated.
+    tool table on the machine, waits for the change and applies its length offset. Not visualized, shifted or rotated.
     """
     name = tr("Tool Change")
     code = "M6"
@@ -23,8 +23,8 @@ class CycleToolChange(Cycle):
                    'is applied as Z offset. **The job for the machine first defines the tool with its cutting data for '
                    'the material of the Stock entry** (a Tool line), so the machine doesn\'t need it stored.'))
     _hints = {
-        'T': tr('Tool: one of the tools on the tools page ("Prepare"). M6 only switches the tool data and length '
-             'offset, **the machine doesn\'t stop for changing the tool in the spindle.**'),
+        'T': tr('Tool: one of the tools on the tools page ("Prepare"). If another tool is in the spindle, '
+             '**the machine goes up and waits until you have changed it and press Resume.**'),
     }
 
     def __init__(self, gcode = ""):

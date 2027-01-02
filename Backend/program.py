@@ -414,11 +414,11 @@ class Program:
         # the file all operations are uploaded as together
         return f"{self.name} - All Operations.gcode"
 
-    def all_operations_text(self, library, chunks, top, stops):
+    def all_operations_text(self, library, chunks, top):
         """
         One job of all operations, chunks: their cycles in the order to run (operationOrder.plan). top: highest Z of the
-        machine, where it changes the tool and goes from part to part. stops: the job pauses for every tool change but the
-        first, M6 itself only switches the tool data. Returns the text and the byte offsets like gcode_text
+        machine, where it goes from part to part (M6 goes up and waits itself). Returns the text and the byte offsets
+        like gcode_text
         """
         up = f"_Machine_Move Z={top:g} F=6000"
         starts, lines = [], ["; " + self.all_job_name]
@@ -439,8 +439,6 @@ class Program:
             change, other = chunk.tool != tool, chunk.operation != operation
             if change or other:
                 add(up)
-            if change and stops and tool is not None:
-                add(f"; Change to T{chunk.tool}, then resume\nPAUSE", chunk.change)
             if other:
                 add("\n".join(["; " + self.label(stock), *self.stock_at(stock).zero_lines()]))
             if change:
