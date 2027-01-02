@@ -360,10 +360,10 @@ class Drawing:
             self.cache["piece_heights"] = heights[self.pieces()[2]]
         return self.cache["piece_heights"]
 
-    def path(self, selected, first, reverse = False, turn = 0):
+    def path(self, selected, first):
         """
         The selected segments as one Path in mm. It runs in the direction of the segment first, a closed path also
-        starts there. turn: moves the start of a closed path on by so many segments. reverse: the other direction.
+        starts there.
         """
         ends = {}
         for index in selected:
@@ -395,10 +395,7 @@ class Drawing:
         if len(chain) != len(selected):
             raise PathError(tr("The selected elements aren't connected to each other. Ctrl + click adds the missing "
                                "ones or removes an element."))
-        path = Path([self._joined(index, forward) for index, forward in chain])
-        if closed:
-            path = turned(path, turn)
-        return path.reversed() if reverse else path
+        return Path([self._joined(index, forward) for index, forward in chain])
 
     def _joined(self, index, forward):
         # the segment with its ends exactly at the nodes
@@ -633,15 +630,3 @@ def middle_point(segment):
     angle = segment.sweep() / 2 * (1 if segment.ccw else -1)
     c, s = np.cos(angle), np.sin(angle)
     return segment.center + np.array([[c, -s], [s, c]]).dot(segment.start - segment.center)
-
-
-def turned(path, turn):
-    # a closed path that starts turn segments later, a circle so many quarters later
-    if len(path.segments) > 1:
-        turn %= len(path.segments)
-        return Path(path.segments[turn:] + path.segments[:turn])
-    segment = path.segments[0]
-    radial = segment.start - segment.center
-    for _ in range(turn % 4):
-        radial = left_normal(radial)
-    return Path([Segment(segment.center + radial, segment.center + radial, segment.center, segment.ccw)])

@@ -192,14 +192,12 @@ Import Geometry also reads the **finished part** from a STEP file. Its contours 
 - **A floor with an open side**: Pocket stops at that edge and leaves material in its corners, **Face** goes past it.
 - **Not read**: chamfers, slopes and curved surfaces. At a rounded floor edge the wall ends where the rounding begins, so check the depth.
 
-## The path as text
-**Prepare > Geometry Import** turns a drawing into the path text of a **Mill Profile** cycle, with a direction and start point of your choice.
+## The path of a Mill Profile
+A Mill Profile made from a drawing holds its path as text, which you can change or copy.
 
-- **Load File** reads a STEP part or an ASCII DXF (lines, arcs, circles, polylines, ellipses, splines and blocks), converted to mm.
-- **Click** an element to select its whole contour, **Ctrl + click** adds or removes a single element.
-- **Set Zero** chooses the point that becomes X0 Y0.
-- **Reverse Path** changes the direction and with it the side of the material, **Next Start Point** moves the start of a closed path.
-- **Copy G-Code** copies the path. Paste it into Path of a Mill Profile cycle.
+- **The start** of a closed contour is the element you clicked. To move it, press **From Geometry** beside Path and click where it should start.
+- **The direction**: press **Reverse** beside Path, see above.
+- **Files**: STEP parts and ASCII DXF with lines, arcs, circles, polylines, ellipses, splines and blocks, converted to mm.
 """)),
     (N_("Rotary Axes"), tr("""
 **Add Other > Rotate Axes** turns the rotary axes and mills the cycles after it on the turned part. A turns the table around X, C is mounted on A and turns around Z, B tilts the head around Y.

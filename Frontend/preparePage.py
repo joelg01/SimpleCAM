@@ -5,7 +5,6 @@ from PySide6.QtWidgets import QHBoxLayout, QPushButton, QStackedWidget, QVBoxLay
 from Backend.i18n import N_, tr
 from Frontend.colors import Colors
 from Frontend.databasePages import CuttersPage, MaterialsPage
-from Frontend.dxfPage import DxfPage
 from Frontend.toolsPage import ToolsPage
 
 
@@ -24,7 +23,7 @@ class PreparePage(QWidget):
         self.cutters_page = CuttersPage(library)
         tools_page.open_cutter = self.open_cutter # a double-click on a tool shows its cutter
         for name, page in ((N_("Tools"), tools_page), (N_("Cutters"), self.cutters_page),
-                           (N_("Materials"), MaterialsPage(library)), (N_("Geometry Import"), DxfPage())):
+                           (N_("Materials"), MaterialsPage(library))):
             button = QPushButton(tr(name))
             button.setFixedSize(140, 30)
             button.clicked.connect(partial(self.show_subpage, len(self.buttons)))
